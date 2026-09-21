@@ -3,6 +3,11 @@ node_modules/
 .pnp
 .pnp.js
 
+# Prisma auto-generated agent skill dirs (prisma init side-effect)
+backend/.claude/
+backend/.cursor/
+backend/.devin/
+
 # Build output
 dist/
 build/
