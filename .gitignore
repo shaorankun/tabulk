@@ -1,0 +1,58 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+dist/
+build/
+.next/
+out/
+
+# Environment variables — KHÔNG BAO GIỜ COMMIT
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# NestJS / TypeScript
+*.js.map
+*.d.ts
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Prisma
+# (schema.prisma và migrations cần commit — không ignore)
+
+# Docker volumes (local data)
+pgdata/
+redis_data/
+
+# k6 results
+*.json.k6
+
+# Test coverage
+coverage/
+.nyc_output/
