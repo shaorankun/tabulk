@@ -1,0 +1,56 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tabmanager}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tabmanager}
+      POSTGRES_DB: ${POSTGRES_DB:-tabmanager}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-tabmanager}:${POSTGRES_PASSWORD:-tabmanager}@db:5432/${POSTGRES_DB:-tabmanager}
+      REDIS_URL: redis://redis:6379
+      AI_SERVICE_URL: http://ai-service:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - db
+      - redis
+      - ai-service
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  ai-service:
+    build:
+      context: ./ai-service
+    restart: unless-stopped
+    env_file:
+      - ./ai-service/.env
+    ports:
+      - "8000:8000"
+
+volumes:
+  db_data:
+  redis_data:
+
+# LƯU Ý: extension/ KHÔNG nằm trong file này.
+# Extension chạy trong Chrome (Load unpacked), không phải 1 server process,
+# nên không container hóa được như 3 service trên. Dev extension vẫn dùng
+# Vite dev server bình thường, chỉ trỏ API call về http://localhost:3000
+# (backend đang chạy qua docker compose).

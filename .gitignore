@@ -32,6 +32,7 @@ Thumbs.db
 # NestJS / TypeScript
 *.js.map
 *.d.ts
+*.tsbuildinfo
 
 # Python
 __pycache__/
