@@ -5,6 +5,8 @@ import { AppModule } from '../src/app.module.js';
 
 describe('Auth (e2e)', () => {
   let app: INestApplication;
+  // unique suffix để tránh conflict khi chạy nhiều lần trên cùng DB
+  const uid = Date.now();
 
   beforeAll(async () => {
     const moduleRef: TestingModule = await Test.createTestingModule({
@@ -24,7 +26,7 @@ describe('Auth (e2e)', () => {
     it('201 + accessToken khi đăng ký thành công', async () => {
       const res = await request(app.getHttpServer())
         .post('/auth/register')
-        .send({ email: 'register@test.com', password: 'password123' })
+        .send({ email: `reg_${uid}@test.com`, password: 'password123' })
         .expect(201);
 
       expect(res.body.accessToken).toBeDefined();
@@ -34,11 +36,11 @@ describe('Auth (e2e)', () => {
     it('409 khi email đã tồn tại', async () => {
       await request(app.getHttpServer())
         .post('/auth/register')
-        .send({ email: 'duplicate@test.com', password: 'password123' });
+        .send({ email: `dup_${uid}@test.com`, password: 'password123' });
 
       return request(app.getHttpServer())
         .post('/auth/register')
-        .send({ email: 'duplicate@test.com', password: 'password123' })
+        .send({ email: `dup_${uid}@test.com`, password: 'password123' })
         .expect(409);
     });
 
@@ -61,13 +63,13 @@ describe('Auth (e2e)', () => {
     beforeAll(async () => {
       await request(app.getHttpServer())
         .post('/auth/register')
-        .send({ email: 'login@test.com', password: 'password123' });
+        .send({ email: `login_${uid}@test.com`, password: 'password123' });
     });
 
     it('200 + accessToken khi đăng nhập đúng', async () => {
       const res = await request(app.getHttpServer())
         .post('/auth/login')
-        .send({ email: 'login@test.com', password: 'password123' })
+        .send({ email: `login_${uid}@test.com`, password: 'password123' })
         .expect(200);
 
       expect(res.body.accessToken).toBeDefined();
@@ -76,7 +78,7 @@ describe('Auth (e2e)', () => {
     it('401 khi sai password', () => {
       return request(app.getHttpServer())
         .post('/auth/login')
-        .send({ email: 'login@test.com', password: 'wrongpassword' })
+        .send({ email: `login_${uid}@test.com`, password: 'wrongpassword' })
         .expect(401);
     });
 

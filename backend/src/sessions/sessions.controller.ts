@@ -1,0 +1,46 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import { SessionsService } from './sessions.service.js';
+import { CreateSessionDto } from './dto/session.dto.js';
+
+@ApiTags('sessions')
+@ApiBearerAuth()
+@Controller('sessions')
+export class SessionsController {
+  constructor(private readonly sessions: SessionsService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Lấy tất cả sessions của user đang login' })
+  findAll(@CurrentUser() user: { id: string }) {
+    return this.sessions.findAll(user.id);
+  }
+
+  @Post()
+  @ApiOperation({ summary: 'Tạo session mới' })
+  create(@CurrentUser() user: { id: string }, @Body() dto: CreateSessionDto) {
+    return this.sessions.create(user.id, dto.name);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Lấy session theo ID (kèm groups + tabs)' })
+  findOne(@Param('id') id: string, @CurrentUser() user: { id: string }) {
+    return this.sessions.findOne(id, user.id);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Xóa session' })
+  remove(@Param('id') id: string, @CurrentUser() user: { id: string }) {
+    return this.sessions.remove(id, user.id);
+  }
+}
