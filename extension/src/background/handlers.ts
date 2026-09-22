@@ -46,13 +46,22 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const bindings = await getBindings();
         const token = await getToken();
         const client = apiClientFor(settings.apiBaseUrl);
-        const sessions = token ? await client.getSessions(token) : [];
+        let sessions: StatePayload['sessions'] = [];
+        if (token) {
+          try {
+            sessions = await client.getSessions(token);
+          } catch {
+            sessions = [];
+          }
+        }
         const open = await chrome.tabs.query({});
+        const win = await chrome.windows.getCurrent();
         const data: StatePayload = {
           settings,
           bindings,
           tokenPresent: Boolean(token),
           sessions,
+          currentWindowId: win.id ?? -1,
           openUrls: [
             ...new Set(
               open
@@ -107,11 +116,18 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const bindings = await getBindings();
         const idx = bindings.findIndex((b) => b.windowId === windowId);
         const updated = [...bindings];
-        const binding = { windowId, sessionId: msg.sessionId, dirty: false, lastSyncAt: null };
-        if (idx === -1) updated.push(binding);
-        else updated[idx] = binding;
+        if (idx === -1) {
+          updated.push({ windowId, sessionId: msg.sessionId, dirty: false, lastSyncAt: null });
+        } else if (updated[idx].sessionId !== msg.sessionId) {
+          updated[idx] = {
+            ...updated[idx],
+            sessionId: msg.sessionId,
+            lastSyncAt: null,
+            dirty: false,
+          };
+        }
         await setBindings(updated);
-        return { ok: true, data: { binding } };
+        return { ok: true, data: { sessionId: msg.sessionId } };
       }
       case 'SYNC_FLUSH': {
         const token = await getToken();
@@ -158,6 +174,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
             },
           });
           await setRestoreCursor(final);
+          if (final.status === 'done') await setRestoreCursor(null);
           return {
             ok: true,
             data: {

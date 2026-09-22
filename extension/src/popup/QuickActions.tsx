@@ -6,17 +6,21 @@ export function QuickActions({ state }: { state: StatePayload }) {
   const lastSyncAt = dirtyBinding?.lastSyncAt ?? null;
 
   function send(msg: UiToSw) {
-    chrome.runtime.sendMessage?.(msg, () => undefined);
+    chrome.runtime.sendMessage?.(msg, (r) => undefined);
   }
 
   const sendP = (msg: UiToSw) =>
-    new Promise<void>((resolve) => {
-      chrome.runtime.sendMessage?.(msg, () => resolve());
+    new Promise<boolean>((resolve) => {
+      chrome.runtime.sendMessage?.(msg, (r: { ok?: boolean } | undefined) =>
+        resolve(Boolean(r?.ok)),
+      );
     });
 
   const handleSyncNow = async () => {
-    if (state.bindings.length === 0 && state.sessions[0]) {
-      await sendP({ type: 'BIND_SESSION', sessionId: state.sessions[0].id });
+    const hasBinding = state.bindings.some((b) => b.windowId === state.currentWindowId);
+    if (!hasBinding && state.sessions[0]) {
+      const ok = await sendP({ type: 'BIND_SESSION', sessionId: state.sessions[0].id });
+      if (!ok) return;
     }
     send({ type: 'CAPTURE_NOW' });
   };

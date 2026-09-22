@@ -69,6 +69,19 @@ test('BIND_SESSION tạo binding cho window hiện tại khi chưa có', async (
   ]);
 });
 
+test('BIND_SESSION re-bind cùng session → giữ nguyên dirty/lastSyncAt', async () => {
+  const { getBindings } = jest.requireMock('../shared/storage');
+  (getBindings as jest.Mock).mockResolvedValueOnce([
+    { windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: 42 },
+  ]);
+  const res = await handleMessage({ type: 'BIND_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  const stored = (await chrome.storage.local.get('windowBindings')).windowBindings;
+  expect(stored).toEqual([
+    { windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: 42 },
+  ]);
+});
+
 test('BIND_SESSION cập nhật sessionId khi window đã có binding', async () => {
   const { getBindings } = jest.requireMock('../shared/storage');
   (getBindings as jest.Mock).mockResolvedValueOnce([
@@ -80,6 +93,15 @@ test('BIND_SESSION cập nhật sessionId khi window đã có binding', async ()
   expect(stored).toEqual([
     { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
   ]);
+});
+
+test('GET_STATE không fail khi getSessions lỗi mạng → sessions: []', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSessions as jest.Mock).mockRejectedValueOnce({ kind: 'network' });
+  const res = await handleMessage({ type: 'GET_STATE' });
+  expect(res.ok).toBe(true);
+  expect((res as any).data.sessions).toEqual([]);
 });
 
 test('GET_STATE trả openUrls (dùng cho restore missing + TabRow status)', async () => {

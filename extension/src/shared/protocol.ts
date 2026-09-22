@@ -39,4 +39,5 @@ export interface StatePayload {
   tokenPresent: boolean;
   dirty: boolean;
   sessions: SessionMeta[];
+  currentWindowId: number;
 }

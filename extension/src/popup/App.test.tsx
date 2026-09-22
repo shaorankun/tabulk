@@ -15,6 +15,7 @@ const state = (over: any = {}) => ({
     bindings: [{ windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: null }],
     openUrls: ['https://a.com'],
     tokenPresent: false,
+    currentWindowId: 1,
     dirty: true,
     sessions: [],
     ...over,
