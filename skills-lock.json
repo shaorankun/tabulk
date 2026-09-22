@@ -25,6 +25,12 @@
       "skillPath": "caveman/SKILL.md",
       "computedHash": "6d08b220b3b6289816668cb608dda7ac57232a23647191cea31f676e0e767fa5"
     },
+    "chrome-extensions": {
+      "source": "googlechrome/modern-web-guidance",
+      "sourceType": "github",
+      "skillPath": "skills/chrome-extensions/SKILL.md",
+      "computedHash": "4b7e7beb7711c75ba267dcd5e3483d56aaa49d4670db88fd8619afea970cbccc"
+    },
     "design-taste-frontend": {
       "source": "Leonxlnx/taste-skill",
       "sourceType": "github",
