@@ -14,12 +14,12 @@ chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === 'capture-flush') void flushIfDirty();
 });
 
-chrome.tabs.onUpdated.addListener((tabId, info) => {
-  if (info.status === 'complete') void markDirty(tabId);
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status === 'complete' && tab.windowId != null) void markDirty(tab.windowId);
 });
 
-chrome.tabs.onRemoved.addListener((tabId) => {
-  void markDirty(tabId);
+chrome.tabs.onRemoved.addListener((_tabId, removeInfo) => {
+  void markDirty(removeInfo.windowId);
 });
 
 export {};

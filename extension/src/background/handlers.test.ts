@@ -44,6 +44,44 @@ test('CAPTURE_NOW: capture → mergeTabs → apiClient.syncMerge (không xóa g�
   expect(res).toEqual({ ok: true, data: { added: 3, duplicates: 0, total: 3 } });
 });
 
+test('GET_STATE nạp sessions thật từ apiClient.getSessions khi có token', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSessions as jest.Mock).mockResolvedValueOnce([
+    { id: 's1', name: 'S1', updatedAt: 1700000000000 },
+  ]);
+  const res = await handleMessage({ type: 'GET_STATE' });
+  expect(res.ok).toBe(true);
+  expect((res as any).data.sessions).toEqual([
+    { id: 's1', name: 'S1', updatedAt: 1700000000000 },
+  ]);
+});
+
+test('BIND_SESSION tạo binding cho window hiện tại khi chưa có', async () => {
+  const { getBindings } = jest.requireMock('../shared/storage');
+  (getBindings as jest.Mock).mockResolvedValueOnce([]);
+  const res = await handleMessage({ type: 'BIND_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(getBindings).toHaveBeenCalled();
+  const stored = (await chrome.storage.local.get('windowBindings')).windowBindings;
+  expect(stored).toEqual([
+    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+  ]);
+});
+
+test('BIND_SESSION cập nhật sessionId khi window đã có binding', async () => {
+  const { getBindings } = jest.requireMock('../shared/storage');
+  (getBindings as jest.Mock).mockResolvedValueOnce([
+    { windowId: 1, sessionId: 'old', dirty: true, lastSyncAt: null },
+  ]);
+  const res = await handleMessage({ type: 'BIND_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  const stored = (await chrome.storage.local.get('windowBindings')).windowBindings;
+  expect(stored).toEqual([
+    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+  ]);
+});
+
 test('GET_STATE trả openUrls (dùng cho restore missing + TabRow status)', async () => {
   const res = await handleMessage({ type: 'GET_STATE' });
   expect(res.ok).toBe(true);
@@ -73,5 +111,43 @@ test('SET_SETTING snapshotIntervalSec → scheduleFlush tạo alarm mới', asyn
   expect(chrome.alarms.create).toHaveBeenCalledWith(
     'capture-flush',
     expect.objectContaining({ periodInMinutes: 2 }),
+  );
+});
+
+test('RESTORE resume cursor running còn sống → không tạo window mới', async () => {
+  const { setRestoreCursor } = jest.requireMock('../shared/storage');
+  const plan = {
+    backendGroupId: 'g',
+    name: 'G',
+    colorIndex: 0,
+    urls: ['https://r1.com', 'https://r2.com', 'https://r3.com'],
+    titles: ['r1', 'r2', 'r3'],
+  };
+  await setRestoreCursor({
+    sessionId: 's1',
+    style: 'flat',
+    windowId: 7,
+    groups: [plan],
+    tabCursor: 2,
+    total: 3,
+    status: 'running',
+  });
+  (chrome.windows.create as jest.Mock).mockClear();
+  (chrome.windows.create as jest.Mock).mockResolvedValue({ id: 9 });
+  (chrome.windows.get as jest.Mock).mockResolvedValue({ id: 7 });
+  (chrome.tabs.create as jest.Mock).mockResolvedValue({ id: 100 });
+  const getSession = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000')
+    .getSession;
+  (getSession as jest.Mock).mockResolvedValue({
+    id: 's1',
+    name: 'S1',
+    updatedAt: 0,
+    groups: [{ id: 'g', name: 'G', tabs: plan.urls.map((u) => ({ id: u, title: u, url: u })) }],
+  });
+  const res = await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
+  expect(res.ok).toBe(true);
+  expect(chrome.windows.create).not.toHaveBeenCalled();
+  expect(chrome.tabs.create).toHaveBeenCalledWith(
+    expect.objectContaining({ windowId: 7, url: 'https://r3.com' }),
   );
 });

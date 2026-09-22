@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from './App';
 import { chrome } from 'jest-chrome';
 
@@ -58,4 +58,29 @@ test('bấm Sync Now → dispatch CAPTURE_NOW', async () => {
     expect.objectContaining({ type: 'CAPTURE_NOW' }),
     expect.any(Function),
   );
+});
+
+test('chưa binding + có session → Sync Now bind vào sessions[0] trước rồi CAPTURE_NOW', async () => {
+  const calls: unknown[] = [];
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    calls.push(m);
+    cb?.({
+      ok: true,
+      data: {
+        ...state().data,
+        tokenPresent: true,
+        bindings: [],
+        sessions: [{ id: 's1', name: 'S1', updatedAt: 0 }],
+      },
+    });
+    return true;
+  });
+  render(<App />);
+  const btn = await screen.findByRole('button', { name: /sync now/i });
+  fireEvent.click(btn);
+  await waitFor(() => {
+    const nonState = calls.filter((m) => (m as any)?.type !== 'GET_STATE');
+    expect(nonState[0]).toEqual({ type: 'BIND_SESSION', sessionId: 's1' });
+    expect(nonState[1]).toEqual({ type: 'CAPTURE_NOW' });
+  });
 });

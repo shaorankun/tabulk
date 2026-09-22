@@ -2,6 +2,7 @@ import type { Settings, WindowBinding } from './types';
 
 export type UiToSw =
   | { type: 'CAPTURE_NOW'; sessionId?: string }
+  | { type: 'BIND_SESSION'; sessionId: string }
   | { type: 'RESTORE'; sessionId: string; mode: 'missing' | 'all' }
   | { type: 'RESTORE_TABS'; urls: string[] }
   | { type: 'RESTORE_CANCEL' }

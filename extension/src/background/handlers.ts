@@ -44,13 +44,15 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
       case 'GET_STATE': {
         const settings = await getSettings();
         const bindings = await getBindings();
-        const tokenPresent = Boolean(await getToken());
+        const token = await getToken();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const sessions = token ? await client.getSessions(token) : [];
         const open = await chrome.tabs.query({});
         const data: StatePayload = {
           settings,
           bindings,
-          tokenPresent,
-          sessions: [],
+          tokenPresent: Boolean(token),
+          sessions,
           openUrls: [
             ...new Set(
               open
@@ -97,6 +99,20 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           throw e;
         }
       }
+      case 'BIND_SESSION': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const win = await chrome.windows.getCurrent();
+        const windowId = win.id ?? -1;
+        const bindings = await getBindings();
+        const idx = bindings.findIndex((b) => b.windowId === windowId);
+        const updated = [...bindings];
+        const binding = { windowId, sessionId: msg.sessionId, dirty: false, lastSyncAt: null };
+        if (idx === -1) updated.push(binding);
+        else updated[idx] = binding;
+        await setBindings(updated);
+        return { ok: true, data: { binding } };
+      }
       case 'SYNC_FLUSH': {
         const token = await getToken();
         if (!token) return { ok: false, error: 'not-authenticated' };
@@ -127,6 +143,30 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const token = await getToken();
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
+        const existing = await getRestoreCursor();
+        const prev =
+          existing?.status === 'running' &&
+          existing.sessionId === msg.sessionId &&
+          (await chrome.windows.get(existing.windowId).catch(() => null))
+            ? existing
+            : null;
+        if (prev) {
+          const final = await executeRestore(restorationAdapter, prev, {
+            shouldCancel: async () => (await getRestoreCursor())?.status === 'cancelled',
+            onProgress: (c) => {
+              void setRestoreCursor(c);
+            },
+          });
+          await setRestoreCursor(final);
+          return {
+            ok: true,
+            data: {
+              created: Math.max(0, final.tabCursor - prev.tabCursor),
+              status: final.status,
+              windowId: prev.windowId,
+            },
+          };
+        }
         const client = apiClientFor(settings.apiBaseUrl);
         const session = await client.getSession(token, msg.sessionId);
         const state = await handleMessage({ type: 'GET_STATE' });
