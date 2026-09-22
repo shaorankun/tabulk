@@ -65,3 +65,13 @@ test('AUTH_LOGOUT xoá token + buffer giữ nguyên', async () => {
   expect(buf).toHaveLength(1);
   expect(buf[0].sessionId).toBe('s1');
 });
+
+test('SET_SETTING snapshotIntervalSec → scheduleFlush tạo alarm mới', async () => {
+  (chrome.alarms.create as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'SET_SETTING', key: 'snapshotIntervalSec', value: 120 });
+  expect(res.ok).toBe(true);
+  expect(chrome.alarms.create).toHaveBeenCalledWith(
+    'capture-flush',
+    expect.objectContaining({ periodInMinutes: 2 }),
+  );
+});

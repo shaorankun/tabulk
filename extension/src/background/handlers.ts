@@ -268,6 +268,10 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
       case 'SET_SETTING': {
         const { setSetting } = await import('../shared/storage');
         await setSetting(msg.key, msg.value as never);
+        if (msg.key === 'snapshotIntervalSec') {
+          const { scheduleFlush } = await import('./alarms');
+          scheduleFlush(Number(msg.value));
+        }
         return { ok: true };
       }
       default:

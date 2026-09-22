@@ -4,6 +4,7 @@ import type { BackendSession } from '../shared/types';
 import { send } from './service';
 import { SessionRail } from './SessionRail';
 import { SessionDetail } from './SessionDetail';
+import { SettingsPanel } from './SettingsPanel';
 import { LoadingSkeleton } from './states/LoadingSkeleton';
 import { EmptyState } from './states/EmptyState';
 import { ErrorState } from './states/ErrorState';
@@ -72,6 +73,7 @@ export function App() {
         }}
       />
       <main className="manager-main">
+        <SettingsPanel settings={state.settings} />
         {sessionLoading && !session ? (
           <LoadingSkeleton />
         ) : session ? (
