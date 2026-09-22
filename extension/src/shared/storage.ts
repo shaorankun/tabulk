@@ -1,0 +1,53 @@
+import {
+  Settings,
+  SyncBufferItem,
+  WindowBinding,
+  RestoreCursor,
+} from './types';
+
+export const DEFAULT_SETTINGS: Settings = {
+  captureMode: 'auto',
+  restoreStyle: 'native',
+  snapshotIntervalSec: 60,
+  apiBaseUrl: 'http://localhost:3000',
+  onboardingDone: false,
+};
+
+export async function getSettings(): Promise<Settings> {
+  const { settings } = await chrome.storage.sync.get('settings');
+  return { ...DEFAULT_SETTINGS, ...(settings ?? {}) };
+}
+
+export async function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
+  const s = await getSettings();
+  await chrome.storage.sync.set({ settings: { ...s, [key]: value } });
+}
+
+export const getToken = async () =>
+  ((await chrome.storage.local.get('token')).token as string | undefined);
+export const setToken = async (t: string) => chrome.storage.local.set({ token: t });
+export const clearToken = async () => chrome.storage.local.remove('token');
+
+export const getBindings = async (): Promise<WindowBinding[]> =>
+  ((await chrome.storage.local.get('windowBindings')).windowBindings as WindowBinding[]) ?? [];
+export const setBindings = async (b: WindowBinding[]) =>
+  chrome.storage.local.set({ windowBindings: b });
+
+export const getBuffer = async (): Promise<SyncBufferItem[]> =>
+  ((await chrome.storage.local.get('syncBuffer')).syncBuffer as SyncBufferItem[]) ?? [];
+export const pushBuffer = async (item: SyncBufferItem) =>
+  chrome.storage.local.set({ syncBuffer: [...(await getBuffer()), item] });
+export const shiftBuffer = async (): Promise<SyncBufferItem | undefined> => {
+  const buf = await getBuffer();
+  if (!buf.length) return undefined;
+  await chrome.storage.local.set({ syncBuffer: buf.slice(1) });
+  return buf[0];
+};
+export const replaceBuffer = async (items: SyncBufferItem[]) =>
+  chrome.storage.local.set({ syncBuffer: items });
+
+export const getRestoreCursor = async (): Promise<RestoreCursor | null> =>
+  ((await chrome.storage.session.get('restoreCursor')).restoreCursor as RestoreCursor | undefined) ??
+  null;
+export const setRestoreCursor = async (c: RestoreCursor | null) =>
+  chrome.storage.session.set({ restoreCursor: c });

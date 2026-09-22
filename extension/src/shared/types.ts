@@ -1,0 +1,65 @@
+export interface CapturedTab {
+  title: string;
+  url: string;
+  favIconUrl?: string;
+}
+
+export interface BackendTab {
+  id: string;
+  title: string;
+  url: string;
+  favIconUrl?: string;
+  groupId: string;
+}
+
+export interface BackendGroup {
+  id: string;
+  name: string;
+  tabs: BackendTab[];
+}
+
+export interface BackendSession {
+  id: string;
+  name: string;
+  updatedAt: number;
+  groups: BackendGroup[];
+}
+
+export interface Settings {
+  captureMode: 'auto' | 'manual';
+  restoreStyle: 'native' | 'flat';
+  snapshotIntervalSec: number;
+  apiBaseUrl: string;
+  onboardingDone: boolean;
+}
+
+export interface WindowBinding {
+  windowId: number;
+  sessionId: string | null;
+  dirty: boolean;
+  lastSyncAt: number | null;
+}
+
+export interface SyncBufferItem {
+  sessionId: string;
+  tabs: CapturedTab[];
+  queuedAt: number;
+}
+
+export interface RestoreGroupPlan {
+  backendGroupId: string;
+  name: string;
+  colorIndex: number;
+  urls: string[];
+  titles: string[];
+}
+
+export interface RestoreCursor {
+  sessionId: string;
+  style: 'native' | 'flat';
+  windowId: number;
+  groups: RestoreGroupPlan[];
+  tabCursor: number;
+  total: number;
+  status: 'running' | 'done' | 'cancelled';
+}

@@ -1,0 +1,41 @@
+import type { Settings, WindowBinding } from './types';
+
+export type UiToSw =
+  | { type: 'CAPTURE_NOW'; sessionId?: string }
+  | { type: 'RESTORE'; sessionId: string; mode: 'missing' | 'all' }
+  | { type: 'RESTORE_TABS'; urls: string[] }
+  | { type: 'RESTORE_CANCEL' }
+  | { type: 'CLOSE_TO_SAVE'; sessionId: string; groupId?: string }
+  | { type: 'SYNC_FLUSH' }
+  | { type: 'AUTH_LOGIN'; email: string; password: string }
+  | { type: 'AUTH_REGISTER'; email: string; password: string }
+  | { type: 'AUTH_LOGOUT' }
+  | { type: 'GET_STATE' }
+  | { type: 'GET_SESSION'; sessionId: string }
+  | { type: 'SET_SETTING'; key: keyof Settings; value: Settings[keyof Settings] }
+  | { type: 'SESSION_CREATE'; name: string }
+  | { type: 'SESSION_DELETE'; id: string }
+  | { type: 'GROUP_CREATE'; sessionId: string; name: string }
+  | { type: 'GROUP_RENAME'; id: string; name: string }
+  | { type: 'GROUP_DELETE'; id: string }
+  | { type: 'TAB_DELETE'; id: string }
+  | { type: 'SEARCH'; sessionId: string; q: string };
+
+export type SwResponse<T = unknown> =
+  | { ok: true; data?: T }
+  | { ok: false; error: string };
+
+export interface SessionMeta {
+  id: string;
+  name: string;
+  updatedAt: number;
+}
+
+export interface StatePayload {
+  settings: Settings;
+  bindings: WindowBinding[];
+  openUrls: string[];
+  tokenPresent: boolean;
+  dirty: boolean;
+  sessions: SessionMeta[];
+}
