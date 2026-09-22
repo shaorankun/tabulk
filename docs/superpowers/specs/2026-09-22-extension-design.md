@@ -75,12 +75,12 @@ extension/
 ### 5.1 Capture (hybrid)
 - **Manual:** popup/manager "Sync now" → SW capture active window → merge upstream.
 - **Auto** (khi `captureMode=auto`): `tabs.onUpdated/onRemoved/onActivated` chỉ set `dirty` cho window + badge "chưa sync"; `chrome.alarms` flush định kỳ (60s mặc định, chỉ chạy khi dirty). Manual → tắt alarm.
-- Capture: `chrome.tabs.query({windowId})` → `{title, url}`.
+- Capture: `chrome.tabs.query({windowId})` → `{title, url, favIconUrl}` (permission `tabs` trả sẵn `favIconUrl` — tự track, không scrape). Lưu `favIconUrl` kèm tab để hiển thị cả khi tab đóng; site không có icon → fallback letter tile.
 - **Window↔session binding KHÔNG theo `windowId`** (reset sau browser restart): binding được đề xuất bằng **URL-structure match** — window có ≥3 tab trùng URL với collection của 1 session saved → đề xuất bind; user xác nhận (popup). Chưa rõ → không tự bind, chỉ nhắc. Trong cùng 1 phiên browser, đã bind rồi thì giữ (windowId tạm thời để theo dõi nhanh).
 
 ### 5.2 Merge (append-only — contract change)
-- Payload `{sessionId, tabs:[{title,url}]}` → **`POST /sessions/:id/sync` đổi ngữ nghĩa: merge**.
-- Backend: dedupe theo URL trong session; chỉ **thêm** tab mới; **không xóa**; tab mới → push embed job; trả `{added[], duplicates[], unchanged[]}`.
+- Payload `{sessionId, tabs:[{title,url,favIconUrl?}]}` → **`POST /sessions/:id/sync` đổi ngữ nghĩa: merge upsert-light**.
+- Backend: dedupe theo URL trong session; URL mới → **thêm** vào group "Synced"; URL đã có → **update title/favIconUrl** (upsert-light, không tạo bản sao); **không xóa**; tab mới → push embed job; trả `{added:number, duplicates:number, total:number}` (total = số URL unique trong session sau sync).
 - Extension: offline/401 → append `syncBuffer` → replay FIFO khi online/token mới.
 - **Contract change cần làm BOTH phía** (theo AGENTS.md): backend `sync.service` + tests (đang test overwrite → merge), ai-client giữ nguyên. Extension là consumer đầu tiên của merge.
 

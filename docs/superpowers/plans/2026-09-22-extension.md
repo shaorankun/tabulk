@@ -19,14 +19,14 @@
 - Toàn bộ async/await (không `.then` chain); `onMessage` listener async phải `return true`.
 - Icons: **v1 OMITTED** (không reference file không tồn tại); Task 15 tạo PNG thật 16/48/128 rồi mới thêm vào manifest.
 - Design tokens (H1): bg `#fafaf9`/`#f5f5f4`, ink `#1c1917`, hairline `#e7e5e4`, accent DUY NHẤT `#e8590c`; Geist/Geist Mono nếu `npm view @fontsource/geist` tồn tại, fallback **Outfit + JetBrains Mono** (record trong tokens.css); Phosphor icons ONLY (Lucide cấm), strokeWidth thống nhất; **không card/shadow**, radius ≤6px control / 0 phần còn lại; WCAG AA + `prefers-reduced-motion`.
-- Contract `POST /sessions/:id/sync` → response `{added, duplicates, total}` — backend + extension đổi đồng bộ, CẢ 2 suite xanh trước khi báo xong (backend dùng **Vitest**, extension dùng **Jest**).
+- Contract `POST /sessions/:id/sync` → response `{added, duplicates, total}`; body `{tabs:[{title,url,favIconUrl?}]}`; **upsert-light**: URL đã có → update title/favIconUrl, không tạo bản sao, KHÔNG xóa. Backend + extension đổi đồng bộ, CẢ 2 suite xanh trước khi báo xong (backend dùng **Vitest**, extension dùng **Jest**). Favicon: lấy từ `tab.favIconUrl` (permission `tabs`) lúc capture — tự track, không scrape.
 - v1 scope freeze: không clustering/context-menu/omnibox/side-panel/publish store trong plan này.
 
 ## Review Focus
 
 5 failure modes spec implied nhưng không task nào test trực tiếp — mỗi dòng có test ghim vào task sở hữu:
 
-1. **Merge regression về overwrite** (đóng tab đã lưu + sync → mất) → ghim Task 5 (`engine/merge` unit: `toAdd` chỉ chứa url mới) + Task 9 (e2e backend: tab cũ sống sót sau sync, re-sync không duplicate).
+1. **Merge regression về overwrite** (đóng tab đã lưu + sync → mất) → ghim Task 5 (`engine/merge` unit: `toAdd` chỉ chứa url mới) + Task 9 (e2e backend: tab cũ sống sót sau sync, re-sync không duplicate, upsert-light không tạo row mới).
 2. **SW restart giữa chừng restore** mất cursor / tạo trùng tab → ghim Task 6: test resume từ `RestoreCursor` (chunk 2 crash → chạy lại không re-create chunk 1).
 3. **Browser restart đổi windowId** → binding sai session → ghim Task 4: `suggestBinding` với window mới (không windowId cũ) ≥3 URL overlap → session đúng; overlap <3 → null (không tự bind).
 4. **Restore group sai window / color ngoài 8 màu Chrome** → ghim Task 6: `colorIndex ∈ 0..7` mọi input; mọi tab tạo về `windowId` từ `windows.create` (Task 6 fake-adapter assert), Task 7 handler assert target window.
@@ -192,8 +192,8 @@ git add extension && git commit -m "feat(extension): scaffold Vite+CRXjs MV3 (po
 
 **Interfaces:**
 - Produces (các task sau dùng đúng tên/signature):
-  - `types.ts`: `CapturedTab {title;url}`, `BackendTab {id;title;url;groupId}`, `BackendGroup {id;name;tabs:BackendTab[]}`, `BackendSession {id;name;updatedAt;groups:BackendGroup[]}`, `Settings {captureMode:'auto'|'manual'; restoreStyle:'native'|'flat'; snapshotIntervalSec:number; apiBaseUrl:string; onboardingDone:boolean}`, `WindowBinding {windowId;sessionId:string|null;dirty:boolean;lastSyncAt:number|null}`, `SyncBufferItem {sessionId;tabs:CapturedTab[];queuedAt:number}`, `RestoreCursor {sessionId;style;windowId;groups:RestoreGroupPlan[];tabCursor;total;status:'running'|'done'|'cancelled'}`, `RestoreGroupPlan {backendGroupId;name;colorIndex;urls:string[];titles:string[]}`
-  - `protocol.ts`: `UiToSw = {type:'CAPTURE_NOW';sessionId?}|{type:'RESTORE';sessionId;mode:'missing'|'all'}|{type:'RESTORE_TABS';urls:string[]}|{type:'RESTORE_CANCEL'}|{type:'CLOSE_TO_SAVE';sessionId;groupId?}|{type:'SYNC_FLUSH'}|{type:'AUTH_LOGIN';email;password}|{type:'AUTH_REGISTER';email;password}|{type:'AUTH_LOGOUT'}|{type:'GET_STATE'}|{type:'SET_SETTING';key:keyof Settings;value:Settings[keyof Settings]}|{type:'SESSION_CREATE';name:string}|{type:'SESSION_DELETE';id:string}|{type:'GROUP_CREATE';sessionId;name}|{type:'GROUP_RENAME';id;name}|{type:'GROUP_DELETE';id}|{type:'TAB_DELETE';id}|{type:'SEARCH';sessionId;q}` (CRUD + SEARCH khai báo ngay từ Task 3 — Task 11 chỉ implement UI gọi); `SwResponse<T> = {ok:true;data?:T}|{ok:false;error:string}`; `StatePayload {settings;bindings:WindowBinding[];openUrls:string[];tokenPresent:boolean;dirty:boolean;sessions:{id;name;updatedAt}[]}`
+  - `types.ts`: `CapturedTab {title;url;favIconUrl?}`, `BackendTab {id;title;url;favIconUrl?;groupId}`, `BackendGroup {id;name;tabs:BackendTab[]}`, `BackendSession {id;name;updatedAt;groups:BackendGroup[]}`, `Settings {captureMode:'auto'|'manual'; restoreStyle:'native'|'flat'; snapshotIntervalSec:number; apiBaseUrl:string; onboardingDone:boolean}`, `WindowBinding {windowId;sessionId:string|null;dirty:boolean;lastSyncAt:number|null}`, `SyncBufferItem {sessionId;tabs:CapturedTab[];queuedAt:number}`, `RestoreCursor {sessionId;style;windowId;groups:RestoreGroupPlan[];tabCursor;total;status:'running'|'done'|'cancelled'}`, `RestoreGroupPlan {backendGroupId;name;colorIndex;urls:string[];titles:string[]}`
+  - `protocol.ts`: `UiToSw = {type:'CAPTURE_NOW';sessionId?}|{type:'RESTORE';sessionId;mode:'missing'|'all'}|{type:'RESTORE_TABS';urls:string[]}|{type:'RESTORE_CANCEL'}|{type:'CLOSE_TO_SAVE';sessionId;groupId?}|{type:'SYNC_FLUSH'}|{type:'AUTH_LOGIN';email;password}|{type:'AUTH_REGISTER';email;password}|{type:'AUTH_LOGOUT'}|{type:'GET_STATE'}|{type:'GET_SESSION';sessionId}|{type:'SET_SETTING';key:keyof Settings;value:Settings[keyof Settings]}|{type:'SESSION_CREATE';name:string}|{type:'SESSION_DELETE';id:string}|{type:'GROUP_CREATE';sessionId;name}|{type:'GROUP_RENAME';id;name}|{type:'GROUP_DELETE';id}|{type:'TAB_DELETE';id}|{type:'SEARCH';sessionId;q}` (CRUD + SEARCH + GET_SESSION khai báo ngay từ Task 3 — Task 11 chỉ implement UI gọi); `SwResponse<T> = {ok:true;data?:T}|{ok:false;error:string}`; `StatePayload {settings;bindings:WindowBinding[];openUrls:string[];tokenPresent:boolean;dirty:boolean;sessions:{id;name;updatedAt}[]}`
   - `storage.ts`: `DEFAULT_SETTINGS`, `getSettings()`, `setSetting(k,v)`, `getToken()`, `setToken(t)`, `clearToken()`, `getBindings()`, `setBindings()`, `getBuffer()`, `pushBuffer(item)`, `shiftBuffer()`, `replaceBuffer(items)` (đặt lại toàn bộ FIFO — dùng khi flush thành công), `getRestoreCursor()`, `setRestoreCursor(c|null)`
 
 - [ ] **Step 1: RED — `storage.test.ts`**
@@ -281,7 +281,7 @@ export const setRestoreCursor = async (c: RestoreCursor | null) =>
 
 **Interfaces:**
 - Consumes: `CapturedTab`, `BackendSession` (Task 3).
-- Produces: `captureWindow(adapter, windowId): Promise<CapturedTab[]>`; `suggestBinding(sessions: BackendSession[], windowTabs: CapturedTab[], threshold=3): BackendSession | null`; `ChromeAdapter` interface `queryWindowTabs(windowId): Promise<{title;url}[]>`.
+- Produces: `captureWindow(adapter, windowId): Promise<CapturedTab[]>` (đọc `title, url, favIconUrl`); `suggestBinding(sessions: BackendSession[], windowTabs: CapturedTab[], threshold=3): BackendSession | null`; `ChromeAdapter` interface `queryWindowTabs(windowId): Promise<{title;url;favIconUrl?}[]>`.
 
 - [ ] **Step 1: RED — capture.test.ts**
 
@@ -303,6 +303,14 @@ test('filter chrome:// + non-http + dedupe url, giữ thứ tự', async () => {
 test('giữ title', async () => {
   const tabs = await captureWindow(mk(['https://a.com']), 1);
   expect(tabs[0].title).toBe('t0');
+});
+
+test('giữ favIconUrl (favicon tự-track)', async () => {
+  const adapter: ChromeAdapter = {
+    queryWindowTabs: async () => [{ title: 'fb', url: 'https://facebook.com', favIconUrl: 'https://facebook.com/favicon.ico' }],
+  } as unknown as ChromeAdapter;
+  const tabs = await captureWindow(adapter, 1);
+  expect(tabs[0].favIconUrl).toBe('https://facebook.com/favicon.ico');
 });
 ```
 
@@ -359,7 +367,7 @@ export async function captureWindow(adapter: ChromeAdapter, windowId: number): P
   for (const t of raw) {
     if (!/^https?:\/\//.test(t.url) || seen.has(t.url)) continue;
     seen.add(t.url);
-    out.push({ title: t.title || t.url, url: t.url });
+    out.push({ title: t.title || t.url, url: t.url, favIconUrl: t.favIconUrl ?? undefined });
   }
   return out;
 }
@@ -398,23 +406,36 @@ export function suggestBinding(
 
 **Interfaces:**
 - Consumes: `CapturedTab`.
-- Produces: `mergeTabs(existingUrls: string[], incoming: CapturedTab[]): { toAdd: CapturedTab[]; duplicates: number }` — pure, **không bao giờ trả về thao tác xóa**.
+- Produces: `mergeTabs(existing: BackendTab-like (url,savedTitle,savedFav): {url;title;favIconUrl?}[], incoming: CapturedTab[]): { toAdd: CapturedTab[]; toRefresh: {url;title;favIconUrl?}[]; duplicates: number }` — pure, **không bao giờ trả về thao tác xóa**; URL đã lưu nhưng title/favIconUrl đổi → vào `toRefresh` (upsert-light), URL trùng và không đổi → `duplicates`.
 
 - [ ] **Step 1: RED**
 
 ```ts
 import { mergeTabs } from './merge';
 
+const existing = [
+  { url: 'https://closed-but-saved.com', title: 'closed', favIconUrl: 'https://x/fav.ico' },
+];
+const incoming = [
+  { title: 'closed', url: 'https://closed-but-saved.com', favIconUrl: 'https://x/fav.ico' }, // không đổi
+  { title: 'new', url: 'https://brand-new.com' },                                           // mới
+];
+
 test('url đã lưu (tab đã đóng) KHÔNG bị xóa — chỉ bỏ qua thêm (Review Focus #1)', () => {
-  const r = mergeTabs(['https://closed-but-saved.com'], [
-    { title: 'closed', url: 'https://closed-but-saved.com' },
-    { title: 'new', url: 'https://brand-new.com' },
-  ]);
+  const r = mergeTabs(existing, incoming);
   expect(r.toAdd.map((t) => t.url)).toEqual(['https://brand-new.com']);
+  expect(r.toRefresh).toHaveLength(0);
   expect(r.duplicates).toBe(1);
   // anti-overwrite: return shape không có field xóa
   expect(r).not.toHaveProperty('remove');
   expect(r).not.toHaveProperty('deleted');
+});
+
+test('same url nhưng title/favIconUrl đổi → toRefresh, không tạo bản sao', () => {
+  const r = mergeTabs(existing, [{ title: 'closed v2', url: 'https://closed-but-saved.com', favIconUrl: 'https://x/new.ico' }]);
+  expect(r.toAdd).toHaveLength(0);
+  expect(r.toRefresh).toEqual([{ url: 'https://closed-but-saved.com', title: 'closed v2', favIconUrl: 'https://x/new.ico' }]);
+  expect(r.duplicates).toBe(0); // not a duplicate — it's a refresh
 });
 
 test('dedupe trong incoming: cùng url 2 lần → 1 add 1 duplicate', () => {
@@ -437,24 +458,32 @@ test('tất cả mới → add hết, duplicate 0', () => {
 ```ts
 import { CapturedTab } from '../types';
 
-export function mergeTabs(existingUrls: string[], incoming: CapturedTab[]): {
-  toAdd: CapturedTab[]; duplicates: number;
+export interface ExistingTab { url: string; title: string; favIconUrl?: string; }
+
+export function mergeTabs(existing: ExistingTab[], incoming: CapturedTab[]): {
+  toAdd: CapturedTab[]; toRefresh: ExistingTab[]; duplicates: number;
 } {
-  const seen = new Set(existingUrls);
+  const byUrl = new Map(existing.map((t) => [t.url, t]));
   const toAdd: CapturedTab[] = [];
+  const toRefresh: ExistingTab[] = [];
   let duplicates = 0;
   for (const t of incoming) {
-    if (seen.has(t.url)) { duplicates++; continue; }
-    seen.add(t.url);
-    toAdd.push(t);
+    const saved = byUrl.get(t.url);
+    if (!saved) { byUrl.set(t.url, t); toAdd.push(t); continue; }
+    if (saved.title !== t.title || saved.favIconUrl !== t.favIconUrl) {
+      toRefresh.push({ url: t.url, title: t.title, favIconUrl: t.favIconUrl });
+      byUrl.set(t.url, { url: t.url, title: t.title, favIconUrl: t.favIconUrl });
+    } else {
+      duplicates++;
+    }
   }
-  return { toAdd, duplicates };
+  return { toAdd, toRefresh, duplicates };
 }
 ```
 
 - [ ] **Step 4: GREEN** — `npx jest src/shared/engine/merge.test.ts` → PASS.
 
-- [ ] **Step 5: Commit** — `git commit -am "feat(extension): merge append-only engine (anti-loss, TDD)"`
+- [ ] **Step 5: Commit** — `git commit -am "feat(extension): merge append-only engine (anti-loss) + favicon refresh (TDD)"`
 
 ---
 
@@ -771,16 +800,16 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const sessionId = msg.sessionId ?? binding?.sessionId;
         if (!sessionId) return { ok: false, error: 'no-session-binding' };
         const session = await apiClient.getSession(token, sessionId);
-        const existingUrls = session.groups.flatMap((g) => g.tabs.map((t) => t.url));
-        const { toAdd, duplicates } = mergeTabs(existingUrls, tabs);
+        const existing = session.groups.flatMap((g) => g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl })));
+        const { toAdd, toRefresh } = mergeTabs(existing, tabs);
         try {
-          const result = await apiClient.syncMerge(token, sessionId, toAdd);
+          const result = await apiClient.syncMerge(token, sessionId, [...toAdd, ...toRefresh]);
           await setBindings(bindings.map((b) =>
             b.windowId === win.id ? { ...b, dirty: false, lastSyncAt: Date.now() } : b));
-          return { ok: true, data: { ...result, duplicates } };
+          return { ok: true, data: { ...result } };
         } catch (e: any) {
           if (e?.kind === 'network' || e?.kind === 'auth') {
-            await pushBuffer({ sessionId, tabs: toAdd, queuedAt: Date.now() });
+            await pushBuffer({ sessionId, tabs: [...toAdd, ...toRefresh], queuedAt: Date.now() });
             if (e.kind === 'auth') await clearToken();
             return { ok: false, error: e.kind === 'auth' ? 'session-expired' : 'queued-offline' };
           }
@@ -797,9 +826,9 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           const head = buf[0];
           try {
             const session = await apiClient.getSession(token, head.sessionId);
-            const existingUrls = session.groups.flatMap((g) => g.tabs.map((t) => t.url));
-            const { toAdd } = mergeTabs(existingUrls, head.tabs);
-            await apiClient.syncMerge(token, head.sessionId, toAdd);
+            const existing = session.groups.flatMap((g) => g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl })));
+            const { toAdd, toRefresh } = mergeTabs(existing, head.tabs);
+            await apiClient.syncMerge(token, head.sessionId, [...toAdd, ...toRefresh]);
             await replaceBuffer(buf.slice(1));      // chỉ xóa đầu SAU khi sync thành công
             flushed++;
           } catch (e: any) {
@@ -910,7 +939,7 @@ chrome.tabs.onRemoved.addListener((tabId) => { void markDirty(tabId); });
 - Test: `extension/src/shared/apiClient.test.ts`
 
 **Interfaces:**
-- Produces: `apiClient { login(baseUrl,email,pw), register(...), getSessions(token), getSession(token,id), syncMerge(token,sessionId,tabs): Promise<{added;duplicates;total}>, search(token,sessionId,q) }`; lỗi network/401 ném `{kind:'network'|'auth'|'server'}`.
+- Produces: `apiClient { login(baseUrl,email,pw), register(...), getSessions(token), getSession(token,id), syncMerge(token,sessionId,tabs): Promise<{added;duplicates;total}>, search(token,sessionId,q) }`; body `{tabs:[{title,url,favIconUrl?}]}`; lỗi network/401 ném `{kind:'network'|'auth'|'server'}`.
 
 - [ ] **Step 1: RED**
 
@@ -922,10 +951,10 @@ const ok = (body: any) => ({ ok: true, status: 200, json: async () => body }) as
 test('syncMerge POST /sessions/:id/sync body {tabs}, parse {added,duplicates,total}', async () => {
   const fetchMock = jest.fn().mockResolvedValue(ok({ added: 2, duplicates: 1, total: 5 }));
   const client = createApiClient('http://localhost:3000', fetchMock);
-  const r = await client.syncMerge('tok', 's1', [{ title: 'a', url: 'https://a.com' }]);
+  const r = await client.syncMerge('tok', 's1', [{ title: 'a', url: 'https://a.com', favIconUrl: 'https://a.com/fav.ico' }]);
   expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/sessions/s1/sync', expect.objectContaining({
     method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer tok' }),
-    body: JSON.stringify({ tabs: [{ title: 'a', url: 'https://a.com' }] }),
+    body: JSON.stringify({ tabs: [{ title: 'a', url: 'https://a.com', favIconUrl: 'https://a.com/fav.ico' }] }),
   }));
   expect(r).toEqual({ added: 2, duplicates: 1, total: 5 });
 });
@@ -958,7 +987,8 @@ test('network reject → {kind:"network"}', async () => {
 - Modify: `backend/test/sync.e2e-spec.ts`
 
 **Interfaces:**
-- Produces (extension Task 7 consume): `POST /sessions/:id/sync` body `{tabs:[{title,url}]}` → `200 {added:number, duplicates:number, total:number}`; **không xóa group/tab cũ**; tab mới vào group `"Synced"` (tạo nếu chưa có); embed job chỉ cho tab mới.
+- Produces (extension Task 7 consume): `POST /sessions/:id/sync` body `{tabs:[{title,url,favIconUrl?}]}` → `200 {added:number, duplicates:number, total:number}`; **không xóa group/tab cũ**; tab mới vào group `"Synced"` (tạo nếu chưa có); tab đã có nhưng title/favIconUrl đổi → **update** (upsert-light, KHÔNG tạo bản sao); embed job chỉ cho tab mới.
+- Prisma: `model Tab` thêm cột `favIconUrl String?` (migration). Tab đã có URL → `updateMany({where:{url}})` title/favIconUrl, không thêm row mới.
 
 - [ ] **Step 1: RED — sửa e2e theo semantics merge**
 
@@ -970,8 +1000,8 @@ it('merge: tab cũ sống sót, thêm mới vào group Synced, không duplicate'
     .post(`/sessions/${sessionId}/sync`)
     .set('Authorization', `Bearer ${token}`)
     .send({ tabs: [
-      { title: 'GitHub', url: 'https://github.com' },
-      { title: 'YouTube', url: 'https://youtube.com' },
+      { title: 'GitHub', url: 'https://github.com', favIconUrl: 'https://github.com/favicon.ico' },
+      { title: 'YouTube', url: 'https://youtube.com', favIconUrl: 'https://youtube.com/favicon.ico' },
       { title: 'MDN', url: 'https://developer.mozilla.org' },
     ] })
     .expect(200);
@@ -986,12 +1016,16 @@ it('merge: tab cũ sống sót, thêm mới vào group Synced, không duplicate'
   const allTitles = sess.body.groups.flatMap((g: any) => g.tabs.map((t: any) => t.title));
   expect(allTitles).toContain('Old tab');                          // Review Focus #1
 
-  // re-sync cùng payload → duplicates, không thêm bản sao
+  // favicon được lưu cho tab mới
+  const gh = sess.body.groups.flatMap((g: any) => g.tabs).find((t: any) => t.url === 'https://github.com');
+  expect(gh.favIconUrl).toBe('https://github.com/favicon.ico');
+
+  // re-sync cùng payload → duplicates, không thêm bản sao; title đổi → upsert-light KHÔNG tạo row mới
   const res2 = await request(app.getHttpServer())
     .post(`/sessions/${sessionId}/sync`)
     .set('Authorization', `Bearer ${token}`)
     .send({ tabs: [
-      { title: 'GitHub', url: 'https://github.com' },
+      { title: 'GitHub (updated)', url: 'https://github.com' },
       { title: 'YouTube', url: 'https://youtube.com' },
       { title: 'MDN', url: 'https://developer.mozilla.org' },
     ] }).expect(200);
@@ -1001,6 +1035,8 @@ it('merge: tab cũ sống sót, thêm mới vào group Synced, không duplicate'
     .get(`/sessions/${sessionId}`).set('Authorization', `Bearer ${token}`).expect(200);
   const syncedGroup = sess2.body.groups.find((g: any) => g.name === 'Synced');
   expect(syncedGroup.tabs).toHaveLength(3);                        // không duplicate
+  const gh2 = syncedGroup.tabs.find((t: any) => t.url === 'https://github.com');
+  expect(gh2.title).toBe('GitHub (updated)');                      // upsert-light: title cập nhật tại chỗ
 });
 ```
 
@@ -1008,20 +1044,24 @@ Giữ nguyên 3 test 403/404/400.
 
 - [ ] **Step 2: Run RED** — `npm run test:e2e -- sync` (backend) → FAIL (overwrite trả synced, xóa Old group).
 
-- [ ] **Step 3: Implement merge**
+- [ ] **Step 3: Implement merge (upsert-light)**
+
+Env: thêm cột `favIconUrl` vào `model Tab` (migration `npx prisma migrate dev --name tab-favicon`). Cập nhật DTO `SyncTabsDto` (`{title;url;favIconUrl?}`).
 
 ```ts
 // backend/src/sync/sync.service.ts — syncTabs()
-async syncTabs(sessionId: string, userId: string, tabs: { title: string; url: string }[]) {
+async syncTabs(sessionId: string, userId: string, tabs: { title: string; url: string; favIconUrl?: string }[]) {
   await this.sessions.findOne(sessionId, userId);
 
   const existingGroups = await this.prisma.group.findMany({
     where: { sessionId }, include: { tabs: true },
   });
-  const existingUrls = new Set(existingGroups.flatMap((g) => g.tabs.map((t) => t.url)));
-  const seen = new Set(existingUrls);
+  const existingByUrl = new Map<string, { id: string; title: string }>();
+  for (const g of existingGroups) for (const t of g.tabs) existingByUrl.set(t.url, { id: t.id, title: t.title });
+
+  const seen = new Set<string>();
   const toAdd = tabs.filter((t) => {
-    if (seen.has(t.url)) return false;
+    if (existingByUrl.has(t.url) || seen.has(t.url)) return false;
     seen.add(t.url);
     return true;
   });
@@ -1029,26 +1069,36 @@ async syncTabs(sessionId: string, userId: string, tabs: { title: string; url: st
 
   let syncGroup = existingGroups.find((g) => g.name === 'Synced') ?? null;
   const created: { id: string; title: string; url: string }[] = [];
+  const refreshed = tabs.filter((t) => existingByUrl.has(t.url));
 
-  if (toAdd.length > 0) {
-    await this.prisma.$transaction(async (tx) => {
+  await this.prisma.$transaction(async (tx) => {
+    // upsert-light: URL đã có → update title/favIconUrl (không tạo row mới)
+    for (const t of refreshed) {
+      const saved = existingByUrl.get(t.url)!;
+      if (saved.title !== t.title || t.favIconUrl !== undefined) {
+        await tx.tab.update({ where: { id: saved.id }, data: { title: t.title, favIconUrl: t.favIconUrl ?? null } });
+      }
+    }
+    if (toAdd.length > 0) {
       if (!syncGroup) syncGroup = await tx.group.create({ data: { name: 'Synced', sessionId } });
       for (const t of toAdd) {
-        const tab = await tx.tab.create({ data: { ...t, groupId: syncGroup!.id } });
+        const tab = await tx.tab.create({ data: { ...t, favIconUrl: t.favIconUrl ?? null, groupId: syncGroup!.id } });
         created.push(tab);
       }
-    });
+    }
+  });
+  if (created.length > 0) {
     await Promise.all(
       created.map((t) => this.embedQueue.add('embed', { tabId: t.id, title: t.title, url: t.url })),
     );
   }
 
-  const total = existingUrls.size + toAdd.length;
-  return { added: toAdd.length, duplicates, total };
+  const total = new Set([...existingByUrl.keys(), ...created.map((t) => t.url)]).size;
+  return { added: created.length, duplicates, total };
 }
 ```
 
-Cập nhật `@ApiOperation({ summary: 'Gộp (merge) tabs vào session — append-only, không xóa tab cũ' })`.
+Cập nhật `@ApiOperation({ summary: 'Gộp (merge) tabs vào session — append-only, upsert title/favIconUrl, không xóa tab cũ' })`.
 
 - [ ] **Step 4: GREEN** — `npm run test:e2e -- sync` → PASS; **full suite**: `npm run test` + `npm run test:e2e` + `npm run lint` + `npm run build` → toàn bộ exit 0 (backend).
 
@@ -1175,6 +1225,25 @@ test('drill-down: click group → tab list hiện (aria-expanded)', async () => 
   expect(await screen.findByText('MDN docs')).toBeInTheDocument();
 });
 
+test('tab có favIconUrl → img hiển thị; thiếu → fallback letter (chữ cái đầu title)', async () => {
+  chrome.runtime.sendMessage.mockImplementation((msg: any, cb: any) => {
+    if (msg.type === 'GET_STATE') cb?.(mockState(['https://developer.mozilla.org']));
+    else if (msg.type === 'SESSION_GET') cb?.({ ok: true, data: {
+      ...session,
+      groups: [{ ...session.groups[0], tabs: [
+        { id: 't1', title: 'MDN docs', url: 'https://developer.mozilla.org', groupId: 'g1', favIconUrl: 'https://developer.mozilla.org/favicon.ico' },
+        { id: 't2', title: 'Closed tab', url: 'https://closed.example.com', groupId: 'g1' },
+      ] }] } });
+    else cb?.({ ok: true });
+    return true as any;
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /backend/i }));
+  const img = await screen.findByAltText('') as HTMLImageElement;
+  expect(img.src).toContain('developer.mozilla.org/favicon.ico');
+  expect(screen.getByText('C')).toBeInTheDocument(); // fallback letter 'C' từ 'Closed tab'
+});
+
 test('tab đang mở → ●, tab đã đóng-nhưng-lưu → ○ + aria-label', async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /backend/i }));
@@ -1196,7 +1265,7 @@ test('logged-out → màn LoggedOut', async () => {
 
 - [ ] **Step 3: Implement**
 - SessionRail: list sessions + `+ New` (gửi `SESSION_CREATE` qua SW — UI không gọi API trực tiếp; DELETE/RENAME tương tự protocol Task 3).
-- `SessionDetail` → accordion `aria-expanded`; `GroupRow` nút Close/Restore (gửi `CLOSE_TO_SAVE`/`RESTORE`); `TabRow` glyph ● `aria-label="đang mở"` / ○ `aria-label="đã đóng, đã lưu"` + nút Restore 1 tab (gửi `RESTORE_TABS {urls}` — protocol đã có từ Task 3), Xóa (`TAB_DELETE`). CRUD session/group (`SESSION_*`, `GROUP_*`) cũng đã khai trong protocol Task 3 — Task 7 thêm handler case gọi `apiClient`.
+- `SessionDetail` → accordion `aria-expanded`; `GroupRow` nút Close/Restore (gửi `CLOSE_TO_SAVE`/`RESTORE`); `TabRow`: favicon 16px từ `tab.favIconUrl` (fallback letter tile — span chữ cái đầu title nếu thiếu/lỗi) + glyph ● `aria-label="đang mở"` / ○ `aria-label="đã đóng, đã lưu"` + nút Restore 1 tab (gửi `RESTORE_TABS {urls}` — protocol đã có từ Task 3), Xóa (`TAB_DELETE`). CRUD session/group (`SESSION_*`, `GROUP_*`) cũng đã khai trong protocol Task 3 — Task 7 thêm handler case gọi `apiClient`.
 - `SearchBar`: input → `{type:'SEARCH'; sessionId; q}` → render kết quả kèm `distance` mono.
 - `states/`: `LoadingSkeleton` (hairline rows + shimmer qua CSS, tôn trọng reduced-motion), `EmptyState` (hướng dẫn tạo session), `ErrorState`, `LoggedOut`.
 
