@@ -56,3 +56,12 @@ History ai-service plan 2026-09-22:
 - A-3: contract POST /embed + DI override để test không cần model thật
 - A-4: worker BLPOP → embed → callback → retry; smoke E2E `integration_smoke.py` chạy tay; metric ghi docs/benchmarks.md
 - A-5: cleanup — commit scaffold tools (.agents, docs/superpowers, skills-lock.json), chuẩn hóa README UTF-16 → UTF-8, update AGENTS.md docs
+
+History extension plan 2026-09-22 (plan 15 tasks, TDD RED→GREEN từng task, full suite + tsc + build trước khi báo xong):
+- Skills áp dụng: `writing-plans` (từ spec design), `executing-plans` + `test-driven-development` (13 task code), `brainstorming` (Task 1 mockup gate), `chrome-extensions` (Tra cứu Chrome API: websocket mock setup, CRXjs, manifest MV3 permissible patterns), `systematic-debugging` (Task 7: jest-chrome setup; Task 9: prisma migrate no-TTY, PowerShell BOM; Task 13: @types/chrome thiếu storage.session; Task 14: Playwright E2E), `verification-before-completion` (mọi task), `avoid-ai-design` (UI popup/manager, Task 10-13).
+- Stack quyết định trong quá trình: jest 27 + ts-jest + TS 4.9 (peer dep jest-chrome); Chromium bundle thay Chrome thật cho Playwright E2E (Chrome đã bỏ flag side-load).
+- Bugs bắt được nhờ E2E: apiClient login/register đọc `r.token` trong khi backend trả `accessToken` (unit test mock che); manifest thiếu permission `tabGroups` (jest-chrome hiện toàn bộ API namespace nên unit test không lộ).
+- Convention rút ra: sendMessage luôn 2-arg (msg, cb); protocal msg không đổi field mà UI/background dùng chung; icons chỉ khai manifest khi file thật đã có; profile Playwright dùng mkdtemp mới mỗi lần (profile cũ cache SW cũ).
+- Quy ước H1 token: mỗi task lớn ghi 1 dòng tóm tắt vào section này để agent sau nối tiếp nhanh.
+
+(Todo ghi chi tiết từng task extension → `.superpowers/sdd/2026-09-22-extension/progress.md`)
