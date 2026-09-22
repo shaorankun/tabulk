@@ -47,10 +47,15 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const token = await getToken();
         const client = apiClientFor(settings.apiBaseUrl);
         let sessions: StatePayload['sessions'] = [];
+        let tokenPresent = Boolean(token);
         if (token) {
           try {
             sessions = await client.getSessions(token);
-          } catch {
+          } catch (e) {
+            if ((e as { kind?: string })?.kind === 'auth') {
+              await clearToken();
+              tokenPresent = false;
+            }
             sessions = [];
           }
         }
@@ -59,7 +64,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const data: StatePayload = {
           settings,
           bindings,
-          tokenPresent: Boolean(token),
+          tokenPresent,
           sessions,
           currentWindowId: win.id ?? -1,
           openUrls: [

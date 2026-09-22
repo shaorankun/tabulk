@@ -104,6 +104,17 @@ test('GET_STATE không fail khi getSessions lỗi mạng → sessions: []', asyn
   expect((res as any).data.sessions).toEqual([]);
 });
 
+test('GET_STATE khi getSessions trả lỗi auth → clear token, coi như logged-out', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSessions as jest.Mock).mockRejectedValueOnce({ kind: 'auth' });
+  const { clearToken } = jest.requireMock('../shared/storage');
+  const res = await handleMessage({ type: 'GET_STATE' });
+  expect(res.ok).toBe(true);
+  expect((res as any).data.tokenPresent).toBe(false);
+  expect(clearToken).toHaveBeenCalled();
+});
+
 test('GET_STATE trả openUrls (dùng cho restore missing + TabRow status)', async () => {
   const res = await handleMessage({ type: 'GET_STATE' });
   expect(res.ok).toBe(true);
