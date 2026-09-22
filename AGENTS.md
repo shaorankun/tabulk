@@ -49,3 +49,10 @@ History thực tế đã áp dụng (backend plan 2026-09-21):
 - Task 1-9: `executing-plans` + `test-driven-development` (mỗi task: RED → review → GREEN → full suite → commit)
 - Task 7: `systematic-debugging` ×1 (lỗi `callback.apply is not a function` do field/controller shadow)
 - Task 11: benchmark k6 + pgvector — tool mới (k6) đã verify qua Grafana docs trước khi cài winget
+
+History ai-service plan 2026-09-22:
+- A-1..A-5: `executing-plans` + `test-driven-development` (mỗi task RED → review → GREEN → full suite → commit)
+- A-2: `systematic-debugging`* — model dim mismatch guard
+- A-3: contract POST /embed + DI override để test không cần model thật
+- A-4: worker BLPOP → embed → callback → retry; smoke E2E `integration_smoke.py` chạy tay; metric ghi docs/benchmarks.md
+- A-5: cleanup — commit scaffold tools (.agents, docs/superpowers, skills-lock.json), chuẩn hóa README UTF-16 → UTF-8, update AGENTS.md docs
