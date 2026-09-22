@@ -177,6 +177,80 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         if (toClose.length) await chrome.tabs.remove(toClose);
         return { ok: true, data: { closed: toClose.length } };
       }
+      case 'GET_SESSION': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const session = await client.getSession(token, msg.sessionId);
+        return { ok: true, data: session };
+      }
+      case 'RESTORE_TABS': {
+        const open = await chrome.tabs.query({});
+        const openUrls = new Set(open.map((t) => t.url ?? ''));
+        const targets = msg.urls.filter((u) => !openUrls.has(u));
+        const win = open[0]?.windowId ?? (await chrome.windows.create({})).id;
+        for (const url of targets) {
+          await chrome.tabs.create({ windowId: win, url });
+        }
+        return { ok: true, data: { opened: targets.length } };
+      }
+      case 'SESSION_CREATE': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const session = await client.createSession(token, msg.name);
+        return { ok: true, data: session };
+      }
+      case 'SESSION_DELETE': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        await client.deleteSession(token, msg.id);
+        return { ok: true };
+      }
+      case 'GROUP_CREATE': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const group = await client.createGroup(token, msg.sessionId, msg.name);
+        return { ok: true, data: group };
+      }
+      case 'GROUP_RENAME': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        await client.renameGroup(token, msg.id, msg.name);
+        return { ok: true };
+      }
+      case 'GROUP_DELETE': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        await client.deleteGroup(token, msg.id);
+        return { ok: true };
+      }
+      case 'TAB_DELETE': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        await client.deleteTab(token, msg.id);
+        return { ok: true };
+      }
+      case 'SEARCH': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const results = await client.search(token, msg.sessionId, msg.q);
+        return { ok: true, data: results };
+      }
       case 'AUTH_LOGIN':
       case 'AUTH_REGISTER': {
         const settings = await getSettings();

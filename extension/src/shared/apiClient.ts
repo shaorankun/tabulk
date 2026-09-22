@@ -16,8 +16,15 @@ export interface ApiClient {
   register(email: string, password: string): Promise<string>;
   getSessions(token: string): Promise<{ id: string; name: string; updatedAt: number }[]>;
   getSession(token: string, id: string): Promise<BackendSession>;
+  createSession(token: string, name: string): Promise<{ id: string }>;
+  deleteSession(token: string, id: string): Promise<void>;
   syncMerge(token: string, sessionId: string, tabs: CapturedTab[]): Promise<SyncMergeResult>;
   search(token: string, sessionId: string, q: string): Promise<BackendTab[]>;
+  createGroup(token: string, sessionId: string, name: string): Promise<{ id: string }>;
+  renameGroup(token: string, id: string, name: string): Promise<void>;
+  deleteGroup(token: string, id: string): Promise<void>;
+  createTab(token: string, groupId: string, title: string, url: string): Promise<{ id: string }>;
+  deleteTab(token: string, id: string): Promise<void>;
 }
 
 function err(kind: ApiError['kind'], message?: string): ApiError {
@@ -68,6 +75,15 @@ export function createApiClient(
       }),
     getSession: (token, id) =>
       req<BackendSession>(`/sessions/${id}`, { headers: authHeaders(token) }),
+    createSession: (token, name) =>
+      req<{ id: string }>('/sessions', {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({ name }),
+      }),
+    deleteSession: async (token, id) => {
+      await req<unknown>(`/sessions/${id}`, { method: 'DELETE', headers: authHeaders(token) });
+    },
     syncMerge: (token, sessionId, tabs) =>
       req<SyncMergeResult>(`/sessions/${sessionId}/sync`, {
         method: 'POST',
@@ -78,6 +94,31 @@ export function createApiClient(
       req<BackendTab[]>(`/sessions/${sessionId}/search?q=${encodeURIComponent(q)}`, {
         headers: authHeaders(token),
       }),
+    createGroup: (token, sessionId, name) =>
+      req<{ id: string }>(`/sessions/${sessionId}/groups`, {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({ name }),
+      }),
+    renameGroup: async (token, id, name) => {
+      await req<unknown>(`/groups/${id}`, {
+        method: 'PUT',
+        headers: authHeaders(token),
+        body: JSON.stringify({ name }),
+      });
+    },
+    deleteGroup: async (token, id) => {
+      await req<unknown>(`/groups/${id}`, { method: 'DELETE', headers: authHeaders(token) });
+    },
+    createTab: (token, groupId, title, url) =>
+      req<{ id: string }>(`/groups/${groupId}/tabs`, {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({ title, url }),
+      }),
+    deleteTab: async (token, id) => {
+      await req<unknown>(`/tabs/${id}`, { method: 'DELETE', headers: authHeaders(token) });
+    },
   };
 }
 
