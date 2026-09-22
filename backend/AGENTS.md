@@ -19,9 +19,10 @@ Tương đương Spring Boot: mỗi module ở đây giống 1 package domain (`
 `@Injectable()` ~ `@Service`, `@Controller()` ~ `@RestController`).
 
 ## Testing
-- Unit test: Jest, mock repository/service qua `@nestjs/testing` `TestingModule`
-- E2E test API: `supertest` + `@nestjs/testing` (giống style `@SpringBootTest` +
-  `MockMvc` bên Java)
+- Unit test: **Vitest** (config `vitest.config.ts`, file `*.spec.ts` trong `src/`),
+  mock repository/service qua `@nestjs/testing` `TestingModule`
+- E2E test API: **Vitest** (`vitest.config.e2e.ts`) + `supertest` + `@nestjs/testing`
+  (giống style `@SpringBootTest` + `MockMvc` bên Java) — chạy `npm run test:e2e`
 - Load test concurrency: **k6** — simulate ~1000 req/s vào queue endpoint để
   validate throughput BullMQ + Redis. Chạy khi feature embed hoàn chỉnh.
 - Kết quả benchmark (p95 latency, throughput, pgvector query time) ghi vào

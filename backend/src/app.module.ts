@@ -9,6 +9,7 @@ import { GroupsModule } from './groups/groups.module.js';
 import { TabsModule } from './tabs/tabs.module.js';
 import { AiClientModule } from './ai-client/ai-client.module.js';
 import { SyncModule } from './sync/sync.module.js';
+import { SearchModule } from './search/search.module.js';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 
 @Module({
@@ -25,6 +26,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
     TabsModule,
     AiClientModule,
     SyncModule,
+    SearchModule,
   ],
   providers: [
     {
