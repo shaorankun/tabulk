@@ -38,3 +38,8 @@ Luồng: **Backend push job → Redis → Python đọc Redis (`redis-py`) → e
 2. AI service (Python, `redis-py`) consume job — không cần hiểu BullMQ protocol
 3. Embed xong, AI service gọi `POST /internal/vectors/{jobId}` trả vector về backend
 4. Backend nhận callback, lưu vector vào pgvector
+
+### Auth nội bộ (/internal/*)
+- `/internal/*` **không dùng JWT user** — dùng `InternalKeyGuard`:
+  bắt buộc header `x-internal-key` trùng `INTERNAL_API_KEY` (env), sai → 403.
+- AI service phải gửi header này trong mọi callback về backend.
