@@ -60,8 +60,14 @@ WHERE embedding IS NOT NULL ORDER BY dist ASC LIMIT 10;
 | Seq Scan 10,017 rows → Sort | 7.785 ms |
 | Index Scan `Tab_embedding_hnsw_idx` | 0.091 ms |
 
-### Embedding (sentence-transformers)
-- Chưa đo — cần chạy ai-service (Task AI Service).
+### Embedding (sentence-transformers) — đo thật 2026-09-22
+Model `all-MiniLM-L6-v2`, Python 3.14 venv, CPU, batch encode đơn (single encode/request như worker thật).
+- **Output dim**: **384** ✓ (khớp `vector(384)` backend — model mismatch sẽ throw)
+- **Model load time (lần đầu, phải tải từ HF Hub ~90MB)**: **26.5s**; lần sau vào cache nhanh hơn
+- **Throughput**: **153.8 tabs/sec** (1 CPU) — vượt target ≥30 tabs/sec
+
+> Để tăng throughput khi cần: batch encode (gộp nhiều text 1 lần call model) hoặc dùng GPU.
+> Cảnh báo HF cache: máy Windows thiếu symlink (không bật Developer Mode) → HF giảm hiệu năng cache; không ảnh hưởng correctness.
 
 ---
 
