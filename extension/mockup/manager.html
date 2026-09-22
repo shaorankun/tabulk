@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tabulk Mockup — Manager</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    body { min-height: 100vh; display: flex; }
+
+    /* rail */
+    .rail { width: 236px; flex: none; border-right: 1px solid var(--hairline); background: var(--bg-2); display: flex; flex-direction: column; }
+    .rail .head { display: flex; align-items: center; justify-content: space-between; padding: calc(var(--grid)*1.5) calc(var(--grid)*2); border-bottom: 1px solid var(--hairline); }
+    .rail .rows { flex: 1; overflow: auto; }
+    .rail .row { cursor: pointer; border-bottom-color: transparent; background: var(--bg-2); }
+    .rail .row:hover { background: var(--bg); }
+    .rail .row[aria-current="true"] { background: var(--bg); position: relative; }
+    .rail .row[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+    .rail .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .rail .row .live-stack { display: inline-flex; align-items: center; justify-content: center; min-width: 14px; }
+    .rail .new-session { color: var(--muted); }
+
+    /* topbar */
+    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar { display: flex; align-items: center; gap: calc(var(--grid)*2); padding: var(--grid) calc(var(--grid)*2); border-bottom: 1px solid var(--hairline); }
+    .search { flex: 1; max-width: 420px; position: relative; }
+    .search svg { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    .search input { width: 100%; padding-left: 28px; }
+    .topbar .meta { margin-left: auto; display: flex; align-items: center; gap: calc(var(--grid)*2); }
+
+    /* group */
+    .group-title { padding: calc(var(--grid)*1) calc(var(--grid)*2); gap: calc(var(--grid)*2); position: relative; }
+    .group-title .grow { flex: 1; }
+    .group-title .name { font-weight: 600; margin-right: calc(var(--grid)*2); }
+    .group-title .actions { display: flex; opacity: 0; transition: opacity 120ms ease; }
+    .group-title:hover .actions { opacity: 1; }
+    .group-title .chevron { transform: none; }
+    .group-title .chevron[data-open="true"] { transform: rotate(90deg); }
+
+    /* tab row */
+    .tab .favicon { margin-right: 2px; }
+    .tab .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; gap: var(--grid); }
+    .tab .url { max-width: 220px; }
+    .tab .actions { display: flex; opacity: 0; transition: opacity 120ms ease; }
+    .tab:hover .actions { opacity: 1; }
+    .tab .closed .dot { background: var(--muted); }
+
+    /* footer sync state */
+    .statusline { padding: var(--grid) calc(var(--grid)*2); color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: var(--grid); }
+  </style>
+</head>
+<body>
+  <!-- rail -->
+  <nav class="rail" aria-label="Sessions">
+    <div class="head">
+      <span class="logo"><span class="logo-mark">T</span> Tabulk</span>
+      <button class="icon-btn" aria-label="New session" title="New session">
+        <svg width="16" height="16" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><path d="M128 40v176M40 128h176"/></svg>
+      </button>
+    </div>
+    <div class="rows">
+      <div class="row" aria-current="true">
+        <span class="live-stack"><span class="dot" style="color:var(--accent)"></span></span>
+        <span class="name">Dev task — API</span>
+        <span class="count">18</span>
+      </div>
+      <div class="row">
+        <span class="live-stack"><span class="dot" style="color:var(--muted)"></span></span>
+        <span class="name">Research sprint</span>
+        <span class="count">12</span>
+      </div>
+      <div class="row">
+        <span class="live-stack"><span class="dot" style="color:var(--muted)"></span></span>
+        <span class="name">Shopping</span>
+        <span class="count">3</span>
+      </div>
+      <div class="row">
+        <span class="live-stack"><span class="dot" style="color:var(--muted)"></span></span>
+        <span class="name">Travel plans</span>
+        <span class="count">7</span>
+      </div>
+      <div class="row new-session"><span class="name">+ New session</span></div>
+    </div>
+    <div class="statusline"><span class="chip chip--live"><span class="dot" style="color:var(--accent)"></span> Synced 2m ago</span></div>
+  </nav>
+
+  <!-- main -->
+  <main class="main">
+    <div class="topbar">
+      <div class="search">
+        <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><circle cx="112" cy="112" r="72"/><path d="M168 168l58 58"/></svg>
+        <input type="search" placeholder="Search tabs…" aria-label="Search tabs" value="" />
+      </div>
+      <span class="kbd">Ctrl K</span>
+      <div class="meta">
+        <span class="count">18 tabs · 2 groups</span>
+        <button class="primary" style="width:auto">Sync now</button>
+      </div>
+    </div>
+
+    <!-- group 1 -->
+    <div class="group-title" role="button" tabindex="0" aria-expanded="true">
+      <span class="swatch" style="background:#7c3aed"></span>
+      <span class="name">Backend API</span>
+      <span class="status"><span class="dot pulse" style="color:var(--accent)" title="live"></span></span>
+      <span class="count">3</span>
+      <span class="actions">
+        <button class="icon-btn" aria-label="Close group"><svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><rect x="24" y="40" width="208" height="176" rx="8"/><path d="M24 96h208M104 40v56M152 40v56"/></svg></button>
+        <button class="icon-btn" aria-label="Restore group"><svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><path d="M220 128a92 92 0 1 1-92-92c29 0 55 13 72 34-8-8 62 44 2-8"/><path d="M204 56v72h-72"/></svg></button>
+      </span>
+      <span class="chevron" data-open="true"><svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><path d="M96 48l80 80-80 80"/></svg></span>
+    </div>
+
+    <div class="row tab row--sub">
+      <span class="favicon"><img src="https://www.google.com/s2/favicons?domain=youtube.com&sz=64" alt="" loading="lazy" /></span>
+      <span class="status"><span class="dot" style="color:var(--accent)"></span></span>
+      <span class="title">How NestJS queues work — explainer</span>
+      <span class="url mono">youtube.com/watch</span>
+      <span class="actions"><button class="icon-btn" aria-label="Close tab"><svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><rect x="96" y="40" width="64" height="176" rx="8"/><path d="M160 208H96"/></svg></button></span>
+    </div>
+    <div class="row tab row--sub">
+      <span class="favicon"><img src="https://www.google.com/s2/favicons?domain=github.com&sz=64" alt="" loading="lazy" /></span>
+      <span class="status"><span class="dot" style="color:var(--accent)"></span></span>
+      <span class="title">pgAdmin — schema editor</span>
+      <span class="url mono">localhost:5444</span>
+      <span class="actions"><button class="icon-btn" aria-label="Close tab"><svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><rect x="96" y="40" width="64" height="176" rx="8"/><path d="M160 208H96"/></svg></button></span>
+    </div>
+    <div class="row tab row--sub">
+      <span class="favicon"><img src="https://www.google.com/s2/favicons?domain=docs.bullmq.io&sz=64" alt="" loading="lazy" /></span>
+      <span class="status closed"><span class="dot"></span></span>
+      <span class="title">BullMQ docs — queues</span>
+      <span class="url mono">docs.bullmq.io</span>
+      <span class="actions">
+        <button class="icon-btn" aria-label="Restore tab"><svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><path d="M220 128a92 92 0 1 1-92-92c29 0 55 13 72 34"/><path d="M204 56v72h-72"/></svg></button>
+        <button class="icon-btn" aria-label="Remove tab"><svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><path d="M56 56l144 144M200 56L56 200"/></svg></button>
+      </span>
+    </div>
+
+    <!-- group 2: collapsed -->
+    <div class="group-title" role="button" tabindex="0" aria-expanded="false">
+      <span class="swatch" style="background:#2563eb"></span>
+      <span class="name">Research</span>
+      <span class="count">3</span>
+      <span class="actions">
+        <button class="icon-btn" aria-label="Close group"><svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><rect x="24" y="40" width="208" height="176" rx="8"/><path d="M24 96h208M104 40v56M152 40v56"/></svg></button>
+        <button class="icon-btn" aria-label="Restore group"><svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><path d="M220 128a92 92 0 1 1-92-92c29 0 55 13 72 34"/><path d="M204 56v72h-72"/></svg></button>
+      </span>
+      <span class="chevron" data-open="false"><svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><path d="M96 48l80 80-80 80"/></svg></span>
+    </div>
+    <div class="empty-list">Collapsed — click to expand</div>
+  </main>
+</body>
+</html>

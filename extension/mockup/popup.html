@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tabulk Mockup — Popup</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    body { width: 320px; }
+
+    header { display: flex; align-items: center; justify-content: space-between; padding: calc(var(--grid)*1.5) calc(var(--grid)*2); border-bottom: 1px solid var(--hairline); }
+    header h1 { font-size: 14px; font-weight: 600; margin: 0; }
+    header .right { display: flex; align-items: center; gap: calc(var(--grid)*2); }
+
+    .binding { padding: calc(var(--grid)*1.5) calc(var(--grid)*2); border-bottom: 1px solid var(--hairline); }
+    .binding .label { display: flex; align-items: center; gap: 5px; margin-bottom: 6px; }
+    .binding .bound { display: flex; align-items: center; gap: calc(var(--grid)*2); }
+    .binding .bound .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .binding select {
+      font-family: var(--font-ui); font-size: 12px; color: var(--muted);
+      background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-ctl);
+      padding: 2px 24px 2px 6px; cursor: pointer;
+    }
+
+    .actions { padding: calc(var(--grid)*2); display: flex; flex-direction: column; gap: var(--grid); border-bottom: 1px solid var(--hairline); }
+
+    .recent .recent-title { display: flex; align-items: center; justify-content: space-between; padding: calc(var(--grid)*1.25) calc(var(--grid)*2); color: var(--muted); }
+    .recent .row { cursor: default; }
+    .recent .row:hover { background: var(--bg-2); }
+    .recent .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .recent .dot { width: 7px; height: 7px; }
+
+    footer { padding: var(--grid) calc(var(--grid)*2); display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="logo"><span class="logo-mark">T</span> Tabulk</span>
+    <div class="right">
+      <span class="chip chip--live"><span class="dot pulse" style="color:var(--accent)"></span> live</span>
+    </div>
+  </header>
+
+  <div class="binding">
+    <span class="overline">Bound session</span>
+    <div class="bound">
+      <span class="name">Dev task — API</span>
+      <span class="count">18 tabs</span>
+      <select aria-label="Change bound session">
+        <option>Dev task</option>
+        <option>Research</option>
+        <option>— none</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="primary">Sync now</button>
+    <button>Restore missing</button>
+    <button>Close-to-save</button>
+  </div>
+
+  <div class="recent">
+    <div class="recent-title"><span>Sessions</span><button class="icon-btn" aria-label="Open manager"><svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><path d="M40 40h176v176H40z" opacity="0"/><path d="M104 40v176M208 40v176" opacity="0"/><rect x="32" y="40" width="192" height="176" rx="8"/></svg></button></div>
+    <div class="row">
+      <span class="dot" style="color:var(--accent)"></span>
+      <span class="name">Dev task — API</span>
+      <span class="count">18</span>
+    </div>
+    <div class="row">
+      <span class="dot" style="color:var(--muted)"></span>
+      <span class="name">Research sprint</span>
+      <span class="count">12</span>
+    </div>
+    <div class="row">
+      <span class="dot" style="color:var(--muted)"></span>
+      <span class="name">Shopping</span>
+      <span class="count">3</span>
+    </div>
+    <div class="row">
+      <span class="dot" style="color:var(--muted)"></span>
+      <span class="name">Travel plans</span>
+      <span class="count soft">7</span>
+    </div>
+  </div>
+
+  <footer>
+    <span>v0.1.0</span>
+    <button class="icon-btn" aria-label="Settings"><svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round"><circle cx="128" cy="128" r="40"/><path d="M128 24v24M128 208v24M24 128h24M208 128h24"/><path d="M53 53l17 17M186 186l17 17M203 53l-17 17M70 186l-17 17"/></svg></button>
+  </footer>
+</body>
+</html>
