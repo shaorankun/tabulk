@@ -3,6 +3,7 @@ import type { UiToSw, StatePayload } from '../shared/protocol';
 import { AuthForm } from './AuthForm';
 import { QuickActions } from './QuickActions';
 import { SessionList } from './SessionList';
+import { RestoreProgress } from './RestoreProgress';
 
 function send<T>(msg: UiToSw): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -31,6 +32,7 @@ export function App() {
 
   return (
     <div className="popup">
+      <RestoreProgress />
       {state.tokenPresent ? (
         <QuickActions state={state} />
       ) : (

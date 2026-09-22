@@ -28,7 +28,11 @@ export function GroupRow({
         <span className="group-count">{group.tabs.length}</span>
         <button
           type="button"
-          onClick={() => void send({ type: 'CLOSE_TO_SAVE', sessionId, groupId: group.id })}
+          onClick={() => {
+            if (window.confirm(`Đóng tab đã sửa của group "${group.name}" để lưu?`)) {
+              void send({ type: 'CLOSE_TO_SAVE', sessionId, groupId: group.id });
+            }
+          }}
         >
           Close
         </button>
