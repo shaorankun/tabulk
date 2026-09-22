@@ -4,6 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { SessionsModule } from './sessions/sessions.module.js';
+import { GroupsModule } from './groups/groups.module.js';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 
 @Module({
@@ -12,6 +13,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
     PrismaModule,
     AuthModule,
     SessionsModule,
+    GroupsModule,
   ],
   providers: [
     {
