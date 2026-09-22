@@ -1,8 +1,7 @@
 import { Body, Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsArray, IsString, IsUrl, MinLength, ValidateNested } from 'class-validator';
+import { ApiBearerAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
+import { IsArray, IsOptional, IsString, IsUrl, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ApiProperty } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { SyncService } from './sync.service.js';
 
@@ -15,6 +14,11 @@ class TabInputDto {
   @ApiProperty({ example: 'https://youtube.com' })
   @IsUrl()
   url: string;
+
+  @ApiProperty({ example: 'https://youtube.com/favicon.ico', required: false })
+  @IsOptional()
+  @IsUrl()
+  favIconUrl?: string;
 }
 
 class SyncTabsDto {
@@ -33,7 +37,7 @@ export class SyncController {
 
   @Post('sessions/:id/sync')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Overwrite toàn bộ tabs của session bằng danh sách hiện tại' })
+  @ApiOperation({ summary: 'Gộp (merge) tabs vào session — append-only, upsert title/favIconUrl, không xóa tab cũ' })
   syncTabs(
     @Param('id') id: string,
     @CurrentUser() user: { id: string },

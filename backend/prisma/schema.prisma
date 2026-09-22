@@ -40,6 +40,7 @@ model Tab {
   id        String                      @id @default(cuid())
   title     String
   url       String
+  favIconUrl String?
   groupId   String
   group     Group                       @relation(fields: [groupId], references: [id], onDelete: Cascade)
   embedding Unsupported("vector(384)")?

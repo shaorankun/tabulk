@@ -50,31 +50,55 @@ describe('Sync (e2e)', () => {
     await app.close();
   });
 
-  it('200 + synced:3, tabs cũ bị xóa, group mới tên Synced', async () => {
+  it('merge: tab cũ sống sót, thêm mới vào group Synced, không duplicate', async () => {
     const res = await request(app.getHttpServer())
       .post(`/sessions/${sessionId}/sync`)
       .set('Authorization', `Bearer ${token}`)
       .send({
         tabs: [
-          { title: 'GitHub', url: 'https://github.com' },
-          { title: 'YouTube', url: 'https://youtube.com' },
+          { title: 'GitHub', url: 'https://github.com', favIconUrl: 'https://github.com/favicon.ico' },
+          { title: 'YouTube', url: 'https://youtube.com', favIconUrl: 'https://youtube.com/favicon.ico' },
           { title: 'MDN', url: 'https://developer.mozilla.org' },
         ],
       })
       .expect(200);
 
-    expect(res.body.synced).toBe(3);
+    expect(res.body).toEqual({ added: 3, duplicates: 0, total: 4 });
 
     const sess = await request(app.getHttpServer())
       .get(`/sessions/${sessionId}`)
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
-    expect(sess.body.groups).toHaveLength(1);
-    expect(sess.body.groups[0].name).toBe('Synced');
-    const titles = sess.body.groups[0].tabs.map((t: { title: string }) => t.title);
-    expect(titles.sort()).toEqual(['GitHub', 'MDN', 'YouTube']);
-    expect(titles).not.toContain('Old tab');
+    const names = sess.body.groups.map((g: { name: string }) => g.name).sort();
+    expect(names).toEqual(['Old group', 'Synced']);
+    const allTitles = sess.body.groups.flatMap((g: any) => g.tabs.map((t: any) => t.title));
+    expect(allTitles).toContain('Old tab');
+
+    const gh = sess.body.groups.flatMap((g: any) => g.tabs).find((t: any) => t.url === 'https://github.com');
+    expect(gh.favIconUrl).toBe('https://github.com/favicon.ico');
+
+    const res2 = await request(app.getHttpServer())
+      .post(`/sessions/${sessionId}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        tabs: [
+          { title: 'GitHub (updated)', url: 'https://github.com' },
+          { title: 'YouTube', url: 'https://youtube.com' },
+          { title: 'MDN', url: 'https://developer.mozilla.org' },
+        ],
+      })
+      .expect(200);
+    expect(res2.body).toEqual({ added: 0, duplicates: 3, total: 4 });
+
+    const sess2 = await request(app.getHttpServer())
+      .get(`/sessions/${sessionId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    const syncedGroup = sess2.body.groups.find((g: any) => g.name === 'Synced');
+    expect(syncedGroup.tabs).toHaveLength(3);
+    const gh2 = syncedGroup.tabs.find((t: any) => t.url === 'https://github.com');
+    expect(gh2.title).toBe('GitHub (updated)');
   });
 
   it('403 khi sync session của user khác', () => {
