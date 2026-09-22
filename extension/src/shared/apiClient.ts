@@ -54,20 +54,20 @@ export function createApiClient(
 
   return {
     async login(email, password) {
-      const r = await req<{ token: string }>('/auth/login', {
+      const r = await req<{ accessToken: string }>('/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      return r.token;
+      return r.accessToken;
     },
     async register(email, password) {
-      const r = await req<{ token: string }>('/auth/register', {
+      const r = await req<{ accessToken: string }>('/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      return r.token;
+      return r.accessToken;
     },
     getSessions: (token) =>
       req<{ id: string; name: string; updatedAt: number }[]>('/sessions', {
