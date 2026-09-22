@@ -43,3 +43,9 @@ Luồng: **Backend push job → Redis → Python đọc Redis (`redis-py`) → e
 - `/internal/*` **không dùng JWT user** — dùng `InternalKeyGuard`:
   bắt buộc header `x-internal-key` trùng `INTERNAL_API_KEY` (env), sai → 403.
 - AI service phải gửi header này trong mọi callback về backend.
+
+### Pitfall NestJS đã gặp
+- **Controller method KHÔNG được trùng tên instance field** (DI service). VD
+  `private readonly sync: SyncService` + method `sync()` → Nest route trả về
+  `TypeError: callback.apply is not a function` (instance field shadow prototype method).
+  Đặt tên khác nhau (`syncTabs` method / `sync` property).
