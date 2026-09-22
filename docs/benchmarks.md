@@ -61,13 +61,18 @@ WHERE embedding IS NOT NULL ORDER BY dist ASC LIMIT 10;
 | Index Scan `Tab_embedding_hnsw_idx` | 0.091 ms |
 
 ### Embedding (sentence-transformers) — đo thật 2026-09-22
-Model `all-MiniLM-L6-v2`, Python 3.14 venv, CPU, batch encode đơn (single encode/request như worker thật).
+Model `all-MiniLM-L6-v2`, Python 3.14 venv, CPU.
 - **Output dim**: **384** ✓ (khớp `vector(384)` backend — model mismatch sẽ throw)
 - **Model load time (lần đầu, phải tải từ HF Hub ~90MB)**: **26.5s**; lần sau vào cache nhanh hơn
-- **Throughput**: **153.8 tabs/sec** (1 CPU) — vượt target ≥30 tabs/sec
+- **Pure encode (250 encode, batch 1, không có network)**: **153.8 tabs/sec** — đạt target ≥30 tabs/s
+- **End-to-end worker → backend callback (200 job thật, chạy `worker.py --max-jobs 200`)**:
+  **avg 73.9ms/embed, 13.5 tabs/sec**, 0 fail (model load giảm khi batch đủ lớn)
+  → bottleneck là HTTP callback backend (mỗi job 1 POST + 1 UPDATE pgvector), không phải encode.
 
-> Để tăng throughput khi cần: batch encode (gộp nhiều text 1 lần call model) hoặc dùng GPU.
-> Cảnh báo HF cache: máy Windows thiếu symlink (không bật Developer Mode) → HF giảm hiệu năng cache; không ảnh hưởng correctness.
+> Cải thiện nếu cần: (1) giữ 1 HTTP session (keep-alive) thay vì tạo request mới mỗi job; (2) nhiều worker process/song song; (3) batch encode nếu đổi contract nhiều text/request.
+> Smoke E2E: `python tests/integration_smoke.py` (cần backend+Redis+model) — PASS: tạo tab → worker → embedding lưu → search trả tab.
+
+> **Giới hạn đã kiểm chứng**: vector search = **ngữ nghĩa**, KHÔNG so khớp chuỗi chính xác — query "topic 199" có thể trả "topic 101" (distance 0.48) vì MiniLM gộp token số. Khôi phục tab đúng chuỗi dùng GET session (match title), vector search dành cho "gom theo chủ đề".
 
 ---
 
