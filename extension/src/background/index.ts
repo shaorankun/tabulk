@@ -1,8 +1,25 @@
-console.log('sw up');
+import { handleMessage } from './handlers';
+import { flushIfDirty, scheduleFlush } from './alarms';
+import { markDirty } from './badge';
+import { getSettings } from '../shared/storage';
 
-chrome.runtime.onMessage.addListener((_msg, _sender, sendResponse) => {
-  sendResponse({ ok: true });
+void getSettings().then((s) => scheduleFlush(s.snapshotIntervalSec));
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  handleMessage(msg).then(sendResponse);
   return true;
+});
+
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === 'capture-flush') void flushIfDirty();
+});
+
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  if (info.status === 'complete') void markDirty(tabId);
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void markDirty(tabId);
 });
 
 export {};

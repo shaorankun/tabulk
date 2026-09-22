@@ -1,0 +1,205 @@
+import { UiToSw, SwResponse, StatePayload } from '../shared/protocol';
+import { captureWindow } from '../shared/engine/capture';
+import { mergeTabs } from '../shared/engine/merge';
+import { planRestore, executeRestore, RestoreAdapter } from '../shared/engine/restore';
+import { chromeAdapter } from '../shared/chromeAdapter';
+import { apiClientFor } from '../shared/apiClient';
+import {
+  getSettings,
+  getToken,
+  setToken,
+  clearToken,
+  getBindings,
+  setBindings,
+  getBuffer,
+  pushBuffer,
+  replaceBuffer,
+  getRestoreCursor,
+  setRestoreCursor,
+} from '../shared/storage';
+
+const restorationAdapter: RestoreAdapter = {
+  createTab: async ({ windowId, url }) => {
+    const tab = await chrome.tabs.create({ windowId, url });
+    return tab.id ?? -1;
+  },
+  groupTabs: async (tabIds, chromeGroupId) => {
+    const groupId = await chrome.tabs.group({
+      tabIds,
+      ...(chromeGroupId ? { groupId: Number(chromeGroupId) } : {}),
+    });
+    return String(groupId);
+  },
+  updateGroup: async (chromeGroupId, opts) => {
+    await chrome.tabGroups.update(Number(chromeGroupId), {
+      title: opts.title,
+      color: opts.color as chrome.tabGroups.ColorEnum,
+    });
+  },
+};
+
+export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
+  try {
+    switch (msg.type) {
+      case 'GET_STATE': {
+        const settings = await getSettings();
+        const bindings = await getBindings();
+        const tokenPresent = Boolean(await getToken());
+        const open = await chrome.tabs.query({});
+        const data: StatePayload = {
+          settings,
+          bindings,
+          tokenPresent,
+          sessions: [],
+          openUrls: [
+            ...new Set(
+              open
+                .map((t) => t.url ?? '')
+                .filter((u) => /^https?:\/\//.test(u)),
+            ),
+          ],
+          dirty: bindings.some((b) => b.dirty),
+        };
+        return { ok: true, data };
+      }
+      case 'CAPTURE_NOW': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const win = await chrome.windows.getCurrent();
+        const tabs = await captureWindow(chromeAdapter, win.id ?? -1);
+        const bindings = await getBindings();
+        const binding = bindings.find(
+          (b) => b.windowId === win.id && b.sessionId === (msg.sessionId ?? b.sessionId),
+        );
+        const sessionId = msg.sessionId ?? binding?.sessionId;
+        if (!sessionId) return { ok: false, error: 'no-session-binding' };
+        const client = apiClientFor(settings.apiBaseUrl);
+        const session = await client.getSession(token, sessionId);
+        const existing = session.groups.flatMap((g) =>
+          g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl })),
+        );
+        const { toAdd, toRefresh } = mergeTabs(existing, tabs);
+        try {
+          const result = await client.syncMerge(token, sessionId, [...toAdd, ...toRefresh]);
+          await setBindings(
+            bindings.map((b) =>
+              b.windowId === win.id ? { ...b, dirty: false, lastSyncAt: Date.now() } : b,
+            ),
+          );
+          return { ok: true, data: { ...result } };
+        } catch (e: any) {
+          if (e?.kind === 'network' || e?.kind === 'auth') {
+            await pushBuffer({ sessionId, tabs: [...toAdd, ...toRefresh], queuedAt: Date.now() });
+            if (e.kind === 'auth') await clearToken();
+            return { ok: false, error: e.kind === 'auth' ? 'session-expired' : 'queued-offline' };
+          }
+          throw e;
+        }
+      }
+      case 'SYNC_FLUSH': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        let flushed = 0;
+        for (;;) {
+          const buf = await getBuffer();
+          if (!buf.length) break;
+          const head = buf[0];
+          try {
+            const session = await client.getSession(token, head.sessionId);
+            const existing = session.groups.flatMap((g) =>
+              g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl })),
+            );
+            const { toAdd, toRefresh } = mergeTabs(existing, head.tabs);
+            await client.syncMerge(token, head.sessionId, [...toAdd, ...toRefresh]);
+            await replaceBuffer(buf.slice(1));
+            flushed++;
+          } catch (e: any) {
+            if (e?.kind === 'auth') await clearToken();
+            break;
+          }
+        }
+        return { ok: true, data: { flushed } };
+      }
+      case 'RESTORE': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const session = await client.getSession(token, msg.sessionId);
+        const state = await handleMessage({ type: 'GET_STATE' });
+        if (!state.ok) return state;
+        const openUrls = (state.data as StatePayload).openUrls;
+        const groups = planRestore(session, openUrls, msg.mode);
+        if (!groups.length) return { ok: true, data: { created: 0 } };
+        const win = await chrome.windows.create({});
+        const groupsTotal = groups.reduce((n, g) => n + g.urls.length, 0);
+        const cursor = {
+          sessionId: msg.sessionId,
+          style: settings.restoreStyle,
+          windowId: win.id ?? -1,
+          groups,
+          tabCursor: 0,
+          total: groupsTotal,
+          status: 'running' as const,
+        };
+        await setRestoreCursor(cursor);
+        const final = await executeRestore(restorationAdapter, cursor, {
+          shouldCancel: async () => (await getRestoreCursor())?.status === 'cancelled',
+          onProgress: (c) => {
+            void setRestoreCursor(c);
+          },
+        });
+        await setRestoreCursor(final);
+        if (final.status === 'done') await setRestoreCursor(null);
+        return { ok: true, data: { created: final.tabCursor, status: final.status } };
+      }
+      case 'RESTORE_CANCEL': {
+        const c = await getRestoreCursor();
+        if (c) await setRestoreCursor({ ...c, status: 'cancelled' });
+        return { ok: true };
+      }
+      case 'CLOSE_TO_SAVE': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const session = await client.getSession(token, msg.sessionId);
+        const targets = session.groups
+          .filter((g) => !msg.groupId || g.id === msg.groupId)
+          .flatMap((g) => g.tabs.map((t) => t.url));
+        const open = await chrome.tabs.query({});
+        const toClose = open
+          .filter((t) => t.url && targets.includes(t.url) && t.id != null)
+          .map((t) => t.id!);
+        if (toClose.length) await chrome.tabs.remove(toClose);
+        return { ok: true, data: { closed: toClose.length } };
+      }
+      case 'AUTH_LOGIN':
+      case 'AUTH_REGISTER': {
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const token =
+          msg.type === 'AUTH_LOGIN'
+            ? await client.login(msg.email, msg.password)
+            : await client.register(msg.email, msg.password);
+        await setToken(token);
+        return { ok: true };
+      }
+      case 'AUTH_LOGOUT':
+        await clearToken();
+        return { ok: true };
+      case 'SET_SETTING': {
+        const { setSetting } = await import('../shared/storage');
+        await setSetting(msg.key, msg.value as never);
+        return { ok: true };
+      }
+      default:
+        return { ok: false, error: 'unknown message' };
+    }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}

@@ -29,8 +29,9 @@ const areas: Record<Area, ReturnType<typeof makeArea>> = {
   session: makeArea(),
 };
 
+const base = (globalThis as Record<string, unknown>).chrome as Record<string, unknown> | undefined;
 (globalThis as Record<string, unknown>).chrome = {
-  ...((globalThis as { chrome?: Record<string, unknown> }).chrome ?? {}),
+  ...(base ?? {}),
   storage: {
     ...areas,
     onChanged: {
