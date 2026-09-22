@@ -1,0 +1,51 @@
+# Agents.md
+
+File này dành cho các AI coding tool khác ngoài Claude Code (Cursor, Codex CLI...) — không có
+cơ chế nạp phân cấp theo thư mục như `CLAUDE.md` của Claude Code, nên tóm tắt ngắn gọn tại đây.
+Nếu chỉ dùng Claude Code, có thể bỏ qua file này — `CLAUDE.md` (root + từng package) đã đủ.
+
+## Tóm tắt
+Monorepo 3 package: `extension/` (TS, Manifest V3), `backend/` (NestJS), `ai-service/`
+(Python/FastAPI). Chi tiết đầy đủ: xem `CLAUDE.md` ở root và ở từng package, cùng
+`docs/architecture.md`.
+
+## Quy tắc chung khi agent chỉnh sửa code
+- Conventional Commits
+- Không đổi contract API giữa các package (extension ↔ backend, backend ↔ ai-service)
+  mà không cập nhật đồng thời cả 2 phía
+- Không commit secrets — dùng `.env`
+
+## Cách làm việc — bắt buộc
+- **Làm từng bước nhỏ, dừng lại để người dùng review trước khi qua bước kế tiếp.**
+  Không tự chạy 1 mạch nhiều task/nhiều file mà không cho review ở giữa. Ưu tiên viết
+  plan (bước cụ thể, file path rõ ràng) trước khi code, thay vì code trực tiếp rồi giải
+  thích sau.
+- **Khi dùng công nghệ/tool mới mà người dùng chưa quen** (vd 1 API của NestJS,
+  1 pattern của FastAPI, 1 API của pgvector...), phải tra cứu/xác nhận qua tài liệu
+  chính thức trước khi áp dụng, và giải thích ngắn gọn "cái này là gì, tại sao dùng nó"
+  cho người dùng — không giả định người dùng đã biết, và không skip phần giải thích chỉ
+  để tiết kiệm token.
+- **Khi code không chạy, sửa lỗi xong thì phải test lại.** Chỉ báo "sửa xong" khi 
+  đã tự chạy lại build/test và xác nhận không còn lỗi (và báo rõ kết quả test/build cho 
+  người dùng). Tuyệt đối không báo xong/sẵn sàng review khi vẫn còn lỗi chưa được sửa hết.
+
+## Skill đang dùng cho mỗi lần thực thi (log)
+Ghi chú cho các agent sau — mỗi loại task nên load skill tương ứng trước khi làm
+(thư mục `.agents/skills/`):
+
+| Task / loại thực thi | Skill bắt buộc | Ghi chú |
+|---|---|---|
+| Chạy plan nhiều task backend (inline) | `executing-plans` | Đọc ledger `progress.md`, TDD từng task, final review cả branch |
+| Viết feature/bugfix/code mới | `test-driven-development` | RED → GREEN, chạy cả suite trước khi báo xong |
+| Debug lỗi lạ / test fail bất ngờ | `systematic-debugging` | Tìm nguyên nhân gốc, không vá triệu chứng |
+| Báo "xong/hoàn thành/tests pass" | `verification-before-completion` | Chỉ claim khi đã chạy lệnh và đọc output |
+| Giữ code tối giản / chống over-engineering | `ponytail` (lite) | Dùng khi user bật |
+| Tiết kiệm token, ngắn gọn | `caveman` (mode) | Dùng khi user bật |
+| Viết/điều chỉnh plan | `writing-plans` | Trước khi code nhiều bước |
+| Review code / merge | `requesting-code-review` → `receiving-code-review` | Fresh reviewer cho cả branch |
+| Audit UI tránh "AI slop" | `avoid-ai-design` / `redesign-existing-projects` | Chỉ áp dụng cho extension/UI |
+
+History thực tế đã áp dụng (backend plan 2026-09-21):
+- Task 1-9: `executing-plans` + `test-driven-development` (mỗi task: RED → review → GREEN → full suite → commit)
+- Task 7: `systematic-debugging` ×1 (lỗi `callback.apply is not a function` do field/controller shadow)
+- Task 11: benchmark k6 + pgvector — tool mới (k6) đã verify qua Grafana docs trước khi cài winget
