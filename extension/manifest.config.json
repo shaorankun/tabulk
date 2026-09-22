@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Tabulk — Tab Session Manager",
+  "version": "0.1.0",
+  "description": "Snapshot, save and restore browser sessions to save RAM without losing tabs.",
+  "permissions": ["tabs", "storage", "alarms"],
+  "host_permissions": ["http://localhost:3000/*"],
+  "action": { "default_popup": "src/popup/index.html" },
+  "background": { "service_worker": "src/background/index.ts", "type": "module" }
+}
