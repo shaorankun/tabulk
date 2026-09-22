@@ -18,8 +18,12 @@ export function App() {
   const [state, setState] = useState<StatePayload | null>(null);
 
   const refresh = useCallback(async () => {
-    const res = await send<{ ok: boolean; data?: StatePayload; error?: string }>({ type: 'GET_STATE' });
-    if (res.ok && res.data) setState(res.data);
+    try {
+      const res = await send<{ ok: boolean; data?: StatePayload; error?: string }>({ type: 'GET_STATE' });
+      if (res.ok && res.data) setState(res.data);
+    } catch {
+      // SW restart giữa chừng khiến sendMessage reject — giữ nguyên state cũ
+    }
   }, []);
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { handleMessage } from './handlers';
 import { flushIfDirty, scheduleFlush } from './alarms';
-import { markDirty } from './badge';
+import { markDirty, cleanupWindow } from './badge';
 import { getSettings } from '../shared/storage';
 
 void getSettings().then((s) => scheduleFlush(s.snapshotIntervalSec));
@@ -20,6 +20,10 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
 
 chrome.tabs.onRemoved.addListener((_tabId, removeInfo) => {
   void markDirty(removeInfo.windowId);
+});
+
+chrome.windows.onRemoved.addListener((windowId) => {
+  void cleanupWindow(windowId);
 });
 
 export {};

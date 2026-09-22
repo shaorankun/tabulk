@@ -42,7 +42,10 @@ export function createApiClient(
     } catch (e) {
       throw err('network', e instanceof Error ? e.message : String(e));
     }
-    if (res.ok) return (await res.json()) as T;
+    if (res.ok) {
+      if (res.status === 204) return undefined as T;
+      return (await res.json()) as T;
+    }
     if (res.status === 401 || res.status === 403) throw err('auth', `HTTP ${res.status}`);
     throw err('server', `HTTP ${res.status}`);
   };

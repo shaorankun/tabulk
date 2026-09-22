@@ -37,6 +37,7 @@ beforeEach(() => {
     { id: 11, url: 'https://x.com' },
   ]);
   (chrome.windows.getCurrent as jest.Mock).mockResolvedValue({ id: 1 });
+  (chrome.action as any) = { setBadgeText: jest.fn(), setBadgeBackgroundColor: jest.fn() };
 });
 
 test('CAPTURE_NOW: capture → mergeTabs → apiClient.syncMerge (không xóa gì cả)', async () => {

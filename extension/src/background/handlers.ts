@@ -4,6 +4,7 @@ import { mergeTabs } from '../shared/engine/merge';
 import { planRestore, executeRestore, RestoreAdapter } from '../shared/engine/restore';
 import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
+import { syncBadge } from './badge';
 import {
   getSettings,
   getToken,
@@ -103,6 +104,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
               b.windowId === win.id ? { ...b, dirty: false, lastSyncAt: Date.now() } : b,
             ),
           );
+          await syncBadge();
           return { ok: true, data: { ...result } };
         } catch (e: any) {
           if (e?.kind === 'network' || e?.kind === 'auth') {

@@ -1,8 +1,10 @@
-import { markDirty } from './badge';
+import { markDirty, cleanupWindow, syncBadge } from './badge';
 
 jest.mock('../shared/storage', () => ({
   ...jest.requireActual('../shared/storage'),
-  setBindings: jest.fn().mockResolvedValue(undefined),
+  setBindings: jest.fn(async (b: unknown[]) => {
+    await chrome.storage.local.set({ windowBindings: b });
+  }),
 }));
 
 const g = globalThis as any;
@@ -29,8 +31,31 @@ test('markDirty(windowId) có binding → đánh dấu dirty + badge ●', async
   expect(setBadgeText).toHaveBeenCalledWith({ text: '●' });
 });
 
-test('markDirty(windowId) không có binding → xoá badge, không gọi tabs.get', async () => {
+test('markDirty(windowId) không có binding → KHÔNG đụng badge (window khác đang dirty)', async () => {
   await markDirty(2);
-  expect(setBadgeText).toHaveBeenCalledWith({ text: '' });
+  expect(setBadgeText).not.toHaveBeenCalled();
   expect(g.chrome.tabs.get).not.toHaveBeenCalled();
+});
+
+test('cleanupWindow(windowId) xoá binding cho window đã đóng + sync badge', async () => {
+  void g.chrome.storage.local.set({
+    windowBindings: [
+      { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+      { windowId: 2, sessionId: 's2', dirty: true, lastSyncAt: null },
+    ],
+  });
+  await cleanupWindow(2);
+  const { setBindings } = jest.requireMock('../shared/storage');
+  expect(setBindings).toHaveBeenCalledWith([
+    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+  ]);
+  expect(setBadgeText).toHaveBeenCalledWith({ text: '' });
+});
+
+test('syncBadge ■ khi còn binding dirty', async () => {
+  void g.chrome.storage.local.set({
+    windowBindings: [{ windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: null }],
+  });
+  await syncBadge();
+  expect(setBadgeText).toHaveBeenCalledWith({ text: '●' });
 });

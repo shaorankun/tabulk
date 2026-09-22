@@ -33,3 +33,17 @@ test('network reject → {kind:"network"}', async () => {
   const client = createApiClient('http://x', fetchMock);
   await expect(client.getSessions('t')).rejects.toMatchObject({ kind: 'network' });
 });
+
+test('DELETE 204 No Content → resolve (không throw khi json rỗng)', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 204,
+    json: async () => {
+      throw new SyntaxError('Unexpected end of input');
+    },
+  });
+  const client = createApiClient('http://x', fetchMock);
+  await expect(client.deleteSession('tok', 's1')).resolves.toBeUndefined();
+  await expect(client.deleteGroup('tok', 'g1')).resolves.toBeUndefined();
+  await expect(client.deleteTab('tok', 't1')).resolves.toBeUndefined();
+});
