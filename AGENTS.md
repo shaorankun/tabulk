@@ -71,6 +71,8 @@ History Task F — AI auto-split group (2026-09-23, plan 6 task, subagent-driven
 - Tidbits: Prisma không đọc `Unsupported("vector(384)")` → `$queryRaw` + `embedding::text AS vector`; GroupRow.test dùng `import { chrome } from 'jest-chrome'` còn handlers.test dùng `(globalThis as any).chrome`.
 - Con số cuối: ai-service pytest 19/19, backend unit 6/6 + e2e 50/50 + oxlint, extension jest 81/81 + tsc + build + playwright 1/1. Report Task F này chạy inline (không subagent).
 
+Task F post-review fix (`d4c5d17`, inline TDD): final review phát hiện 1 Important — após split manager không re-fetch session (result vô hình, D2 chưa đạt) + lỗi 409/403 im lặng. Fix 2 chỗ: (1) App.tsx listener onChanged bọc wrapper, `changes.lastSplitAt` → `setSessionTick(t+1)`, dep thêm vào effect GET_SESSION; (2) GroupRow `send(GROUP_SPLIT).then(res => !res.ok && alert(res.error))`. 2 test mới, verify 84/84 + tsc + build + playwright 1/1. Ledger cập nhật Task 7.
+
 Task E (trước Task F): PATCH /tabs/:id move tab `43d00a6` + extension TAB_MOVE dropdown `55656f1`; backend e2e 47/47, extension jest 78/78.
 
 (Todo ghi chi tiết từng task extension → `.superpowers/sdd/2026-09-22-extension/progress.md`; Task F → `.superpowers/sdd/2026-09-23-split/progress.md`)
