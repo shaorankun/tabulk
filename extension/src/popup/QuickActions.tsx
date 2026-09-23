@@ -9,19 +9,35 @@ export function QuickActions({ state }: { state: StatePayload }) {
     chrome.runtime.sendMessage?.(msg, (r) => undefined);
   }
 
-  const sendP = (msg: UiToSw) =>
-    new Promise<boolean>((resolve) => {
-      chrome.runtime.sendMessage?.(msg, (r: { ok?: boolean } | undefined) =>
-        resolve(Boolean(r?.ok)),
+  const sendP = <T,>(msg: UiToSw) =>
+    new Promise<{ ok: boolean; data?: T } | null>((resolve) => {
+      chrome.runtime.sendMessage?.(msg, (r: { ok: boolean; data?: T } | undefined) =>
+        resolve(r ?? null),
       );
     });
 
-  const handleSyncNow = async () => {
-    const hasBinding = state.bindings.some((b) => b.windowId === state.currentWindowId);
-    if (!hasBinding && state.sessions[0]) {
-      const ok = await sendP({ type: 'BIND_SESSION', sessionId: state.sessions[0].id });
-      if (!ok) return;
+  const ensureBinding = async (): Promise<string | null> => {
+    const binding = state.bindings.find((b) => b.windowId === state.currentWindowId);
+    if (binding?.sessionId) return binding.sessionId;
+    if (state.sessions[0]) {
+      const r = await sendP<{ sessionId?: string }>({
+        type: 'BIND_SESSION',
+        sessionId: state.sessions[0].id,
+      });
+      return r?.ok ? state.sessions[0].id : null;
     }
+    const created = await sendP<{ id?: string }>({
+      type: 'SESSION_CREATE',
+      name: 'Session 1',
+    });
+    const id = created?.data?.id;
+    if (!id) return null;
+    const r = await sendP({ type: 'BIND_SESSION', sessionId: id });
+    return r?.ok ? id : null;
+  };
+
+  const handleSyncNow = async () => {
+    if (!(await ensureBinding())) return;
     send({ type: 'CAPTURE_NOW' });
   };
 
@@ -29,10 +45,7 @@ export function QuickActions({ state }: { state: StatePayload }) {
     const binding = state.bindings.find((b) => b.windowId === state.currentWindowId);
     const sessionId = binding?.sessionId ?? state.sessions[0]?.id;
     if (!sessionId) return;
-    if (!binding && state.sessions[0]) {
-      const ok = await sendP({ type: 'BIND_SESSION', sessionId });
-      if (!ok) return;
-    }
+    if (!binding && !(await ensureBinding())) return;
     send({ type: 'RESTORE', sessionId, mode: 'missing' });
   };
 
@@ -40,10 +53,7 @@ export function QuickActions({ state }: { state: StatePayload }) {
     const binding = state.bindings.find((b) => b.windowId === state.currentWindowId);
     const sessionId = binding?.sessionId ?? state.sessions[0]?.id;
     if (!sessionId) return;
-    if (!binding && state.sessions[0]) {
-      const ok = await sendP({ type: 'BIND_SESSION', sessionId });
-      if (!ok) return;
-    }
+    if (!binding && !(await ensureBinding())) return;
     send({ type: 'CLOSE_TO_SAVE', sessionId });
   };
 

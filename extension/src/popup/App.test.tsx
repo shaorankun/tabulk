@@ -55,25 +55,21 @@ test('bấm Sync Now → dispatch CAPTURE_NOW', async () => {
   render(<App />);
   const btn = await screen.findByRole('button', { name: /sync now/i });
   fireEvent.click(btn);
-  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-    expect.objectContaining({ type: 'CAPTURE_NOW' }),
-    expect.any(Function),
-  );
+  await waitFor(() => {
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'CAPTURE_NOW' }),
+      expect.any(Function),
+    );
+  });
 });
 
 test('chưa binding + có session → Sync Now bind vào sessions[0] trước rồi CAPTURE_NOW', async () => {
   const calls: unknown[] = [];
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     calls.push(m);
-    cb?.({
-      ok: true,
-      data: {
-        ...state().data,
-        tokenPresent: true,
-        bindings: [],
-        sessions: [{ id: 's1', name: 'S1', updatedAt: 0 }],
-      },
-    });
+    const typed = m as { type?: string };
+    if (typed.type === 'BIND_SESSION') cb?.({ ok: true, data: { sessionId: 's1' } });
+    else cb?.({ ok: true, data: { ...state().data, tokenPresent: true, bindings: [], sessions: [{ id: 's1', name: 'S1', updatedAt: 0 }] } });
     return true;
   });
   render(<App />);
@@ -83,5 +79,25 @@ test('chưa binding + có session → Sync Now bind vào sessions[0] trước r�
     const nonState = calls.filter((m) => (m as any)?.type !== 'GET_STATE');
     expect(nonState[0]).toEqual({ type: 'BIND_SESSION', sessionId: 's1' });
     expect(nonState[1]).toEqual({ type: 'CAPTURE_NOW' });
+  });
+});
+
+test('chưa session nào → Sync Now tạo session rồi bind rồi CAPTURE_NOW', async () => {
+  const calls: unknown[] = [];
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    calls.push(m);
+    const typed = m as { type?: string };
+    if (typed.type === 'SESSION_CREATE') cb?.({ ok: true, data: { id: 'new1' } });
+    else cb?.({ ok: true, data: { ...state().data, tokenPresent: true, bindings: [], sessions: [] } });
+    return true;
+  });
+  render(<App />);
+  const btn = await screen.findByRole('button', { name: /sync now/i });
+  fireEvent.click(btn);
+  await waitFor(() => {
+    const nonState = calls.filter((m) => (m as any)?.type !== 'GET_STATE');
+    expect(nonState[0]).toMatchObject({ type: 'SESSION_CREATE' });
+    expect(nonState[1]).toEqual({ type: 'BIND_SESSION', sessionId: 'new1' });
+    expect(nonState[2]).toEqual({ type: 'CAPTURE_NOW' });
   });
 });
