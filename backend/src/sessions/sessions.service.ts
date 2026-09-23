@@ -9,11 +9,24 @@ import { PrismaService } from '../prisma/prisma.service.js';
 export class SessionsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  findAll(userId: string) {
-    return this.prisma.session.findMany({
+  async findAll(userId: string) {
+    const rows = await this.prisma.session.findMany({
       where: { userId },
       orderBy: { updatedAt: 'desc' },
+      include: {
+        _count: { select: { groups: true } },
+        groups: { select: { _count: { select: { tabs: true } } } },
+      },
     });
+    return rows.map((s) => ({
+      id: s.id,
+      name: s.name,
+      userId: s.userId,
+      createdAt: s.createdAt,
+      updatedAt: s.updatedAt,
+      groupCount: s._count.groups,
+      tabCount: s.groups.reduce((n, g) => n + g._count.tabs, 0),
+    }));
   }
 
   create(userId: string, name: string) {

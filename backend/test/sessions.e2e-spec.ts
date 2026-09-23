@@ -46,6 +46,40 @@ describe('Sessions (e2e)', () => {
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
     });
+
+    it('200 + mỗi session có tabCount, groupCount', async () => {
+      const created = await request(app.getHttpServer())
+        .post('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Counted' });
+
+      const g = await request(app.getHttpServer())
+        .post(`/sessions/${created.body.id}/groups`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'G1' });
+
+      await request(app.getHttpServer())
+        .post(`/groups/${g.body.id}/tabs`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title: 'A', url: 'https://a.com' })
+        .expect(201);
+
+      await request(app.getHttpServer())
+        .post(`/groups/${g.body.id}/tabs`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title: 'B', url: 'https://b.com' })
+        .expect(201);
+
+      const res = await request(app.getHttpServer())
+        .get('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const counted = res.body.find((s: any) => s.id === created.body.id);
+      expect(counted).toBeDefined();
+      expect(counted.groupCount).toBe(1);
+      expect(counted.tabCount).toBe(2);
+    });
   });
 
   describe('POST /sessions', () => {
