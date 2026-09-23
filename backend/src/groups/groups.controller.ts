@@ -45,4 +45,10 @@ export class GroupsController {
   remove(@Param('id') id: string, @CurrentUser() user: { id: string }) {
     return this.groups.remove(id, user.id);
   }
+
+  @Post('groups/:id/split')
+  @ApiOperation({ summary: 'AI tự tách group thành 2 nhóm theo chủ đề' })
+  split(@Param('id') id: string, @CurrentUser() user: { id: string }) {
+    return this.groups.split(id, user.id);
+  }
 }
