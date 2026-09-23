@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { GroupsService } from './groups.service.js';
 import { SessionsService } from '../sessions/sessions.service.js';
@@ -20,7 +20,7 @@ describe('GroupsService.split', () => {
 
   const prisma = {
     group: { findUnique: vi.fn(), create: vi.fn(), count: vi.fn() },
-    tab: { update: vi.fn() },
+    tab: { update: vi.fn(), findMany: vi.fn() },
     $queryRaw: vi.fn(),
   };
 
@@ -42,6 +42,7 @@ describe('GroupsService.split', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    prisma.tab.findMany.mockResolvedValue([]);
     prisma.$queryRaw.mockResolvedValue([
       { id: 't1', title: 'Prisma schema', vector: '[0.1,0.0]' },
       { id: 't2', title: 'NestJS helper', vector: '[0.2,0.0]' },
@@ -74,6 +75,86 @@ describe('GroupsService.split', () => {
     await expect(service.split('g1', 'u1')).rejects.toMatchObject({
       status: 409,
     });
+  });
+
+  it('ai cluster lỗi (network) → keyword fallback: tách theo token phổ biến trong title, không ném lỗi', async () => {
+    prisma.group.findUnique.mockResolvedValue(group);
+    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
+    prisma.tab.findMany.mockResolvedValue([
+      { id: 't1', title: 'Youtube music', groupId: 'g1' },
+      { id: 't2', title: 'Youtube tutorial', groupId: 'g1' },
+      { id: 't3', title: 'Prisma schema', groupId: 'g1' },
+      { id: 't4', title: 'Prisma docs', groupId: 'g1' },
+    ]);
+    (http.post as ReturnType<typeof vi.fn>).mockReturnValueOnce(
+      throwError(() => new Error('ECONNREFUSED')),
+    );
+
+    const result = await service.split('g1', 'u1');
+
+    expect(prisma.group.create).toHaveBeenCalledWith({ data: { name: 'youtube', sessionId: 's1' } });
+    expect(prisma.tab.update).toHaveBeenCalledTimes(2);
+    expect(result.id).toBe('s1');
+  });
+
+  it('không embed + group đủ 2 tab → vẫn tách keyword thay vì 409', async () => {
+    prisma.group.findUnique.mockResolvedValue(group);
+    prisma.$queryRaw.mockResolvedValue([]);
+    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'prisma', sessionId: 's1' });
+    prisma.tab.findMany.mockResolvedValue([
+      { id: 't1', title: 'Prisma getting started', groupId: 'g1' },
+      { id: 't2', title: 'Prisma relations guide', groupId: 'g1' },
+      { id: 't3', title: 'React context', groupId: 'g1' },
+    ]);
+
+    const result = await service.split('g1', 'u1');
+
+    expect(prisma.group.create).toHaveBeenCalledWith({ data: { name: 'prisma', sessionId: 's1' } });
+    expect(prisma.tab.update).toHaveBeenCalledTimes(2);
+    expect(result.id).toBe('s1');
+  });
+
+  it('mọi tab đều chứa keyword → tách đôi theo nửa, tên "Tach N"', async () => {
+    prisma.group.findUnique.mockResolvedValue(group);
+    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'Tach 2', sessionId: 's1' });
+    prisma.group.count.mockResolvedValue(1);
+    prisma.$queryRaw.mockResolvedValue([]);
+    prisma.tab.findMany.mockResolvedValue([
+      { id: 't1', title: 'React router hooks', groupId: 'g1' },
+      { id: 't2', title: 'React state hooks', groupId: 'g1' },
+      { id: 't3', title: 'React hooks guide', groupId: 'g1' },
+    ]);
+
+    const result = await service.split('g1', 'u1');
+
+    expect(prisma.group.create).toHaveBeenCalledWith({ data: { name: 'Tach 2', sessionId: 's1' } });
+    expect(result.id).toBe('s1');
+  });
+
+  it('ai cluster trả dữ liệu không hợp lệ → keyword fallback thay vì lỗi 500', async () => {
+    prisma.group.findUnique.mockResolvedValue(group);
+    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
+    prisma.tab.findMany.mockResolvedValue([
+      { id: 't1', title: 'Youtube music', groupId: 'g1' },
+      { id: 't2', title: 'Youtube tutorial', groupId: 'g1' },
+      { id: 't3', title: 'Prisma schema', groupId: 'g1' },
+      { id: 't4', title: 'Prisma docs', groupId: 'g1' },
+    ]);
+    (http.post as ReturnType<typeof vi.fn>).mockReturnValueOnce(
+      of({ data: { foo: 'bar' } }),
+    );
+
+    prisma.$queryRaw.mockResolvedValue([
+      { id: 't1', title: 'Youtube music', vector: '[0.1,0.0]' },
+      { id: 't2', title: 'Youtube tutorial', vector: '[0.2,0.0]' },
+      { id: 't3', title: 'Prisma schema', vector: '[1.0,1.0]' },
+      { id: 't4', title: 'Prisma docs', vector: '[1.1,1.0]' },
+    ]);
+
+    const result = await service.split('g1', 'u1');
+
+    expect(prisma.tab.update).toHaveBeenCalledTimes(2);
+    expect(result.id).toBe('s1');
   });
 
   it('group không tồn tại → NotFoundException', async () => {

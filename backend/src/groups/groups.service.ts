@@ -56,25 +56,39 @@ export class GroupsService {
       { id: string; title: string; vector: string }[]
     >`SELECT id, title, embedding::text AS vector FROM "Tab" WHERE "groupId" = ${groupId} AND embedding IS NOT NULL`;
 
-    if (rows.length < 2) {
-      throw new ConflictException('Không đủ tab có embedding để tách (cần ≥ 2)');
+    let targets: { id: string }[] = [];
+    let groupName: string | null = null;
+
+    if (rows.length >= 2) {
+      try {
+        const vectors: number[][] = rows.map((r) =>
+          JSON.parse(`[${r.vector.replace(/^\[|\]$/g, '')}]`),
+        );
+        const titles: string[] = rows.map((r) => r.title);
+
+        const aiUrl = this.config.get<string>('AI_SERVICE_URL') ?? 'http://localhost:8000';
+        const { data } = await firstValueFrom(
+          this.http.post<{ labels: number[]; names: string[] }>(`${aiUrl}/cluster`, {
+            vectors,
+            titles,
+          }),
+        );
+        if (!Array.isArray(data.labels)) throw new Error('cluster trả dữ liệu không hợp lệ');
+
+        targets = rows.filter((_, i) => data.labels[i] === 1);
+        groupName = data.names?.[1] ?? null;
+      } catch {
+        // ai-service lỗi / không khả dụng → fallback keyword local
+      }
     }
 
-    const vectors: number[][] = rows.map((r) =>
-      JSON.parse(`[${r.vector.replace(/^\[|\]$/g, '')}]`),
-    );
-    const titles: string[] = rows.map((r) => r.title);
+    if (targets.length === 0) {
+      const fallback = await this.splitByKeyword(groupId);
+      targets = fallback.targets;
+      groupName = fallback.groupName;
+    }
 
-    const aiUrl = this.config.get<string>('AI_SERVICE_URL') ?? 'http://localhost:8000';
-    const { data } = await firstValueFrom(
-      this.http.post<{ labels: number[]; names: string[] }>(`${aiUrl}/cluster`, {
-        vectors,
-        titles,
-      }),
-    );
-
-    const moveIds = rows.filter((_, i) => data.labels[i] === 1).map((r) => r.id);
-    const groupName = data.names[1] || `Tach ${(await this.prisma.group.count({
+    groupName = groupName || `Tach ${(await this.prisma.group.count({
       where: { sessionId: group.sessionId },
     })) + 1}`;
 
@@ -82,10 +96,52 @@ export class GroupsService {
       data: { name: groupName, sessionId: group.sessionId },
     });
 
-    for (const id of moveIds) {
+    for (const { id } of targets) {
       await this.prisma.tab.update({ where: { id }, data: { groupId: created.id } });
     }
 
     return this.sessions.findOne(group.sessionId, userId);
+  }
+
+  private async splitByKeyword(groupId: string) {
+    const tabs = await this.prisma.tab.findMany({
+      where: { groupId },
+      select: { id: true, title: true },
+    });
+    if (tabs.length < 2) {
+      throw new ConflictException('Không đủ tab để tách (cần ≥ 2)');
+    }
+
+    const stop = new Set([
+      'the', 'and', 'for', 'with', 'this', 'that', 'from', 'how', 'what', 'why',
+      'when', 'where', 'your', 'you', 'our', 'not', 'are', 'was', 'get', 'use',
+      'how', 'top', 'guide', 'docs', 'schema',
+    ]);
+    const freq = new Map<string, number>();
+    for (const t of tabs) {
+      for (const tok of t.title.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
+        if (tok.length >= 3 && !stop.has(tok)) freq.set(tok, (freq.get(tok) ?? 0) + 1);
+      }
+    }
+
+    let key = '';
+    let best = 0;
+    for (const [token, count] of freq) {
+      if (count > best) {
+        best = count;
+        key = token;
+      }
+    }
+
+    let moved: { id: string; title: string }[] = [];
+    if (key) {
+      moved = tabs.filter((t) => t.title.toLowerCase().includes(key));
+    }
+    if (moved.length === 0 || moved.length >= tabs.length) {
+      moved = tabs.slice(Math.ceil(tabs.length / 2));
+      key = '';
+    }
+
+    return { targets: moved, groupName: key || null };
   }
 }
