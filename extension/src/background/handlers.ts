@@ -198,7 +198,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const openUrls = (state.data as StatePayload).openUrls;
         const groups = planRestore(session, openUrls, msg.mode);
         if (!groups.length) return { ok: true, data: { created: 0 } };
-        const win = await chrome.windows.create({});
+        const win = await chrome.windows.getCurrent();
         const groupsTotal = groups.reduce((n, g) => n + g.urls.length, 0);
         const cursor = {
           sessionId: msg.sessionId,
@@ -328,6 +328,9 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
       }
       case 'AUTH_LOGOUT':
         await clearToken();
+        return { ok: true };
+      case 'OPEN_MANAGER':
+        await chrome.tabs.create({ url: chrome.runtime.getURL('src/manager/index.html') });
         return { ok: true };
       case 'SET_SETTING': {
         const { setSetting } = await import('../shared/storage');

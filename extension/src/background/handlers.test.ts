@@ -38,6 +38,8 @@ beforeEach(() => {
   ]);
   (chrome.windows.getCurrent as jest.Mock).mockResolvedValue({ id: 1 });
   (chrome.action as any) = { setBadgeText: jest.fn(), setBadgeBackgroundColor: jest.fn() };
+  if (!(chrome.tabs as any).group) (chrome.tabs as any).group = jest.fn().mockResolvedValue(7);
+  if (!(chrome as any).tabGroups) (chrome as any).tabGroups = { update: jest.fn().mockResolvedValue({}) };
 });
 
 test('CAPTURE_NOW: capture → mergeTabs → apiClient.syncMerge (không xóa gì cả)', async () => {
@@ -148,6 +150,26 @@ test('SET_SETTING snapshotIntervalSec → scheduleFlush tạo alarm mới', asyn
   );
 });
 
+test('RESTORE restore vào cửa sổ hiện tại, không tạo window mới', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue({
+    id: 's1',
+    name: 'S1',
+    updatedAt: 0,
+    groups: [{ id: 'g', name: 'G', tabs: [{ id: 't', title: 'r1', url: 'https://r1.com' }] }],
+  });
+  (chrome.windows.create as jest.Mock).mockClear();
+  (chrome.windows.getCurrent as jest.Mock).mockResolvedValue({ id: 5 });
+  (chrome.tabs.create as jest.Mock).mockResolvedValue({ id: 100 });
+  const res = await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
+  expect(res.ok).toBe(true);
+  expect(chrome.windows.create).not.toHaveBeenCalled();
+  expect(chrome.tabs.create).toHaveBeenCalledWith(
+    expect.objectContaining({ windowId: 5, url: 'https://r1.com' }),
+  );
+});
+
 test('RESTORE resume cursor running còn sống → không tạo window mới', async () => {
   const { setRestoreCursor } = jest.requireMock('../shared/storage');
   const plan = {
@@ -184,4 +206,14 @@ test('RESTORE resume cursor running còn sống → không tạo window mới', 
   expect(chrome.tabs.create).toHaveBeenCalledWith(
     expect.objectContaining({ windowId: 7, url: 'https://r3.com' }),
   );
+});
+
+test('OPEN_MANAGER mở manager page trong tab mới', async () => {
+  (chrome.tabs.create as jest.Mock).mockResolvedValue({ id: 200 });
+  (chrome.runtime.getURL as jest.Mock).mockReturnValue('chrome-extension://abc/src/manager/index.html');
+  const res = await handleMessage({ type: 'OPEN_MANAGER' });
+  expect(res.ok).toBe(true);
+  expect(chrome.tabs.create).toHaveBeenCalledWith({
+    url: expect.stringContaining('src/manager/index.html'),
+  });
 });
