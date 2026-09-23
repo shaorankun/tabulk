@@ -80,12 +80,14 @@ export function GroupRow({
             className="icon-btn"
             aria-label="Split group"
             title="Split group"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (window.confirm(`Tự tách group "${group.name}" thành 2 nhóm theo chủ đề?`)) {
-                void send({ type: 'GROUP_SPLIT', sessionId, groupId: group.id });
-              }
-            }}
+onClick={(e) => {
+    e.stopPropagation();
+    if (window.confirm(`Tự tách group "${group.name}" thành 2 nhóm theo chủ đề?`)) {
+      void send({ type: 'GROUP_SPLIT', sessionId, groupId: group.id }).then((res) => {
+        if (!res.ok) window.alert(res.error);
+      });
+    }
+  }}
           >
             <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
               <path d="M128 32v192M32 128h192" />

@@ -41,6 +41,7 @@ const mockState = () => ({
 
 beforeEach(() => {
   openUrls = ['https://developer.mozilla.org'];
+  (gChrome.storage.onChanged.addListener as jest.Mock).mockClear();
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     if (msg.type === 'GET_STATE') cb?.({ ok: true, data: mockState().data });
     else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
@@ -125,7 +126,36 @@ test('đóng tab → storage.onChanged fire → manager gửi lại GET_STATE (k
     (c) => (c[0] as { type?: string }).type === 'GET_STATE',
   );
   expect(getStateCalls.length).toBeGreaterThanOrEqual(2);
-  expect(await screen.findByLabelText(/đã đóng.*đã lưu/i)).toBeInTheDocument();
+  expect(screen.queryByLabelText(/đang mở/i)).not.toBeInTheDocument();
+  expect((await screen.findAllByLabelText(/đã đóng.*đã lưu/i)).length).toBe(2);
+});
+
+test('lastSplitAt storage change → re-fetch GET_SESSION (session chi tiết refresh sau split)', async () => {
+  render(<App />);
+  await screen.findByText('Backend');
+  (gChrome.runtime.sendMessage as jest.Mock).mockClear();
+  const listener = (gChrome.storage.onChanged as any).addListener.mock.calls[0][0];
+  await act(async () => {
+    listener({ lastSplitAt: { newValue: 1700000000000 } });
+  });
+  const getSessionCalls = (gChrome.runtime.sendMessage as jest.Mock).mock.calls.filter(
+    (c) => (c[0] as { type?: string }).type === 'GET_SESSION',
+  );
+  expect(getSessionCalls.length).toBeGreaterThan(0);
+});
+
+test('lastSplitAt không phải source của GET_SESSION (chang xảy ra từ setting khác)', async () => {
+  render(<App />);
+  await screen.findByText('Backend');
+  (gChrome.runtime.sendMessage as jest.Mock).mockClear();
+  const listener = (gChrome.storage.onChanged as any).addListener.mock.calls[0][0];
+  await act(async () => {
+    listener({ snapshotIntervalSec: { newValue: 120 } });
+  });
+  const getSessionCalls = (gChrome.runtime.sendMessage as jest.Mock).mock.calls.filter(
+    (c) => (c[0] as { type?: string }).type === 'GET_SESSION',
+  );
+  expect(getSessionCalls.length).toBe(0);
 });
 
 test('unmount → removeListener được gọi (không rò rỉ listener)', async () => {

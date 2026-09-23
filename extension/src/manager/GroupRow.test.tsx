@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { GroupRow } from './GroupRow';
 import { chrome } from 'jest-chrome';
 
@@ -47,4 +47,19 @@ test('confirm() trả false → KHÔNG dispatch GROUP_SPLIT', async () => {
   render(<GroupRow group={group} sessionId="s1" groups={[group]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+});
+
+test('Split thất bại (ok:false) → alert(res.error) để user biết', async () => {
+  (window.confirm as unknown as jest.Mock) = jest.fn().mockReturnValue(true);
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
+    cb?.({ ok: false, error: 'http-409' });
+    return true;
+  });
+  const alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
+  render(<GroupRow group={group} sessionId="s1" groups={[group]} openUrls={[]} />);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
+  });
+  expect(alertSpy).toHaveBeenCalledWith('http-409');
+  alertSpy.mockRestore();
 });

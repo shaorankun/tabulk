@@ -16,6 +16,7 @@ export function App() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [session, setSession] = useState<BackendSession | null>(null);
   const [sessionLoading, setSessionLoading] = useState(false);
+  const [sessionTick, setSessionTick] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [error, setError] = useState('');
 
@@ -33,8 +34,12 @@ export function App() {
   }, [refreshState]);
 
   useEffect(() => {
-    chrome.storage.onChanged.addListener(refreshState);
-    return () => chrome.storage.onChanged.removeListener(refreshState);
+    const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
+      void refreshState();
+      if (changes.lastSplitAt) setSessionTick((t) => t + 1);
+    };
+    chrome.storage.onChanged.addListener(listener);
+    return () => chrome.storage.onChanged.removeListener(listener);
   }, [refreshState]);
 
   useEffect(() => {
@@ -52,7 +57,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeId, state?.tokenPresent]);
+  }, [activeId, state?.tokenPresent, sessionTick]);
 
   if (!state) return <LoadingSkeleton />;
   if (!state.tokenPresent) return <LoggedOut />;
