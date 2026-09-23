@@ -1,6 +1,7 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+﻿import { act, render, screen, fireEvent } from '@testing-library/react';
 import { App } from './App';
-import { chrome } from 'jest-chrome';
+
+const gChrome = (globalThis as Record<string, any>).chrome;
 
 const session = {
   id: 's1',
@@ -18,7 +19,9 @@ const session = {
   ],
 };
 
-const mockState = (openUrls: string[]) => ({
+let openUrls = ['https://developer.mozilla.org'];
+
+const mockState = () => ({
   ok: true,
   data: {
     settings: {
@@ -37,8 +40,9 @@ const mockState = (openUrls: string[]) => ({
 });
 
 beforeEach(() => {
-  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
-    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: mockState(['https://developer.mozilla.org']).data });
+  openUrls = ['https://developer.mozilla.org'];
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: mockState().data });
     else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
     else cb?.({ ok: true });
     return true;
@@ -56,8 +60,8 @@ test('drill-down: click group → tab list hiện (aria-expanded)', async () => 
 });
 
 test('tab có favIconUrl → img hiển thị; thiếu → fallback letter (chữ cái đầu title)', async () => {
-  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
-    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: mockState(['https://developer.mozilla.org']).data });
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: mockState().data });
     else if (msg.type === 'GET_SESSION')
       cb?.({
         ok: true,
@@ -98,11 +102,38 @@ test('tab đang mở → ●, tab đã đóng-nhưng-lưu → ○ + aria-label',
 });
 
 test('logged-out → màn LoggedOut', async () => {
-  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     if (msg.type === 'GET_STATE')
-      cb?.({ ok: true, data: { ...mockState([]).data, tokenPresent: false } });
+      cb?.({ ok: true, data: { ...mockState().data, tokenPresent: false } });
     return true;
   });
   render(<App />);
   expect(await screen.findByText(/đăng nhập/i)).toBeInTheDocument();
+});
+
+test('đóng tab → storage.onChanged fire → manager gửi lại GET_STATE (không cần reload)', async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /backend/i }));
+  expect(await screen.findByLabelText(/đang mở/i)).toBeInTheDocument();
+
+  openUrls = [];
+  const listener = (gChrome.storage.onChanged as any).addListener.mock.calls[0][0];
+  await act(async () => {
+    listener({ windowBindings: { newValue: [] } });
+  });
+  const getStateCalls = (gChrome.runtime.sendMessage as jest.Mock).mock.calls.filter(
+    (c) => (c[0] as { type?: string }).type === 'GET_STATE',
+  );
+  expect(getStateCalls.length).toBeGreaterThanOrEqual(2);
+  expect(await screen.findByLabelText(/đã đóng.*đã lưu/i)).toBeInTheDocument();
+});
+
+test('unmount → removeListener được gọi (không rò rỉ listener)', async () => {
+  const { unmount } = render(<App />);
+  await screen.findByText('Backend');
+  const removes = (gChrome.storage.onChanged as any).removeListener.mock.calls.length;
+  unmount();
+  expect((gChrome.storage.onChanged as any).removeListener.mock.calls.length).toBeGreaterThan(
+    removes,
+  );
 });

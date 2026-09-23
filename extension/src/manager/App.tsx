@@ -31,6 +31,11 @@ export function App() {
   }, [refreshState]);
 
   useEffect(() => {
+    chrome.storage.onChanged.addListener(refreshState);
+    return () => chrome.storage.onChanged.removeListener(refreshState);
+  }, [refreshState]);
+
+  useEffect(() => {
     if (!activeId || !state?.tokenPresent) return;
     let cancelled = false;
     setSessionLoading(true);
