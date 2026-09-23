@@ -31,3 +31,20 @@ test('confirm() trả false → KHÔNG dispatch', async () => {
   fireEvent.click(screen.getByRole('button', { name: /close/i }));
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });
+
+test('Split nút → confirm() rồi dispatch GROUP_SPLIT {sessionId, groupId}', async () => {
+  render(<GroupRow group={group} sessionId="s1" groups={[group]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
+  expect(window.confirm).toHaveBeenCalled();
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'GROUP_SPLIT', sessionId: 's1', groupId: 'g1' }),
+    expect.any(Function),
+  );
+});
+
+test('confirm() trả false → KHÔNG dispatch GROUP_SPLIT', async () => {
+  (window.confirm as unknown as jest.Mock) = jest.fn().mockReturnValue(false);
+  render(<GroupRow group={group} sessionId="s1" groups={[group]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
+  expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+});

@@ -75,6 +75,23 @@ export function GroupRow({
               <path d="M204 56v72h-72" />
             </svg>
           </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Split group"
+            title="Split group"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (window.confirm(`Tự tách group "${group.name}" thành 2 nhóm theo chủ đề?`)) {
+                void send({ type: 'GROUP_SPLIT', sessionId, groupId: group.id });
+              }
+            }}
+          >
+            <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+              <path d="M128 32v192M32 128h192" />
+              <path d="M128 32h48M128 32v48M128 224h48M128 224v-48M32 128h0M224 128h0" />
+            </svg>
+          </button>
         </span>
         <span className="chevron" data-open={expanded} aria-hidden="true">
           <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
