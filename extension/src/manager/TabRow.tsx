@@ -20,18 +20,46 @@ export function TabRow({ tab, open }: { tab: BackendTab; open: boolean }) {
           {tab.title.charAt(0)}
         </span>
       )}
-      <span className="tab-title" title={tab.url}>
-        {tab.title}
+      <span className={`status${open ? '' : ' closed'}`}>
+        <span
+          className={`dot${open ? ' live' : ''}`}
+          style={!open ? { color: 'var(--muted)' } : undefined}
+          aria-label={open ? 'đang mở' : 'đã đóng, đã lưu'}
+        />
       </span>
-      <span
-        className={`status-glyph ${open ? 'open' : 'closed'}`}
-        aria-label={open ? 'đang mở' : 'đã đóng, đã lưu'}
-      >
-        {open ? '●' : '○'}
+      <span className="title-grow">
+        <span className="tab-title" title={tab.url}>
+          {tab.title}
+        </span>
+        <span className="url mono">{tab.url.replace(/^https?:\/\/(www\.)?/, '')}</span>
       </span>
-      <button type="button" aria-label="Xóa tab" onClick={() => void send({ type: 'TAB_DELETE', id: tab.id })}>
-        Xóa
-      </button>
+      <span className="actions">
+        {!open && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Restore tab"
+            title="Restore tab"
+            onClick={() => void send({ type: 'RESTORE_TABS', urls: [tab.url] })}
+          >
+            <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+              <path d="M220 128a92 92 0 1 1-92-92c29 0 55 13 72 34" />
+              <path d="M204 56v72h-72" />
+            </svg>
+          </button>
+        )}
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Remove tab"
+          title="Remove tab"
+          onClick={() => void send({ type: 'TAB_DELETE', id: tab.id })}
+        >
+          <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+            <path d="M56 56l144 144M200 56L56 200" />
+          </svg>
+        </button>
+      </span>
     </li>
   );
 }

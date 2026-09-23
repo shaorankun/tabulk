@@ -66,11 +66,16 @@ export function App() {
     );
   if (state.sessions.length === 0) return <EmptyState />;
 
+  const liveBinding = state.bindings.find((b) => b.windowId === state.currentWindowId);
+  const liveSessionId = liveBinding?.sessionId ?? null;
+
   return (
     <div className="manager">
       <SessionRail
         sessions={state.sessions}
         activeId={activeId}
+        liveSessionId={liveSessionId}
+        dirty={state.dirty}
         onSelect={(id) => setActiveId(id)}
         onCreated={(id) => {
           setActiveId(id);
