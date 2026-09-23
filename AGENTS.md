@@ -73,6 +73,15 @@ History Task F — AI auto-split group (2026-09-23, plan 6 task, subagent-driven
 
 Task F post-review fix (`d4c5d17`, inline TDD): final review phát hiện 1 Important — após split manager không re-fetch session (result vô hình, D2 chưa đạt) + lỗi 409/403 im lặng. Fix 2 chỗ: (1) App.tsx listener onChanged bọc wrapper, `changes.lastSplitAt` → `setSessionTick(t+1)`, dep thêm vào effect GET_SESSION; (2) GroupRow `send(GROUP_SPLIT).then(res => !res.ok && alert(res.error))`. 2 test mới, verify 84/84 + tsc + build + playwright 1/1. Ledger cập nhật Task 7.
 
+Task G — UI round 1 (2026-09-23, commits `e523f9e` extension + `b4535e0` backend, chưa push):
+- Skills: `brainstorming` (chốt 3 quyết định), `test-driven-development` (RED→GREEN từng mục), `verification-before-completion`.
+- Quyết định user: (1) New session chỉ text "+ New session" không icon/box; (2) "chuyển session" = đổi live bound window; remove tab phải UI xóa liền; phân biệt tab close-clean vs close-restorable → **Giai đoạn 2 riêng** (đụng semantics capture/merge, chưa làm); (3) search hybrid vector + keyword fallback.
+- Popup khớp mock: Sync now `primary` (cam --accent), thêm section `.binding` (tên + count + select → `BIND_SESSION`).
+- Manager: Settings gear từ statusline lên topbar; rail head bỏ icon "+"; SessionRail thêm nút bind ("Bind window to …") + delete ("Delete session …", có confirm) per-row → `BIND_SESSION`/`SESSION_DELETE`; active auto-offset khi xóa session đang active.
+- Marker refresh: gộp `lastSplitAt` (chỉ GROUP_SPLIT) → **`sessionTouchedAt`** ghi trong TAB_DELETE/TAB_MOVE/GROUP_SPLIT, App listener bump sessionTick → re-fetch GET_SESSION (fix remove-tab không update liền). Manager App.test dùng `(globalThis as any).chrome`; Popup App.test dùng `import { chrome } from 'jest-chrome'`.
+- Backend: `search.service.ts` khi vector trả 0 row → fallback ILIKE lowercase title/url (test assert placeholder param `%youtube%`, không assert trong template string — Prisma biến thành param riêng).
+- Con số: extension jest 93/93 + tsc + build ✓ + playwright 1/1; backend unit 8/8 + e2e 50/50; ai-service pytest 19/19.
+
 Task E (trước Task F): PATCH /tabs/:id move tab `43d00a6` + extension TAB_MOVE dropdown `55656f1`; backend e2e 47/47, extension jest 78/78.
 
 (Todo ghi chi tiết từng task extension → `.superpowers/sdd/2026-09-22-extension/progress.md`; Task F → `.superpowers/sdd/2026-09-23-split/progress.md`)
