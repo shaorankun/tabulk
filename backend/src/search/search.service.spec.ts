@@ -10,11 +10,15 @@ import { ConfigService } from '@nestjs/config';
 describe('SearchService', () => {
   let service: SearchService;
   const mockHttp = {
-    post: vi.fn().mockReturnValue(of({ data: { vector: Array.from({ length: 384 }, () => 0.1) } })),
+    post: vi.fn(),
   };
-  const mockPrisma = { $queryRaw: vi.fn().mockResolvedValue([]) };
+  const mockPrisma = { $queryRaw: vi.fn() };
 
   beforeEach(async () => {
+    mockHttp.post
+      .mockReset()
+      .mockReturnValue(of({ data: { vector: Array.from({ length: 384 }, () => 0.1) } }));
+    mockPrisma.$queryRaw.mockReset().mockResolvedValue([]);
     const mod: TestingModule = await Test.createTestingModule({
       providers: [
         SearchService,
@@ -35,9 +39,17 @@ describe('SearchService', () => {
     expect(mockPrisma.$queryRaw).toHaveBeenCalled();
   });
 
-  it('AI service lỗi (network) → reject để caller nhận lỗi', async () => {
+  it('AI service lỗi (network) → KHÔNG reject, chạy thẳng keyword fallback', async () => {
+    const kwRow = { id: 't9', title: 'YouTube nè', url: 'https://youtube.com' };
+    mockHttp.post.mockReset();
     mockHttp.post.mockReturnValueOnce(throwError(() => new Error('ECONNREFUSED')));
-    await expect(service.search('sess-1', 'user-1', 'x')).rejects.toThrow('ECONNREFUSED');
+    mockPrisma.$queryRaw.mockReset();
+    mockPrisma.$queryRaw.mockResolvedValue([kwRow]);
+
+    const res = await service.search('sess-1', 'user-1', 'youtube');
+
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(res).toEqual([kwRow]);
   });
 
   it('vector trả 0 kết quả → fallback keyword ILIKE title/url', async () => {

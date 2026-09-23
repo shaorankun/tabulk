@@ -17,22 +17,27 @@ export class SearchService {
   async search(sessionId: string, userId: string, query: string) {
     await this.sessions.findOne(sessionId, userId); // 403 nếu không owner
 
-    const aiUrl = this.config.get<string>('AI_SERVICE_URL') ?? 'http://localhost:8000';
-    const { data } = await firstValueFrom(
-      this.http.post<{ vector: number[] }>(`${aiUrl}/embed`, { text: query }),
-    );
-    const vectorStr = `[${data.vector.join(',')}]`;
+    let vectorHits: { id: string; title: string; url: string; distance: number }[] = [];
+    try {
+      const aiUrl = this.config.get<string>('AI_SERVICE_URL') ?? 'http://localhost:8000';
+      const { data } = await firstValueFrom(
+        this.http.post<{ vector: number[] }>(`${aiUrl}/embed`, { text: query }),
+      );
+      const vectorStr = `[${data.vector.join(',')}]`;
 
-    const vectorHits = await this.prisma.$queryRaw<{ id: string; title: string; url: string; distance: number }[]>`
-      SELECT t.id, t.title, t.url,
-             (t.embedding <=> ${vectorStr}::vector) AS distance
-      FROM "Tab" t
-      JOIN "Group" g ON t."groupId" = g.id
-      WHERE g."sessionId" = ${sessionId}
-        AND t.embedding IS NOT NULL
-      ORDER BY distance ASC
-      LIMIT 10
-    `;
+      vectorHits = await this.prisma.$queryRaw<{ id: string; title: string; url: string; distance: number }[]>`
+        SELECT t.id, t.title, t.url,
+               (t.embedding <=> ${vectorStr}::vector) AS distance
+        FROM "Tab" t
+        JOIN "Group" g ON t."groupId" = g.id
+        WHERE g."sessionId" = ${sessionId}
+          AND t.embedding IS NOT NULL
+        ORDER BY distance ASC
+        LIMIT 10
+      `;
+    } catch {
+      // embed lỗi mạng hoặc query vector fail → bỏ qua, rơi về keyword fallback
+    }
 
     if (vectorHits.length > 0) return vectorHits;
 
