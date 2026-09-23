@@ -39,4 +39,30 @@ describe('SearchService', () => {
     mockHttp.post.mockReturnValueOnce(throwError(() => new Error('ECONNREFUSED')));
     await expect(service.search('sess-1', 'user-1', 'x')).rejects.toThrow('ECONNREFUSED');
   });
+
+  it('vector trả 0 kết quả → fallback keyword ILIKE title/url', async () => {
+    const kwRow = { id: 't9', title: 'YouTube nè', url: 'https://youtube.com' };
+    mockPrisma.$queryRaw.mockReset();
+    mockPrisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([kwRow]);
+
+    const res = await service.search('sess-1', 'user-1', 'youtube');
+
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(2);
+    const [, fallbackArgs] = mockPrisma.$queryRaw.mock.calls;
+    const query = String.raw(fallbackArgs[0] as unknown as TemplateStringsArray);
+    expect(query).toMatch(/ILIKE/i);
+    expect(fallbackArgs).toContain('%youtube%');
+    expect(res).toEqual([kwRow]);
+  });
+
+  it('vector có kết quả → KHÔNG chạy fallback keyword', async () => {
+    const vecRow = { id: 't1', title: 'A', url: 'https://a.com', distance: 0.1 };
+    mockPrisma.$queryRaw.mockReset();
+    mockPrisma.$queryRaw.mockResolvedValueOnce([vecRow]);
+
+    const res = await service.search('sess-1', 'user-1', 'youtube');
+
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(res).toEqual([vecRow]);
+  });
 });

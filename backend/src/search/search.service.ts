@@ -23,7 +23,7 @@ export class SearchService {
     );
     const vectorStr = `[${data.vector.join(',')}]`;
 
-    return this.prisma.$queryRaw<{ id: string; title: string; url: string; distance: number }[]>`
+    const vectorHits = await this.prisma.$queryRaw<{ id: string; title: string; url: string; distance: number }[]>`
       SELECT t.id, t.title, t.url,
              (t.embedding <=> ${vectorStr}::vector) AS distance
       FROM "Tab" t
@@ -31,6 +31,19 @@ export class SearchService {
       WHERE g."sessionId" = ${sessionId}
         AND t.embedding IS NOT NULL
       ORDER BY distance ASC
+      LIMIT 10
+    `;
+
+    if (vectorHits.length > 0) return vectorHits;
+
+    const pattern = `%${query.toLowerCase()}%`;
+    return this.prisma.$queryRaw<{ id: string; title: string; url: string }[]>`
+      SELECT t.id, t.title, t.url
+      FROM "Tab" t
+      JOIN "Group" g ON t."groupId" = g.id
+      WHERE g."sessionId" = ${sessionId}
+        AND (LOWER(t.title) ILIKE ${pattern} OR LOWER(t.url) ILIKE ${pattern})
+      ORDER BY t."createdAt" ASC
       LIMIT 10
     `;
   }
