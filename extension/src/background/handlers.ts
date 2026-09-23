@@ -62,12 +62,17 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         }
         const open = await chrome.tabs.query({});
         const win = await chrome.windows.getCurrent();
+        const activeBinding = bindings.find((b) => b.windowId === (win.id ?? -1));
+        const activeSession = activeBinding
+          ? sessions.find((s) => s.id === activeBinding.sessionId)
+          : undefined;
         const data: StatePayload = {
           settings,
           bindings,
           tokenPresent,
           sessions,
           currentWindowId: win.id ?? -1,
+          groupCount: activeSession?.groupCount ?? 0,
           openUrls: [
             ...new Set(
               open

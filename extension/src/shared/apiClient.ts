@@ -1,4 +1,5 @@
 import { BackendSession, BackendTab, CapturedTab } from './types';
+import type { SessionMeta } from './protocol';
 
 export interface ApiError {
   kind: 'network' | 'auth' | 'server';
@@ -14,7 +15,7 @@ export interface SyncMergeResult {
 export interface ApiClient {
   login(email: string, password: string): Promise<string>;
   register(email: string, password: string): Promise<string>;
-  getSessions(token: string): Promise<{ id: string; name: string; updatedAt: number }[]>;
+  getSessions(token: string): Promise<SessionMeta[]>;
   getSession(token: string, id: string): Promise<BackendSession>;
   createSession(token: string, name: string): Promise<{ id: string }>;
   deleteSession(token: string, id: string): Promise<void>;
@@ -73,7 +74,7 @@ export function createApiClient(
       return r.accessToken;
     },
     getSessions: (token) =>
-      req<{ id: string; name: string; updatedAt: number }[]>('/sessions', {
+      req<SessionMeta[]>('/sessions', {
         headers: authHeaders(token),
       }),
     getSession: (token, id) =>

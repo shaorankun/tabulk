@@ -60,6 +60,20 @@ test('GET_STATE nạp sessions thật từ apiClient.getSessions khi có token',
   ]);
 });
 
+test('GET_STATE groupCount = groupCount của session đang bind vào window hiện tại', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSessions as jest.Mock).mockResolvedValueOnce([
+    { id: 's1', name: 'S1', updatedAt: 1700000000000, tabCount: 2, groupCount: 3 },
+    { id: 's2', name: 'S2', updatedAt: 1700000000000, tabCount: 5, groupCount: 1 },
+  ]);
+  const { getBindings } = jest.requireMock('../shared/storage');
+  (getBindings as jest.Mock).mockResolvedValueOnce([{ windowId: 1, sessionId: 's2', dirty: false, lastSyncAt: null }]);
+  const res = await handleMessage({ type: 'GET_STATE' });
+  expect(res.ok).toBe(true);
+  expect((res as any).data.groupCount).toBe(1);
+});
+
 test('BIND_SESSION tạo binding cho window hiện tại khi chưa có', async () => {
   const { getBindings } = jest.requireMock('../shared/storage');
   (getBindings as jest.Mock).mockResolvedValueOnce([]);

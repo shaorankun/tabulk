@@ -20,7 +20,8 @@ export type UiToSw =
   | { type: 'GROUP_RENAME'; id: string; name: string }
   | { type: 'GROUP_DELETE'; id: string }
   | { type: 'TAB_DELETE'; id: string }
-  | { type: 'SEARCH'; sessionId: string; q: string };
+  | { type: 'SEARCH'; sessionId: string; q: string }
+  | { type: 'OPEN_MANAGER' };
 
 export type SwResponse<T = unknown> =
   | { ok: true; data?: T }
@@ -30,6 +31,8 @@ export interface SessionMeta {
   id: string;
   name: string;
   updatedAt: number;
+  tabCount: number;
+  groupCount: number;
 }
 
 export interface StatePayload {
@@ -40,4 +43,5 @@ export interface StatePayload {
   dirty: boolean;
   sessions: SessionMeta[];
   currentWindowId: number;
+  groupCount: number;
 }
