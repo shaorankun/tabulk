@@ -7,9 +7,10 @@ export function SessionList({ sessions }: { sessions: SessionMeta[] }) {
         <p className="empty">Chưa có session — bấm Sync now để tạo</p>
       ) : (
         sessions.map((s) => (
-          <div className="session-row" key={s.id}>
-            <span>{s.name}</span>
-            <small>{new Date(s.updatedAt).toLocaleString()}</small>
+          <div className="row" key={s.id}>
+            <span className="dot" style={{ color: 'var(--muted)' }} />
+            <span className="name">{s.name}</span>
+            <span className="count">{s.tabCount}</span>
           </div>
         ))
       )}
