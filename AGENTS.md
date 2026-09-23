@@ -64,10 +64,13 @@ History extension plan 2026-09-22 (plan 15 tasks, TDD RED→GREEN từng task, f
 - Convention rút ra: sendMessage luôn 2-arg (msg, cb); protocal msg không đổi field mà UI/background dùng chung; icons chỉ khai manifest khi file thật đã có; profile Playwright dùng mkdtemp mới mỗi lần (profile cũ cache SW cũ).
 - Quy ước H1 token: mỗi task lớn ghi 1 dòng tóm tắt vào section này để agent sau nối tiếp nhanh.
 
-History extension plan — final review pass (2026-09-23, sau 15/15 task, commits f7fe679..c5f431a, đã push origin/main):
-- 4 vòng review toàn branch (subagent fresh): vòng 1 Critical (GET_STATE nạp sessions thật, BIND_SESSION bind-first), vòng 2 (GET_STATE resilient sessions/currentWindowId, resume cursor cleanup), vòng 3 (auth error → clear token), vòng 4 gate: Important duy nhất = first-run dead-end → QuickActions `ensureBinding()` auto SESSION_CREATE→BIND→CAPTURE. Kết quả: 0 Critical/0 Important, 7 Minor defer (ghi ledger `progress.md`).
-- Fix pass gộp 4 commit: DELETE 204 (apiClient req → 204 = undefined), windows.onRemoved cleanupWindow + badge clear sau sync, flushIfDirty drain buffer mọi mode trước khi capture, Restore/Close-to-save bind-first, popup refresh try/catch, merge favIconUrl null≅undefined.
-- Con số cuối: jest 64/64, tsc sạch, build ok, playwright E2E 1/1, backend unit+e2e pass.
-- Tidbit: CAPTURE_NOW xong phải `syncBadge()` (badge không tự clear); `chrome.alarms.periodInMinutes` packed min 1 phút (0.5 fail im lặng).
+History Task F — AI auto-split group (2026-09-23, plan 6 task, subagent-driven, commits 18fba22..dc0f4e7, chưa push):
+- Skills: `brainstorming` (chốt 4 quyết định), `writing-plans` + `ponytail` (spec+plan 909 dòng), `subagent-driven-development` (mỗi task: brief → implementer subagent TDD RED→GREEN→commit → reviewer fresh → approve). 5/5 task Approved, 0 Critical/0 Important.
+- Ruling Task 2: bỏ `Field(min_length=2)`, range-check trong `_validate` trả 400 (spec yêu cầu 400, pydantic min_length cho 422).
+- Contract chuẩn hóa: ai-service `POST /cluster {vectors,titles,k?}` → `{labels,names}` (K=2 cố định client-side); backend `POST /groups/:id/split` → session; extension variant `GROUP_SPLIT {sessionId, groupId}` → handler ghi `storage.local.set({lastSplitAt})` trigger manager refresh. Naming: selective keyword từ title (score `freq_in/(1+freq_out)`, fallback "Tach N").
+- Tidbits: Prisma không đọc `Unsupported("vector(384)")` → `$queryRaw` + `embedding::text AS vector`; GroupRow.test dùng `import { chrome } from 'jest-chrome'` còn handlers.test dùng `(globalThis as any).chrome`.
+- Con số cuối: ai-service pytest 19/19, backend unit 6/6 + e2e 50/50 + oxlint, extension jest 81/81 + tsc + build + playwright 1/1. Report Task F này chạy inline (không subagent).
 
-(Todo ghi chi tiết từng task extension → `.superpowers/sdd/2026-09-22-extension/progress.md`)
+Task E (trước Task F): PATCH /tabs/:id move tab `43d00a6` + extension TAB_MOVE dropdown `55656f1`; backend e2e 47/47, extension jest 78/78.
+
+(Todo ghi chi tiết từng task extension → `.superpowers/sdd/2026-09-22-extension/progress.md`; Task F → `.superpowers/sdd/2026-09-23-split/progress.md`)
