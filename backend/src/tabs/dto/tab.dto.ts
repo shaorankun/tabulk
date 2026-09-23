@@ -11,3 +11,10 @@ export class CreateTabDto {
   @IsUrl()
   url: string;
 }
+
+export class MoveTabDto {
+  @ApiProperty({ example: 'cmuyz' })
+  @IsString()
+  @MinLength(1)
+  groupId: string;
+}

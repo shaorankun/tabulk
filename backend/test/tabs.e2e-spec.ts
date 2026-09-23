@@ -7,6 +7,7 @@ describe('Tabs (e2e)', () => {
   let app: INestApplication;
   let token: string;
   let otherToken: string;
+  let sessionId: string;
   let groupId: string;
   const uid = Date.now();
 
@@ -33,6 +34,7 @@ describe('Tabs (e2e)', () => {
       .post('/sessions')
       .set('Authorization', `Bearer ${token}`)
       .send({ name: 'Tab session' });
+    sessionId = sess.body.id;
     const grp = await request(app.getHttpServer())
       .post(`/sessions/${sess.body.id}/groups`)
       .set('Authorization', `Bearer ${token}`)
@@ -81,6 +83,65 @@ describe('Tabs (e2e)', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({ title: 'Ghost', url: 'https://example.com' })
         .expect(404);
+    });
+  });
+
+  describe('PATCH /tabs/:id (move sang group khác, cùng session)', () => {
+    let tab1: any;
+    let group2Id: string;
+
+    beforeAll(async () => {
+      tab1 = await request(app.getHttpServer())
+        .post(`/groups/${groupId}/tabs`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title: 'Movable', url: 'https://move.example.com' });
+      const g2 = await request(app.getHttpServer())
+        .post(`/sessions/${sessionId}/groups`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'G2' });
+      group2Id = g2.body.id;
+    });
+
+    it('200 + tab đổi groupId sang group cùng session', async () => {
+      const res = await request(app.getHttpServer())
+        .patch(`/tabs/${tab1.body.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ groupId: group2Id })
+        .expect(200);
+      expect(res.body.id).toBe(tab1.body.id);
+      expect(res.body.groupId).toBe(group2Id);
+    });
+
+    it('400 thiếu groupId', () => {
+      return request(app.getHttpServer())
+        .patch(`/tabs/${tab1.body.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({})
+        .expect(400);
+    });
+
+    it('403 move tab của user khác', () => {
+      return request(app.getHttpServer())
+        .patch(`/tabs/${tab1.body.id}`)
+        .set('Authorization', `Bearer ${otherToken}`)
+        .send({ groupId: group2Id })
+        .expect(403);
+    });
+
+    it('400 move tới group thuộc session khác -> 403', async () => {
+      const otherSess = await request(app.getHttpServer())
+        .post('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Other sess' });
+      const otherGrp = await request(app.getHttpServer())
+        .post(`/sessions/${otherSess.body.id}/groups`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'OG' });
+      return request(app.getHttpServer())
+        .patch(`/tabs/${tab1.body.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ groupId: otherGrp.body.id })
+        .expect(409);
     });
   });
 

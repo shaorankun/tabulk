@@ -1,4 +1,4 @@
-import { Injectable, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -31,5 +31,26 @@ export class TabsService {
     if (!tab) throw new NotFoundException('Tab not found');
     if (tab.group.session.userId !== userId) throw new ForbiddenException();
     await this.prisma.tab.delete({ where: { id } });
+  }
+
+  async move(id: string, userId: string, targetGroupId: string) {
+    const tab = await this.prisma.tab.findUnique({
+      where: { id },
+      include: { group: { include: { session: true } } },
+    });
+    if (!tab) throw new NotFoundException('Tab not found');
+    if (tab.group.session.userId !== userId) throw new ForbiddenException();
+
+    const target = await this.prisma.group.findUnique({
+      where: { id: targetGroupId },
+      include: { session: true },
+    });
+    if (!target) throw new NotFoundException('Group not found');
+    if (target.session.userId !== userId) throw new ForbiddenException();
+    if (target.sessionId !== tab.group.sessionId) {
+      throw new ConflictException('Cannot move tab across sessions');
+    }
+
+    return this.prisma.tab.update({ where: { id }, data: { groupId: targetGroupId } });
   }
 }
