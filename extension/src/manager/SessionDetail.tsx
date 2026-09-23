@@ -12,7 +12,13 @@ export function SessionDetail({
     <section className="session-detail">
       <h1>{session.name}</h1>
       {session.groups.map((g) => (
-        <GroupRow key={g.id} group={g} sessionId={session.id} openUrls={openUrls} />
+        <GroupRow
+          key={g.id}
+          group={g}
+          sessionId={session.id}
+          groups={session.groups}
+          openUrls={openUrls}
+        />
       ))}
     </section>
   );

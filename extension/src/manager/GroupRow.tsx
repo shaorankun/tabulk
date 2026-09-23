@@ -6,10 +6,12 @@ import { send } from './service';
 export function GroupRow({
   group,
   sessionId,
+  groups,
   openUrls,
 }: {
   group: BackendGroup;
   sessionId: string;
+  groups: BackendGroup[];
   openUrls: string[];
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -83,7 +85,7 @@ export function GroupRow({
       {expanded && (
         <ul className="tab-list">
           {group.tabs.map((t) => (
-            <TabRow key={t.id} tab={t} open={openUrls.includes(t.url)} />
+            <TabRow key={t.id} tab={t} open={openUrls.includes(t.url)} groupId={group.id} groups={groups} />
           ))}
         </ul>
       )}

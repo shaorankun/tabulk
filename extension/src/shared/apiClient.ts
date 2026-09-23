@@ -26,6 +26,7 @@ export interface ApiClient {
   deleteGroup(token: string, id: string): Promise<void>;
   createTab(token: string, groupId: string, title: string, url: string): Promise<{ id: string }>;
   deleteTab(token: string, id: string): Promise<void>;
+  moveTab(token: string, id: string, groupId: string): Promise<BackendTab>;
 }
 
 function err(kind: ApiError['kind'], message?: string): ApiError {
@@ -123,6 +124,12 @@ export function createApiClient(
     deleteTab: async (token, id) => {
       await req<unknown>(`/tabs/${id}`, { method: 'DELETE', headers: authHeaders(token) });
     },
+    moveTab: async (token, id, groupId) =>
+      req<BackendTab>(`/tabs/${id}`, {
+        method: 'PATCH',
+        headers: authHeaders(token),
+        body: JSON.stringify({ groupId }),
+      }),
   };
 }
 

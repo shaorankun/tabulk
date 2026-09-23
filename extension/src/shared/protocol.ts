@@ -20,6 +20,7 @@ export type UiToSw =
   | { type: 'GROUP_RENAME'; id: string; name: string }
   | { type: 'GROUP_DELETE'; id: string }
   | { type: 'TAB_DELETE'; id: string }
+  | { type: 'TAB_MOVE'; id: string; groupId: string }
   | { type: 'SEARCH'; sessionId: string; q: string }
   | { type: 'OPEN_MANAGER' };
 

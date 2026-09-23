@@ -1,9 +1,24 @@
 import { useState } from 'react';
-import type { BackendTab } from '../shared/types';
+import type { BackendGroup, BackendTab } from '../shared/types';
 import { send } from './service';
 
-export function TabRow({ tab, open }: { tab: BackendTab; open: boolean }) {
+export function TabRow({
+  tab,
+  open,
+  groupId,
+  groups,
+}: {
+  tab: BackendTab;
+  open: boolean;
+  groupId: string;
+  groups: BackendGroup[];
+}) {
   const [failed, setFailed] = useState(false);
+
+  const moveTo = (target: string) => {
+    if (target === groupId) return;
+    void send({ type: 'TAB_MOVE', id: tab.id, groupId: target });
+  };
 
   return (
     <li className="tab-row">
@@ -34,6 +49,20 @@ export function TabRow({ tab, open }: { tab: BackendTab; open: boolean }) {
         <span className="url mono">{tab.url.replace(/^https?:\/\/(www\.)?/, '')}</span>
       </span>
       <span className="actions">
+        {groups.length > 1 && (
+          <select
+            aria-label="Move tab to group"
+            value={groupId}
+            onChange={(e) => moveTo(e.target.value)}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        )}
         {!open && (
           <button
             type="button"

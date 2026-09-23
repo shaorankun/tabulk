@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 test('Close nút → confirm() rồi dispatch CLOSE_TO_SAVE {sessionId, groupId}', async () => {
-  render(<GroupRow group={group} sessionId="s1" openUrls={[]} />);
+  render(<GroupRow group={group} sessionId="s1" groups={[group]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /đóng tab đã sửa|close group|close/i }));
   expect(window.confirm).toHaveBeenCalled();
   expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
@@ -27,7 +27,7 @@ test('Close nút → confirm() rồi dispatch CLOSE_TO_SAVE {sessionId, groupId}
 
 test('confirm() trả false → KHÔNG dispatch', async () => {
   (window.confirm as unknown as jest.Mock) = jest.fn().mockReturnValue(false);
-  render(<GroupRow group={group} sessionId="s1" openUrls={[]} />);
+  render(<GroupRow group={group} sessionId="s1" groups={[group]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /close/i }));
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });

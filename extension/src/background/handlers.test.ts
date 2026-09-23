@@ -19,6 +19,7 @@ jest.mock('../shared/apiClient', () => ({
       updatedAt: 0,
       groups: [{ id: 'g', name: 'G', tabs: [] }],
     }),
+    moveTab: jest.fn().mockResolvedValue({ id: 't1', title: 'T', url: 'https://t.com', groupId: 'g2' }),
   }),
 }));
 jest.mock('../shared/storage', () => ({
@@ -220,6 +221,14 @@ test('RESTORE resume cursor running còn sống → không tạo window mới', 
   expect(chrome.tabs.create).toHaveBeenCalledWith(
     expect.objectContaining({ windowId: 7, url: 'https://r3.com' }),
   );
+});
+
+test('TAB_MOVE gọi apiClient.moveTab(token, id, groupId)', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  const res = await handleMessage({ type: 'TAB_MOVE', id: 't1', groupId: 'g2' });
+  expect(res).toEqual({ ok: true, data: { id: 't1', title: 'T', url: 'https://t.com', groupId: 'g2' } });
+  expect(client.moveTab).toHaveBeenCalledWith('tok', 't1', 'g2');
 });
 
 test('OPEN_MANAGER mở manager page trong tab mới', async () => {

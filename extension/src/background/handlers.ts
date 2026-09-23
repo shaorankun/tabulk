@@ -312,6 +312,14 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         await client.deleteTab(token, msg.id);
         return { ok: true };
       }
+      case 'TAB_MOVE': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const tab = await client.moveTab(token, msg.id, msg.groupId);
+        return { ok: true, data: tab };
+      }
       case 'SEARCH': {
         const token = await getToken();
         if (!token) return { ok: false, error: 'not-authenticated' };
