@@ -4,6 +4,7 @@ import type { BackendSession } from '../shared/types';
 import { send } from './service';
 import { SessionRail } from './SessionRail';
 import { SessionDetail } from './SessionDetail';
+import { SearchBar } from './SearchBar';
 import { SettingsPanel } from './SettingsPanel';
 import { LoadingSkeleton } from './states/LoadingSkeleton';
 import { EmptyState } from './states/EmptyState';
@@ -15,6 +16,7 @@ export function App() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [session, setSession] = useState<BackendSession | null>(null);
   const [sessionLoading, setSessionLoading] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [error, setError] = useState('');
 
   const refreshState = useCallback(async () => {
@@ -68,6 +70,7 @@ export function App() {
 
   const liveBinding = state.bindings.find((b) => b.windowId === state.currentWindowId);
   const liveSessionId = liveBinding?.sessionId ?? null;
+  const activeMeta = state.sessions.find((s) => s.id === activeId);
 
   return (
     <div className="manager">
@@ -83,7 +86,25 @@ export function App() {
         }}
       />
       <main className="manager-main">
-        <SettingsPanel settings={state.settings} />
+        <div className="topbar">
+          <div className="search">
+            <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+              <circle cx="112" cy="112" r="72" />
+              <path d="M168 168l58 58" />
+            </svg>
+            {activeId ? <SearchBar sessionId={activeId} /> : null}
+          </div>
+          <span className="kbd">Ctrl K</span>
+          <div className="meta">
+            <span className="count">
+              {activeMeta ? `${activeMeta.tabCount} tabs · ${activeMeta.groupCount} groups` : ''}
+            </span>
+            <button type="button" className="primary" style={{ width: 'auto' }} onClick={() => void send({ type: 'SYNC_FLUSH' })}>
+              Sync now
+            </button>
+          </div>
+        </div>
+        {settingsOpen && <SettingsPanel settings={state.settings} />}
         {sessionLoading && !session ? (
           <LoadingSkeleton />
         ) : session ? (
@@ -91,6 +112,21 @@ export function App() {
         ) : (
           <EmptyState />
         )}
+        <div className="session-rail statusline" style={{ borderTop: '1px solid var(--hairline)' }}>
+          <span className="count">v0.1.0</span>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Settings"
+            onClick={() => setSettingsOpen((o) => !o)}
+          >
+            <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+              <circle cx="128" cy="128" r="40" />
+              <path d="M128 24v24M128 208v24M24 128h24M208 128h24" />
+              <path d="M53 53l17 17M186 186l17 17M203 53l-17 17M70 186l-17 17" />
+            </svg>
+          </button>
+        </div>
       </main>
     </div>
   );
