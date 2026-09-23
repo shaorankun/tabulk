@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { App } from './App';
 import { chrome } from 'jest-chrome';
 
@@ -88,6 +88,30 @@ test('đổi bound session qua select → dispatch BIND_SESSION', async () => {
   });
 });
 
+test('session-list: dot session đang bound (live) sáng, session khác muted', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
+    cb?.({
+      ok: true,
+      data: {
+        ...state().data,
+        tokenPresent: true,
+        sessions: [
+          { id: 's1', name: 'Dev task', updatedAt: 0, tabCount: 18, groupCount: 2 },
+          { id: 's2', name: 'Research', updatedAt: 0, tabCount: 12, groupCount: 1 },
+        ],
+      },
+    });
+    return true;
+  });
+  render(<App />);
+  await screen.findByRole('button', { name: /sync now/i });
+  const list = document.querySelector('.session-list') as HTMLElement;
+  const rows = list.querySelectorAll('.row');
+  const dot = (i: number) => rows[i].querySelector('.dot') as HTMLElement;
+  expect(dot(0).className).toContain('live');
+  expect(dot(1).className).not.toContain('live');
+});
+
 test('chưa login → chỉ thấy AuthForm', async () => {
   render(<App />);
   expect(await screen.findByLabelText(/email/i)).toBeInTheDocument();
@@ -121,6 +145,28 @@ test('bấm Sync Now → dispatch CAPTURE_NOW', async () => {
       expect.any(Function),
     );
   });
+});
+
+test('bấm Sync Now → hiệu ứng: nút disabled hiện Syncing trong lúc CAPTURE_NOW đang chạy', async () => {
+  let resolveCap: (r: unknown) => void = () => undefined;
+  const cap = new Promise((r) => {
+    resolveCap = r;
+  });
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    const typed = m as { type?: string };
+    if (typed.type === 'CAPTURE_NOW') cap.then((r) => cb?.(r));
+    else cb?.({ ok: true, data: { ...state().data, tokenPresent: true } });
+    return true;
+  });
+  render(<App />);
+  const btn = await screen.findByRole('button', { name: /sync now/i });
+  fireEvent.click(btn);
+  const syncing = await screen.findByRole('button', { name: /syncing/i });
+  expect(syncing).toBeDisabled();
+  await act(async () => {
+    resolveCap({ ok: true });
+  });
+  expect(await screen.findByRole('button', { name: /sync now/i })).not.toBeDisabled();
 });
 
 test('chưa binding + có session → Sync Now bind vào sessions[0] trước rồi CAPTURE_NOW', async () => {

@@ -18,6 +18,7 @@ export function App() {
   const [sessionLoading, setSessionLoading] = useState(false);
   const [sessionTick, setSessionTick] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
 
   const refreshState = useCallback(async () => {
@@ -116,10 +117,26 @@ export function App() {
           <span className="kbd">Ctrl K</span>
           <div className="meta">
             <span className="count">
-              {activeMeta ? `${activeMeta.tabCount} tabs · ${activeMeta.groupCount} groups` : ''}
+              {activeMeta?.tabCount != null && activeMeta.groupCount != null
+                ? `${activeMeta.tabCount} tabs · ${activeMeta.groupCount} groups`
+                : ''}
             </span>
-            <button type="button" className="primary" style={{ width: 'auto' }} onClick={() => void send({ type: 'SYNC_FLUSH' })}>
-              Sync now
+            <button
+              type="button"
+              className="primary"
+              disabled={syncing}
+              style={{ width: 'auto' }}
+              onClick={() => {
+                setSyncing(true);
+                void send({ type: 'CAPTURE_NOW' })
+                  .catch(() => undefined)
+                  .finally(() => {
+                    setSyncing(false);
+                    void refreshState();
+                  });
+              }}
+            >
+              {syncing ? 'Syncing…' : 'Sync now'}
             </button>
             <button
               type="button"

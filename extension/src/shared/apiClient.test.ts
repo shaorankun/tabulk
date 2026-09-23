@@ -34,6 +34,33 @@ test('network reject → {kind:"network"}', async () => {
   await expect(client.getSessions('t')).rejects.toMatchObject({ kind: 'network' });
 });
 
+test('lỗi API ném Error instance có message + giữ .kind (tránh String(e) → "[object Object]")', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
+  const client = createApiClient('http://x', fetchMock);
+  const e = await client.getSessions('tok').catch((x) => x);
+  expect(e).toBeInstanceOf(Error);
+  expect((e as Error).message).toContain('500');
+  expect((e as { kind?: string }).kind).toBe('server');
+});
+
+test('401 → Error instance có message + kind "auth"', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+  const client = createApiClient('http://x', fetchMock);
+  const e = await client.getSessions('bad').catch((x) => x);
+  expect(e).toBeInstanceOf(Error);
+  expect((e as Error).message).toContain('401');
+  expect((e as { kind?: string }).kind).toBe('auth');
+});
+
+test('network reject → Error instance có message + kind "network"', async () => {
+  const fetchMock = jest.fn().mockRejectedValue(new TypeError('fetch failed'));
+  const client = createApiClient('http://x', fetchMock);
+  const e = await client.getSessions('t').catch((x) => x);
+  expect(e).toBeInstanceOf(Error);
+  expect((e as Error).message).toContain('fetch failed');
+  expect((e as { kind?: string }).kind).toBe('network');
+});
+
 test('DELETE 204 No Content → resolve (không throw khi json rỗng)', async () => {
   const fetchMock = jest.fn().mockResolvedValue({
     ok: true,

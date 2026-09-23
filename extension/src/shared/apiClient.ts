@@ -31,7 +31,9 @@ export interface ApiClient {
 }
 
 function err(kind: ApiError['kind'], message?: string): ApiError {
-  return { kind, message };
+  const e = new Error(message ?? kind) as ApiError & Error;
+  e.kind = kind;
+  return e;
 }
 
 export function createApiClient(

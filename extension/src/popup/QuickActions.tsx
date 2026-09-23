@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import type { StatePayload } from '../shared/protocol';
 import type { UiToSw } from '../shared/protocol';
 
 export function QuickActions({ state }: { state: StatePayload }) {
+  const [syncing, setSyncing] = useState(false);
   const dirtyBinding = state.bindings.find((b) => b.dirty) ?? state.bindings[0];
   const lastSyncAt = dirtyBinding?.lastSyncAt ?? null;
 
@@ -37,8 +39,11 @@ export function QuickActions({ state }: { state: StatePayload }) {
   };
 
   const handleSyncNow = async () => {
+    if (syncing) return;
     if (!(await ensureBinding())) return;
-    send({ type: 'CAPTURE_NOW' });
+    setSyncing(true);
+    await sendP({ type: 'CAPTURE_NOW' });
+    setSyncing(false);
   };
 
   const handleRestore = async () => {
@@ -60,7 +65,7 @@ export function QuickActions({ state }: { state: StatePayload }) {
   return (
     <div className="quick-actions">
       {lastSyncAt === null && <span className="badge bad">chưa sync</span>}
-      <button className="primary" onClick={() => void handleSyncNow()}>Sync now</button>
+      <button className="primary" disabled={syncing} onClick={() => void handleSyncNow()}>{syncing ? 'Syncing…' : 'Sync now'}</button>
       <button onClick={() => void handleRestore()}>Restore missing</button>
       <button onClick={() => void handleCloseToSave()}>Close-to-save</button>
       <button onClick={() => send({ type: 'OPEN_MANAGER' })}>Open manager</button>

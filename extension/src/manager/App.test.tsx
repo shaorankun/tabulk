@@ -70,6 +70,40 @@ test('drill-down: click group → tab list hiện (aria-expanded)', async () => 
   expect(await screen.findByText('MDN docs')).toBeInTheDocument();
 });
 
+test('bấm Sync now → dispatch CAPTURE_NOW (không phải SYNC_FLUSH), trong lúc chạy nút disabled hiện Syncing', async () => {
+  let resolveCap: (r: unknown) => void = () => undefined;
+  const cap = new Promise((r) => {
+    resolveCap = r;
+  });
+  const calls: any[] = [];
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    calls.push(msg);
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: mockState().data });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'CAPTURE_NOW') cap.then((r) => cb?.(r));
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  const btn = await screen.findByRole('button', { name: /sync now/i });
+  fireEvent.click(btn);
+  expect(calls.some((m) => m.type === 'CAPTURE_NOW')).toBe(true);
+  expect(calls.some((m) => m.type === 'SYNC_FLUSH')).toBe(false);
+  const syncing = await screen.findByRole('button', { name: /syncing/i });
+  expect(syncing).toBeDisabled();
+  await act(async () => {
+    resolveCap({ ok: true, data: { added: 1, duplicates: 0, total: 1 } });
+  });
+  expect(await screen.findByRole('button', { name: /sync now/i })).not.toBeDisabled();
+});
+
+test('meta line không hiện "undefined" khi session thiếu tabCount/groupCount', async () => {
+  render(<App />);
+  await screen.findByText('Backend');
+  const meta = document.querySelector('.meta') as HTMLElement;
+  expect(meta.textContent).not.toMatch(/undefined/i);
+});
+
 test('tab có favIconUrl → img hiển thị; thiếu → fallback letter (chữ cái đầu title)', async () => {
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     if (msg.type === 'GET_STATE') cb?.({ ok: true, data: mockState().data });

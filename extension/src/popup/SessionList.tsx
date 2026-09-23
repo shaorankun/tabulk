@@ -1,6 +1,6 @@
 import type { SessionMeta } from '../shared/protocol';
 
-export function SessionList({ sessions }: { sessions: SessionMeta[] }) {
+export function SessionList({ sessions, liveSessionId }: { sessions: SessionMeta[]; liveSessionId: string | null | undefined }) {
   return (
     <div className="session-list">
       {sessions.length === 0 ? (
@@ -8,7 +8,7 @@ export function SessionList({ sessions }: { sessions: SessionMeta[] }) {
       ) : (
         sessions.map((s) => (
           <div className="row" key={s.id}>
-            <span className="dot" style={{ color: 'var(--muted)' }} />
+            <span className={`dot${s.id === liveSessionId ? ' live' : ''}`} style={s.id !== liveSessionId ? { color: 'var(--muted)' } : undefined} />
             <span className="name">{s.name}</span>
             <span className="count">{s.tabCount}</span>
           </div>

@@ -79,7 +79,7 @@ export function App() {
       ) : (
         <AuthForm />
       )}
-      <SessionList sessions={state.sessions} />
+      <SessionList sessions={state.sessions} liveSessionId={liveSessionId} />
       <footer className="popup-foot">
         <span>v0.1.0</span>
       </footer>
