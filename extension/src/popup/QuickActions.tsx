@@ -63,6 +63,7 @@ export function QuickActions({ state }: { state: StatePayload }) {
       <button onClick={() => void handleSyncNow()}>Sync now</button>
       <button onClick={() => void handleRestore()}>Restore missing</button>
       <button onClick={() => void handleCloseToSave()}>Close-to-save</button>
+      <button onClick={() => send({ type: 'OPEN_MANAGER' })}>Open manager</button>
     </div>
   );
 }

@@ -64,4 +64,10 @@ History extension plan 2026-09-22 (plan 15 tasks, TDD RED→GREEN từng task, f
 - Convention rút ra: sendMessage luôn 2-arg (msg, cb); protocal msg không đổi field mà UI/background dùng chung; icons chỉ khai manifest khi file thật đã có; profile Playwright dùng mkdtemp mới mỗi lần (profile cũ cache SW cũ).
 - Quy ước H1 token: mỗi task lớn ghi 1 dòng tóm tắt vào section này để agent sau nối tiếp nhanh.
 
+History extension plan — final review pass (2026-09-23, sau 15/15 task, commits f7fe679..c5f431a, đã push origin/main):
+- 4 vòng review toàn branch (subagent fresh): vòng 1 Critical (GET_STATE nạp sessions thật, BIND_SESSION bind-first), vòng 2 (GET_STATE resilient sessions/currentWindowId, resume cursor cleanup), vòng 3 (auth error → clear token), vòng 4 gate: Important duy nhất = first-run dead-end → QuickActions `ensureBinding()` auto SESSION_CREATE→BIND→CAPTURE. Kết quả: 0 Critical/0 Important, 7 Minor defer (ghi ledger `progress.md`).
+- Fix pass gộp 4 commit: DELETE 204 (apiClient req → 204 = undefined), windows.onRemoved cleanupWindow + badge clear sau sync, flushIfDirty drain buffer mọi mode trước khi capture, Restore/Close-to-save bind-first, popup refresh try/catch, merge favIconUrl null≅undefined.
+- Con số cuối: jest 64/64, tsc sạch, build ok, playwright E2E 1/1, backend unit+e2e pass.
+- Tidbit: CAPTURE_NOW xong phải `syncBadge()` (badge không tự clear); `chrome.alarms.periodInMinutes` packed min 1 phút (0.5 fail im lặng).
+
 (Todo ghi chi tiết từng task extension → `.superpowers/sdd/2026-09-22-extension/progress.md`)

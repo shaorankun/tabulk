@@ -35,7 +35,7 @@ test('chưa login → chỉ thấy AuthForm', async () => {
   expect(screen.queryByRole('button', { name: /sync now/i })).not.toBeInTheDocument();
 });
 
-test('đã login + dirty → hiện badge + 3 nút quick', async () => {
+test('đã login + dirty → hiện badge + 4 nút quick', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
     cb?.({ ok: true, data: { ...state().data, tokenPresent: true } });
     return true;
@@ -44,6 +44,7 @@ test('đã login + dirty → hiện badge + 3 nút quick', async () => {
   expect(await screen.findByRole('button', { name: /sync now/i })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /restore missing/i })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /close-to-save/i })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /open manager/i })).toBeInTheDocument();
   expect(screen.getByText(/chưa sync/i)).toBeInTheDocument();
 });
 
