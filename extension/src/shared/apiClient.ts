@@ -27,6 +27,7 @@ export interface ApiClient {
   createTab(token: string, groupId: string, title: string, url: string): Promise<{ id: string }>;
   deleteTab(token: string, id: string): Promise<void>;
   moveTab(token: string, id: string, groupId: string): Promise<BackendTab>;
+  splitGroup(token: string, sessionId: string, groupId: string): Promise<BackendSession>;
 }
 
 function err(kind: ApiError['kind'], message?: string): ApiError {
@@ -129,6 +130,11 @@ export function createApiClient(
         method: 'PATCH',
         headers: authHeaders(token),
         body: JSON.stringify({ groupId }),
+      }),
+    splitGroup: (token, _sessionId, groupId) =>
+      req<BackendSession>(`/groups/${groupId}/split`, {
+        method: 'POST',
+        headers: authHeaders(token),
       }),
   };
 }

@@ -21,6 +21,7 @@ export type UiToSw =
   | { type: 'GROUP_DELETE'; id: string }
   | { type: 'TAB_DELETE'; id: string }
   | { type: 'TAB_MOVE'; id: string; groupId: string }
+  | { type: 'GROUP_SPLIT'; sessionId: string; groupId: string }
   | { type: 'SEARCH'; sessionId: string; q: string }
   | { type: 'OPEN_MANAGER' };
 

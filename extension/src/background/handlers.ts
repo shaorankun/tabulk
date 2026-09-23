@@ -320,6 +320,15 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const tab = await client.moveTab(token, msg.id, msg.groupId);
         return { ok: true, data: tab };
       }
+      case 'GROUP_SPLIT': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const session = await client.splitGroup(token, msg.sessionId, msg.groupId);
+        await chrome.storage.local.set({ lastSplitAt: Date.now() });
+        return { ok: true, data: session };
+      }
       case 'SEARCH': {
         const token = await getToken();
         if (!token) return { ok: false, error: 'not-authenticated' };
