@@ -36,6 +36,11 @@ export function App() {
   const liveSessionId = state.bindings.find((b) => b.windowId === state.currentWindowId)?.sessionId;
   const liveSession = state.sessions.find((s) => s.id === liveSessionId);
 
+  const changeBound = (sessionId: string) => {
+    if (!sessionId) return;
+    void send({ type: 'BIND_SESSION', sessionId }).then(() => void refresh());
+  };
+
   return (
     <div className="popup">
       <header className="popup-head">
@@ -50,6 +55,25 @@ export function App() {
         </div>
       </header>
       <RestoreProgress />
+      {state.tokenPresent && (
+        <div className="binding">
+          <span className="overline">Bound session</span>
+          <div className="bound">
+            <span className="name">{liveSession ? liveSession.name : state.bindings.length ? '— đã giải phóng —' : '— chưa có session —'}</span>
+            {liveSession && <span className="count">{liveSession.tabCount} tabs</span>}
+            <select aria-label="Change bound session" value={liveSessionId ?? ''} onChange={(e) => changeBound(e.target.value)}>
+              <option value="" disabled>
+                {liveSession ? 'Đổi…' : 'Chọn session…'}
+              </option>
+              {state.sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
       {state.tokenPresent ? (
         <QuickActions state={state} />
       ) : (

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { App } from './App';
 import { chrome } from 'jest-chrome';
 
@@ -26,6 +26,65 @@ beforeEach(() => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: unknown, cb?: (r: unknown) => void) => {
     cb?.({ ok: true, data: { ...state().data } });
     return true;
+  });
+});
+
+test('Sync Now có class primary (màu cam chủ đạo + cao hơn các nút khác — khớp mock)', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
+    cb?.({ ok: true, data: { ...state().data, tokenPresent: true } });
+    return true;
+  });
+  render(<App />);
+  const syncBtn = await screen.findByRole('button', { name: /sync now/i });
+  const otherBtn = screen.getByRole('button', { name: /restore missing/i });
+  expect(syncBtn.className).toContain('primary');
+  expect(otherBtn.className).not.toContain('primary');
+});
+
+test('đã bind → section "Bound session" hiện tên + count + select đổi bound', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
+    cb?.({
+      ok: true,
+      data: {
+        ...state().data,
+        tokenPresent: true,
+        sessions: [
+          { id: 's1', name: 'Dev task', updatedAt: 0, tabCount: 18, groupCount: 2 },
+          { id: 's2', name: 'Research', updatedAt: 0, tabCount: 12, groupCount: 1 },
+        ],
+      },
+    });
+    return true;
+  });
+  render(<App />);
+  const binding = await screen.findByText(/bound session/i);
+  const section = binding.closest('.binding') as HTMLElement;
+  expect(within(section).getByText('Dev task', { selector: '.name' })).toBeInTheDocument();
+  expect(within(section).getByText('18 tabs')).toBeInTheDocument();
+  expect(screen.getByLabelText(/change bound session/i)).toBeInTheDocument();
+});
+
+test('đổi bound session qua select → dispatch BIND_SESSION', async () => {
+  const calls: unknown[] = [];
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    calls.push(m);
+    cb?.({
+      ok: true,
+      data: {
+        ...state().data,
+        tokenPresent: true,
+        sessions: [
+          { id: 's1', name: 'Dev task', updatedAt: 0, tabCount: 18, groupCount: 2 },
+          { id: 's2', name: 'Research', updatedAt: 0, tabCount: 12, groupCount: 1 },
+        ],
+      },
+    });
+    return true;
+  });
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText(/change bound session/i), { target: { value: 's2' } });
+  await waitFor(() => {
+    expect(calls.some((m) => (m as any)?.type === 'BIND_SESSION' && (m as any)?.sessionId === 's2')).toBe(true);
   });
 });
 

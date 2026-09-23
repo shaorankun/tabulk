@@ -60,7 +60,7 @@ export function QuickActions({ state }: { state: StatePayload }) {
   return (
     <div className="quick-actions">
       {lastSyncAt === null && <span className="badge bad">chưa sync</span>}
-      <button onClick={() => void handleSyncNow()}>Sync now</button>
+      <button className="primary" onClick={() => void handleSyncNow()}>Sync now</button>
       <button onClick={() => void handleRestore()}>Restore missing</button>
       <button onClick={() => void handleCloseToSave()}>Close-to-save</button>
       <button onClick={() => send({ type: 'OPEN_MANAGER' })}>Open manager</button>

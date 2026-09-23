@@ -310,6 +310,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         await client.deleteTab(token, msg.id);
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true };
       }
       case 'TAB_MOVE': {
@@ -318,6 +319,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         const tab = await client.moveTab(token, msg.id, msg.groupId);
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: tab };
       }
       case 'GROUP_SPLIT': {
@@ -326,7 +328,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         const session = await client.splitGroup(token, msg.sessionId, msg.groupId);
-        await chrome.storage.local.set({ lastSplitAt: Date.now() });
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: session };
       }
       case 'SEARCH': {

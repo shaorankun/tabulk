@@ -20,6 +20,7 @@ jest.mock('../shared/apiClient', () => ({
       groups: [{ id: 'g', name: 'G', tabs: [] }],
     }),
     moveTab: jest.fn().mockResolvedValue({ id: 't1', title: 'T', url: 'https://t.com', groupId: 'g2' }),
+    deleteTab: jest.fn().mockResolvedValue(undefined),
     splitGroup: jest.fn().mockResolvedValue({
       id: 's1', name: 'S1', updatedAt: 0,
       groups: [{ id: 'g1', name: 'G1', tabs: [] }, { id: 'g2', name: 'schema', tabs: [] }],
@@ -235,13 +236,40 @@ test('TAB_MOVE gọi apiClient.moveTab(token, id, groupId)', async () => {
   expect(client.moveTab).toHaveBeenCalledWith('tok', 't1', 'g2');
 });
 
-test('GROUP_SPLIT gọi apiClient.splitGroup(token, sessionId, groupId)', async () => {
+test('TAB_DELETE gọi apiClient.deleteTab và ghi sessionTouchedAt (trigger manager re-fetch)', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'TAB_DELETE', id: 't1' });
+  expect(res.ok).toBe(true);
+  expect(client.deleteTab).toHaveBeenCalledWith('tok', 't1');
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
+test('TAB_MOVE gọi apiClient.moveTab(token, id, groupId) và ghi sessionTouchedAt', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'TAB_MOVE', id: 't1', groupId: 'g2' });
+  expect(res).toEqual({ ok: true, data: { id: 't1', title: 'T', url: 'https://t.com', groupId: 'g2' } });
+  expect(client.moveTab).toHaveBeenCalledWith('tok', 't1', 'g2');
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
+test('GROUP_SPLIT gọi apiClient.splitGroup(token, sessionId, groupId) và ghi sessionTouchedAt', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (chrome.storage.local.set as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'GROUP_SPLIT', sessionId: 's1', groupId: 'g1' });
   expect(res.ok).toBe(true);
   expect(client.splitGroup).toHaveBeenCalledWith('tok', 's1', 'g1');
-  expect(chrome.storage.local.set).toHaveBeenCalled();
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
 });
 
 test('OPEN_MANAGER mở manager page trong tab mới', async () => {

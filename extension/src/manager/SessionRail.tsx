@@ -9,6 +9,8 @@ export function SessionRail({
   dirty,
   onSelect,
   onCreated,
+  onDelete,
+  onBind,
 }: {
   sessions: SessionMeta[];
   activeId: string | null;
@@ -16,6 +18,8 @@ export function SessionRail({
   dirty: boolean;
   onSelect: (id: string) => void;
   onCreated: (id: string) => void;
+  onDelete: (id: string) => void;
+  onBind: (id: string) => void;
 }) {
   const [creating, setCreating] = useState(false);
 
@@ -32,26 +36,14 @@ export function SessionRail({
         <span className="logo">
           <span className="logo-mark">T</span> Tabulk
         </span>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="New session"
-          title="New session"
-          onClick={() => void createNew()}
-          disabled={creating}
-        >
-          <svg width="16" height="16" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
-            <path d="M128 40v176M40 128h176" />
-          </svg>
-        </button>
       </div>
       <div className="rail-rows">
         <ul>
           {sessions.map((s) => (
-            <li key={s.id}>
+            <li key={s.id} className={s.id === activeId ? 'current' : ''}>
               <button
                 type="button"
-                className={s.id === activeId ? 'active' : ''}
+                className="rail-select"
                 aria-current={s.id === activeId}
                 onClick={() => onSelect(s.id)}
               >
@@ -64,6 +56,33 @@ export function SessionRail({
                 <span className="name">{s.name}</span>
                 <span className="count">{s.tabCount}</span>
               </button>
+              <span className="rail-row-actions">
+                {s.id !== liveSessionId && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={`Bind window to ${s.name}`}
+                    title="Đổi binding của window này sang session"
+                    onClick={() => onBind(s.id)}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+                      <path d="M112 144l32-32M80 176l-20 20a24 24 0 0 1-34-34l40-40a24 24 0 0 1 34 0" />
+                      <path d="M176 80l20-20a24 24 0 0 1 34 34l-40 40a24 24 0 0 1-34 0" />
+                    </svg>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`Delete session ${s.name}`}
+                  title="Xóa session"
+                  onClick={() => onDelete(s.id)}
+                >
+                  <svg width="13" height="13" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+                    <path d="M56 56l144 144M200 56L56 200" />
+                  </svg>
+                </button>
+              </span>
             </li>
           ))}
         </ul>

@@ -197,6 +197,21 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 }
 
 .popup .quick-actions { padding: calc(var(--grid) * 2); display: flex; flex-direction: column; gap: var(--grid); border-bottom: 1px solid var(--hairline); }
+
+/* popup bound session (mock popup.html) */
+.popup .binding {
+  padding: calc(var(--grid) * 1.5) calc(var(--grid) * 2);
+  border-bottom: 1px solid var(--hairline);
+}
+.popup .binding .overline { display: block; margin-bottom: 6px; }
+.popup .binding .bound { display: flex; align-items: center; gap: calc(var(--grid) * 2); }
+.popup .binding .bound .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.popup .binding .bound .count { flex: none; }
+.popup .binding select {
+  font-family: var(--font-ui); font-size: 12px; color: var(--muted);
+  background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-ctl);
+  padding: 2px 24px 2px 6px; cursor: pointer;
+}
 .popup .session-list { display: flex; flex-direction: column; }
 .popup .session-list .row { cursor: default; padding: calc(var(--grid) / 2) calc(var(--grid) * 2); border-bottom: none; }
 .popup .session-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -256,21 +271,33 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 }
 .session-rail .rail-rows { flex: 1; overflow: auto; }
 .session-rail ul { list-style: none; margin: 0; padding: 0; }
-.session-rail li button {
+.session-rail li { position: relative; }
+.session-rail li.current::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0;
+  width: 3px; background: var(--accent); z-index: 1;
+}
+.session-rail li button.rail-select {
   display: flex; align-items: center; gap: calc(var(--grid) * 1.5);
   width: 100%; text-align: left;
   background: transparent; border: none; border-bottom: 1px solid transparent;
   padding: var(--grid) calc(var(--grid) * 2);
 }
-.session-rail li button:hover { background: var(--bg); }
-.session-rail li button.active { background: var(--bg); font-weight: 600; position: relative; }
-.session-rail li button.active::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0;
-  width: 3px; background: var(--accent);
+.session-rail li button.rail-select:hover { background: var(--bg); }
+.session-rail li button.rail-select[aria-current="true"] { background: var(--bg); font-weight: 600; }
+.session-rail .rail-row-actions {
+  position: absolute; right: calc(var(--grid) / 2); top: 50%; transform: translateY(-50%);
+  display: none; align-items: center; gap: 2px;
+  background: var(--bg); border-radius: var(--radius-ctl);
 }
+.session-rail li:hover .rail-row-actions { display: flex; }
 .session-rail .live-stack, .session-rail .count { flex: none; }
 .session-rail .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.session-rail .new-session { color: var(--muted); }
+.session-rail .new-session {
+  color: var(--muted);
+  background: transparent; border: none; border-bottom: 1px solid transparent;
+  border-radius: 0; text-align: left;
+}
+.session-rail .new-session:hover { background: var(--bg); border: none; color: var(--ink); }
 .session-rail .statusline {
   padding: var(--grid) calc(var(--grid) * 2);
   color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: var(--grid);

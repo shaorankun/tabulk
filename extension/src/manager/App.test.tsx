@@ -21,6 +21,16 @@ const session = {
 
 let openUrls = ['https://developer.mozilla.org'];
 
+const twoSessionsState = () => ({
+  ...mockState().data,
+  currentWindowId: 1,
+  bindings: [{ windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null }],
+  sessions: [
+    { id: 's1', name: 'Dev Task', updatedAt: 1758412800000, tabCount: 18, groupCount: 2 },
+    { id: 's2', name: 'Research', updatedAt: 1758412800000, tabCount: 12, groupCount: 1 },
+  ],
+});
+
 const mockState = () => ({
   ok: true,
   data: {
@@ -130,13 +140,13 @@ test('đóng tab → storage.onChanged fire → manager gửi lại GET_STATE (k
   expect((await screen.findAllByLabelText(/đã đóng.*đã lưu/i)).length).toBe(2);
 });
 
-test('lastSplitAt storage change → re-fetch GET_SESSION (session chi tiết refresh sau split)', async () => {
+test('sessionTouchedAt storage change → re-fetch GET_SESSION (refresh sau split/sửa tab/delete)', async () => {
   render(<App />);
   await screen.findByText('Backend');
   (gChrome.runtime.sendMessage as jest.Mock).mockClear();
   const listener = (gChrome.storage.onChanged as any).addListener.mock.calls[0][0];
   await act(async () => {
-    listener({ lastSplitAt: { newValue: 1700000000000 } });
+    listener({ sessionTouchedAt: { newValue: 1700000000000 } });
   });
   const getSessionCalls = (gChrome.runtime.sendMessage as jest.Mock).mock.calls.filter(
     (c) => (c[0] as { type?: string }).type === 'GET_SESSION',
@@ -144,7 +154,7 @@ test('lastSplitAt storage change → re-fetch GET_SESSION (session chi tiết re
   expect(getSessionCalls.length).toBeGreaterThan(0);
 });
 
-test('lastSplitAt không phải source của GET_SESSION (chang xảy ra từ setting khác)', async () => {
+test('sessionTouchedAt không phải source của GET_SESSION (chang xảy ra từ setting khác)', async () => {
   render(<App />);
   await screen.findByText('Backend');
   (gChrome.runtime.sendMessage as jest.Mock).mockClear();
@@ -166,4 +176,56 @@ test('unmount → removeListener được gọi (không rò rỉ listener)', asy
   expect((gChrome.storage.onChanged as any).removeListener.mock.calls.length).toBeGreaterThan(
     removes,
   );
+});
+
+test('rail head chỉ có logo, KHÔNG còn icon "+" New session (chỉ giữ row text — khớp mock)', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  expect(screen.queryByTitle('New session')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /\+ new session/i })).toBeInTheDocument();
+});
+
+test('bấm Settings (gear) → mở SettingsPanel (Cài đặt)', async () => {
+  render(<App />);
+  await screen.findByText('Backend');
+  expect(screen.queryByText(/cài đặt/i)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+  expect(await screen.findByText(/cài đặt/i)).toBeInTheDocument();
+});
+
+test('xóa session → confirm → dispatch SESSION_DELETE rồi chuyển active sang session khác', async () => {
+  const calls: unknown[] = [];
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    calls.push(msg);
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else cb?.({ ok: true });
+    return true;
+  });
+  (window.confirm as unknown as jest.Mock) = jest.fn().mockReturnValue(true);
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.click(screen.getByRole('button', { name: /delete session.*research/i }));
+  expect(calls.some((m) => (m as any)?.type === 'SESSION_DELETE' && (m as any)?.id === 's2')).toBe(true);
+});
+
+test('đổi bound của window sang session khác → dispatch BIND_SESSION', async () => {
+  const calls: unknown[] = [];
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    calls.push(msg);
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.click(screen.getByRole('button', { name: /bind.*research/i }));
+  expect(calls.some((m) => (m as any)?.type === 'BIND_SESSION' && (m as any)?.sessionId === 's2')).toBe(true);
 });

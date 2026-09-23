@@ -36,7 +36,7 @@ export function App() {
   useEffect(() => {
     const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
       void refreshState();
-      if (changes.lastSplitAt) setSessionTick((t) => t + 1);
+      if (changes.sessionTouchedAt) setSessionTick((t) => t + 1);
     };
     chrome.storage.onChanged.addListener(listener);
     return () => chrome.storage.onChanged.removeListener(listener);
@@ -89,6 +89,20 @@ export function App() {
           setActiveId(id);
           void refreshState();
         }}
+        onDelete={(id) => {
+          if (!window.confirm('Xóa session này?')) return;
+          void send({ type: 'SESSION_DELETE', id }).then(() => {
+            void refreshState();
+            setActiveId((cur) => {
+              if (cur !== id) return cur;
+              const rest = state.sessions.filter((s) => s.id !== id);
+              return rest[0]?.id ?? null;
+            });
+          });
+        }}
+        onBind={(id) => {
+          void send({ type: 'BIND_SESSION', sessionId: id }).then(() => void refreshState());
+        }}
       />
       <main className="manager-main">
         <div className="topbar">
@@ -107,6 +121,19 @@ export function App() {
             <button type="button" className="primary" style={{ width: 'auto' }} onClick={() => void send({ type: 'SYNC_FLUSH' })}>
               Sync now
             </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Settings"
+              title="Settings"
+              onClick={() => setSettingsOpen((o) => !o)}
+            >
+              <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+                <circle cx="128" cy="128" r="40" />
+                <path d="M128 24v24M128 208v24M24 128h24M208 128h24" />
+                <path d="M53 53l17 17M186 186l17 17M203 53l-17 17M70 186l-17 17" />
+              </svg>
+            </button>
           </div>
         </div>
         {settingsOpen && <SettingsPanel settings={state.settings} />}
@@ -119,18 +146,6 @@ export function App() {
         )}
         <div className="session-rail statusline" style={{ borderTop: '1px solid var(--hairline)' }}>
           <span className="count">v0.1.0</span>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Settings"
-            onClick={() => setSettingsOpen((o) => !o)}
-          >
-            <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
-              <circle cx="128" cy="128" r="40" />
-              <path d="M128 24v24M128 208v24M24 128h24M208 128h24" />
-              <path d="M53 53l17 17M186 186l17 17M203 53l-17 17M70 186l-17 17" />
-            </svg>
-          </button>
         </div>
       </main>
     </div>
