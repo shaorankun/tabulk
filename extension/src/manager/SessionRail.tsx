@@ -22,12 +22,19 @@ export function SessionRail({
   onBind: (id: string) => void;
 }) {
   const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   async function createNew() {
     setCreating(true);
     const res = await send({ type: 'SESSION_CREATE', name: 'Session mới' });
     setCreating(false);
     if (res.ok && res.data) onCreated((res.data as { id: string }).id);
+  }
+
+  function commitRename(id: string, name: string) {
+    setEditingId(null);
+    if (!name.trim()) return;
+    void send({ type: 'SESSION_RENAME', id, name: name.trim() });
   }
 
   return (
@@ -53,7 +60,40 @@ export function SessionRail({
                     style={s.id !== liveSessionId ? { color: 'var(--muted)' } : undefined}
                   />
                 </span>
-                <span className="name">{s.name}</span>
+                <span className="name">
+                  {editingId === s.id ? (
+                    <input
+                      autoFocus
+                      defaultValue={s.name}
+                      aria-label="Session name"
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={() => setEditingId(null)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitRename(s.id, e.currentTarget.value);
+                        if (e.key === 'Escape') setEditingId(null);
+                      }}
+                    />
+                  ) : (
+                    <span
+                      className="rail-name-label"
+                      title="Đổi tên"
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingId(s.id);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.stopPropagation();
+                          setEditingId(s.id);
+                        }
+                      }}
+                    >
+                      {s.name}
+                    </span>
+                  )}
+                </span>
                 <span className="count">{s.tabCount}</span>
               </button>
               <span className="rail-row-actions">
@@ -95,6 +135,7 @@ export function SessionRail({
           <span className={`dot${dirty ? ' live pulse' : ''}`} style={!dirty ? { color: 'var(--muted)' } : undefined} />
           {dirty ? 'Có thay đổi chưa lưu' : 'Đã đồng bộ'}
         </span>
+        <span className="rail-version">v0.1.0</span>
       </div>
     </aside>
   );

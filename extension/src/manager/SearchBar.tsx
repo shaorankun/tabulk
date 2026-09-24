@@ -1,14 +1,34 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { BackendSession } from '../shared/types';
 import { send } from './service';
 
 type Status = 'idle' | 'searching' | 'done' | 'error';
 
-export function SearchBar({ sessionId }: { sessionId: string }) {
+type SearchHit = { id: string; title: string; url: string; distance?: number };
+
+export function SearchBar({
+  sessionId,
+  session,
+  onReveal,
+}: {
+  sessionId: string;
+  session?: BackendSession | null;
+  onReveal?: (tabId: string) => void;
+}) {
   const [q, setQ] = useState('');
-  const [results, setResults] = useState<{ title: string; url: string; distance?: number }[]>([]);
+  const [results, setResults] = useState<SearchHit[]>([]);
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
+  const [failed, setFailed] = useState<Set<string>>(new Set());
   const lastQ = useRef('');
+
+  const favByUrl = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const g of session?.groups ?? []) {
+      for (const t of g.tabs) if (t.favIconUrl) map.set(t.url, t.favIconUrl);
+    }
+    return map;
+  }, [session]);
 
   useEffect(() => {
     const value = q.trim();
@@ -26,7 +46,7 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
           if (value === lastQ.current) return;
           lastQ.current = value;
           if (res.ok && res.data) {
-            setResults(res.data as { title: string; url: string; distance?: number }[]);
+            setResults(res.data as SearchHit[]);
             setStatus('done');
           } else {
             setError(res.ok ? '' : res.error);
@@ -63,15 +83,45 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
       )}
       {status === 'done' && results.length > 0 && (
         <ul className="search-results">
-          {results.map((r) => (
-            <li key={r.url}>
-              <span>{r.title}</span>
-              <a href={r.url} title={r.url}>
-                {r.url}
-              </a>
-              {r.distance !== undefined && <code>{r.distance.toFixed(4)}</code>}
-            </li>
-          ))}
+          {results.map((r) => {
+            const fav = favByUrl.get(r.url);
+            const showImg = fav && !failed.has(r.url);
+            return (
+              <li key={r.url}>
+                {showImg ? (
+                  <img
+                    className="favicon"
+                    src={fav}
+                    alt="favicon"
+                    onError={() => setFailed((s) => new Set(s).add(r.url))}
+                  />
+                ) : (
+                  <span className="favicon fallback" aria-hidden="true">
+                    {r.title.charAt(0)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="search-title"
+                  title={`Hiện tab "${r.title}" trong session`}
+                  onClick={() => onReveal?.(r.id)}
+                >
+                  {r.title}
+                </button>
+                <a
+                  className="search-link"
+                  href={r.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={r.url}
+                  title={r.url}
+                >
+                  ↗
+                </a>
+                {r.distance !== undefined && <code>{r.distance.toFixed(4)}</code>}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

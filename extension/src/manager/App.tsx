@@ -4,12 +4,14 @@ import type { BackendSession } from '../shared/types';
 import { send } from './service';
 import { SessionRail } from './SessionRail';
 import { SessionDetail } from './SessionDetail';
+import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
 import { SearchBar } from './SearchBar';
 import { SettingsPanel } from './SettingsPanel';
 import { LoadingSkeleton } from './states/LoadingSkeleton';
 import { EmptyState } from './states/EmptyState';
 import { ErrorState } from './states/ErrorState';
 import { LoggedOut } from './states/LoggedOut';
+import { toast } from '../shared/toast';
 
 export function App() {
   const [state, setState] = useState<StatePayload | null>(null);
@@ -20,6 +22,8 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
+  const [deleteConfirm, setDeleteConfirm] = useState<ConfirmSpec | null>(null);
+  const [reveal, setReveal] = useState<{ tabId: string; at: number } | null>(null);
 
   const refreshState = useCallback(async () => {
     const res = await send({ type: 'GET_STATE' });
@@ -91,14 +95,25 @@ export function App() {
           void refreshState();
         }}
         onDelete={(id) => {
-          if (!window.confirm('Xóa session này?')) return;
-          void send({ type: 'SESSION_DELETE', id }).then(() => {
-            void refreshState();
-            setActiveId((cur) => {
-              if (cur !== id) return cur;
-              const rest = state.sessions.filter((s) => s.id !== id);
-              return rest[0]?.id ?? null;
-            });
+          const s = state.sessions.find((x) => x.id === id);
+          setDeleteConfirm({
+            title: 'Xóa session?',
+            message: s
+              ? `Xóa session "${s.name}" cùng ${s.tabCount} tab · ${s.groupCount} group đã lưu?`
+              : 'Xóa session này?',
+            confirmLabel: 'Xóa',
+            danger: true,
+            onConfirm: () => {
+              setDeleteConfirm(null);
+              void send({ type: 'SESSION_DELETE', id }).then(() => {
+                void refreshState();
+                setActiveId((cur) => {
+                  if (cur !== id) return cur;
+                  const rest = state.sessions.filter((x) => x.id !== id);
+                  return rest[0]?.id ?? null;
+                });
+              });
+            },
           });
         }}
         onBind={(id) => {
@@ -112,7 +127,13 @@ export function App() {
               <circle cx="112" cy="112" r="72" />
               <path d="M168 168l58 58" />
             </svg>
-            {activeId ? <SearchBar sessionId={activeId} /> : null}
+            {activeId ? (
+              <SearchBar
+                sessionId={activeId}
+                session={session}
+                onReveal={(tabId) => setReveal({ tabId, at: Date.now() })}
+              />
+            ) : null}
           </div>
           <span className="kbd">Ctrl K</span>
           <div className="meta">
@@ -129,7 +150,11 @@ export function App() {
               onClick={() => {
                 setSyncing(true);
                 void send({ type: 'CAPTURE_NOW' })
-                  .catch(() => undefined)
+                  .then((res) => {
+                    if (res?.ok) toast('Đã đồng bộ session', 'success');
+                    else toast('Sync thất bại', 'error');
+                  })
+                  .catch(() => toast('Sync thất bại', 'error'))
                   .finally(() => {
                     setSyncing(false);
                     void refreshState();
@@ -157,14 +182,18 @@ export function App() {
         {sessionLoading && !session ? (
           <LoadingSkeleton />
         ) : session ? (
-          <SessionDetail key={session.id} session={session} openUrls={state.openUrls} />
+          <SessionDetail
+            key={session.id}
+            session={session}
+            openUrls={state.openUrls}
+            revealTabId={reveal?.tabId ?? ''}
+            revealNonce={reveal?.at ?? 0}
+          />
         ) : (
           <EmptyState />
         )}
-        <div className="session-rail statusline" style={{ borderTop: '1px solid var(--hairline)' }}>
-          <span className="count">v0.1.0</span>
-        </div>
       </main>
+      {deleteConfirm && <ConfirmDialog spec={deleteConfirm} onCancel={() => setDeleteConfirm(null)} />}
     </div>
   );
 }

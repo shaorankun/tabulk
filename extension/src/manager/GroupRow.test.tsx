@@ -2,64 +2,151 @@ import { act, render, screen, fireEvent } from '@testing-library/react';
 import { GroupRow } from './GroupRow';
 import { chrome } from 'jest-chrome';
 
-const group = {
+const g1 = {
   id: 'g1',
   name: 'Backend',
   tabs: [
     { id: 't1', title: 'MDN', url: 'https://developer.mozilla.org', groupId: 'g1' },
+    { id: 't2', title: 'Prisma', url: 'https://prisma.io', groupId: 'g1' },
   ],
 };
+const g2 = { id: 'g2', name: 'Frontend', tabs: [], groupId: undefined };
+
+function lastMsg() {
+  const calls = (chrome.runtime.sendMessage as jest.Mock).mock.calls;
+  return calls[calls.length - 1][0] as { type: string };
+}
 
 beforeEach(() => {
   (chrome.runtime.sendMessage as jest.Mock).mockClear();
-  (window.confirm as unknown as jest.Mock) = jest.fn().mockReturnValue(true);
+  document.body.querySelectorAll('[data-toast-root]').forEach((el) => el.remove());
 });
 
-test('Close nút → confirm() rồi dispatch CLOSE_TO_SAVE {sessionId, groupId}', async () => {
-  render(<GroupRow group={group} sessionId="s1" groups={[group]} openUrls={[]} />);
+test('Close nút → dialog custom hiện → xác nhận → CLOSE_TO_SAVE', async () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /đóng tab đã sửa|close group|close/i }));
-  expect(window.confirm).toHaveBeenCalled();
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /đóng để lưu/i }));
   expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'CLOSE_TO_SAVE', sessionId: 's1', groupId: 'g1' }),
     expect.any(Function),
   );
 });
 
-test('confirm() trả false → KHÔNG dispatch', async () => {
-  (window.confirm as unknown as jest.Mock) = jest.fn().mockReturnValue(false);
-  render(<GroupRow group={group} sessionId="s1" groups={[group]} openUrls={[]} />);
+test('Close → Hủy → KHÔNG dispatch', () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /close/i }));
+  fireEvent.click(screen.getByRole('button', { name: /hủy|cancel/i }));
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });
 
-test('Split nút → confirm() rồi dispatch GROUP_SPLIT {sessionId, groupId}', async () => {
-  render(<GroupRow group={group} sessionId="s1" groups={[group]} openUrls={[]} />);
+test('Split nút → dialog custom → xác nhận → GROUP_SPLIT + dialog tự đóng + toast thành công', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    void m;
+    cb?.({ ok: true });
+    return true;
+  });
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
-  expect(window.confirm).toHaveBeenCalled();
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /tách/i }));
+  });
   expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'GROUP_SPLIT', sessionId: 's1', groupId: 'g1' }),
     expect.any(Function),
   );
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(document.body.querySelector('[data-toast-root] .toast')).toHaveTextContent(/đã tách/i);
 });
 
-test('confirm() trả false → KHÔNG dispatch GROUP_SPLIT', async () => {
-  (window.confirm as unknown as jest.Mock) = jest.fn().mockReturnValue(false);
-  render(<GroupRow group={group} sessionId="s1" groups={[group]} openUrls={[]} />);
-  fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
-  expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
-});
-
-test('Split thất bại (ok:false) → alert(res.error) để user biết', async () => {
-  (window.confirm as unknown as jest.Mock) = jest.fn().mockReturnValue(true);
-  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
-    cb?.({ ok: false, error: 'http-409' });
+test('Split thất bại (ok:false) → toast lỗi, KHÔNG window.alert', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    if ((m as { type: string }).type === 'GROUP_SPLIT') {
+      cb?.({ ok: false, error: 'http-409' });
+    } else {
+      cb?.({ ok: true });
+    }
     return true;
   });
   const alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
-  render(<GroupRow group={group} sessionId="s1" groups={[group]} openUrls={[]} />);
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
+    fireEvent.click(screen.getByRole('button', { name: /tách/i }));
   });
-  expect(alertSpy).toHaveBeenCalledWith('http-409');
+  expect(alertSpy).not.toHaveBeenCalled();
+  const t = document.body.querySelector('[data-toast-root] .toast') as HTMLElement;
+  expect(t.className).toContain('toast--error');
+  expect(t).toHaveTextContent(/http-409|không thể/i);
   alertSpy.mockRestore();
+});
+
+test('Delete group → dialog → xác nhận → GROUP_DELETE', () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /delete group/i }));
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /xóa group/i }));
+  expect(lastMsg()).toEqual(
+    expect.objectContaining({ type: 'GROUP_DELETE', id: 'g1' }),
+  );
+});
+
+test('click tên group → inline input, Enter → GROUP_RENAME', () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  fireEvent.click(screen.getByText('Backend'));
+  const input = screen.getByRole('textbox');
+  fireEvent.change(input, { target: { value: 'Backend v2' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(lastMsg()).toEqual(expect.objectContaining({ type: 'GROUP_RENAME', id: 'g1', name: 'Backend v2' }));
+});
+
+test('Esc khi rename → KHÔNG dispatch GROUP_RENAME', () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  fireEvent.click(screen.getByText('Backend'));
+  const input = screen.getByRole('textbox');
+  fireEvent.change(input, { target: { value: 'X' } });
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+});
+
+test('Move to …. bật move mode → group tự mở + checkbox hiện trong từng TabRow → chọn 2 + group đích → TAB_MOVE', () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1, g2]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /move.*to|chuyển.*group/i }));
+  expect(screen.getByLabelText('MDN')).toBeInTheDocument();
+  expect(screen.getByLabelText('Prisma')).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('MDN'));
+  fireEvent.click(screen.getByLabelText('Prisma'));
+  fireEvent.change(screen.getByLabelText(/chọn group đích/i), { target: { value: 'g2' } });
+  fireEvent.click(screen.getByRole('button', { name: /move \d+ tab/i }));
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledTimes(2);
+  const types = (chrome.runtime.sendMessage as jest.Mock).mock.calls.map((c) => c[0]);
+  expect(types).toEqual([
+    expect.objectContaining({ type: 'TAB_MOVE', id: 't1', groupId: 'g2' }),
+    expect.objectContaining({ type: 'TAB_MOVE', id: 't2', groupId: 'g2' }),
+  ]);
+});
+
+test('Move off → bỏ check đã chọn', () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1, g2]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /move.*to|chuyển.*group/i }));
+  fireEvent.click(screen.getByLabelText('MDN'));
+  fireEvent.click(screen.getByRole('button', { name: /move.*to|chuyển.*group/i }));
+  fireEvent.click(screen.getByRole('button', { name: /move.*to|chuyển.*group/i }));
+  expect(screen.getByRole('button', { name: /move 0 tab/i })).toBeDisabled();
+});
+
+test('revealTabId (tab thuộc group này) → auto-mở 2 danh sách + flash tab đó', async () => {
+  Element.prototype.scrollIntoView = jest.fn();
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} revealTabId="t1" revealNonce={1} />);
+  await screen.findByText('MDN');
+  const row = screen.getByText('MDN').closest('.tab-row') as HTMLElement;
+  expect(row).toHaveClass('flash');
+  expect(row.getAttribute('data-tab-id')).toBe('t1');
+});
+
+test('revealTabId không thuộc group → không mở nhầm', () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} revealTabId="nope" revealNonce={1} />);
+  expect(screen.queryByText('MDN')).not.toBeInTheDocument();
 });

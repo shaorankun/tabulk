@@ -7,11 +7,19 @@ export function TabRow({
   open,
   groupId,
   groups,
+  moving = false,
+  checked = false,
+  onCheck,
+  flash = false,
 }: {
   tab: BackendTab;
   open: boolean;
   groupId: string;
   groups: BackendGroup[];
+  moving?: boolean;
+  checked?: boolean;
+  onCheck?: (id: string) => void;
+  flash?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -21,7 +29,16 @@ export function TabRow({
   };
 
   return (
-    <li className="tab-row">
+    <li className={`tab-row${flash ? ' flash' : ''}`} data-tab-id={tab.id}>
+      {moving && (
+        <input
+          type="checkbox"
+          className="move-check"
+          checked={checked}
+          aria-label={tab.title}
+          onChange={() => onCheck?.(tab.id)}
+        />
+      )}
       {tab.favIconUrl && !failed ? (
         <img
           className="favicon"

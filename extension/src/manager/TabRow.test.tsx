@@ -32,3 +32,19 @@ test('chỉ render select khi có > 1 group', async () => {
   render(<TabRow tab={tab} open={false} groupId="g1" groups={[groups[0]]} />);
   expect(screen.queryByLabelText('Move tab to group')).not.toBeInTheDocument();
 });
+
+test('moving → checkbox hiện cạnh tab, bấm → onCheck gọi với tab.id', () => {
+  const onCheck = jest.fn();
+  render(
+    <TabRow tab={tab} open={false} groupId="g1" groups={groups} moving checked={false} onCheck={onCheck} />,
+  );
+  const cb = screen.getByRole('checkbox', { name: 'MDN' });
+  expect(cb).toBeInTheDocument();
+  fireEvent.click(cb);
+  expect(onCheck).toHaveBeenCalledWith('t1');
+});
+
+test('không moving → không có checkbox', () => {
+  render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+});

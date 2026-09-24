@@ -1,13 +1,27 @@
+import { useState } from 'react';
 import type { BackendSession } from '../shared/types';
 import { GroupRow } from './GroupRow';
+import { send } from './service';
 
 export function SessionDetail({
   session,
   openUrls,
+  revealTabId = '',
+  revealNonce = 0,
 }: {
   session: BackendSession;
   openUrls: string[];
+  revealTabId?: string;
+  revealNonce?: number;
 }) {
+  const [adding, setAdding] = useState(false);
+
+  function commit(name: string) {
+    setAdding(false);
+    if (!name.trim()) return;
+    void send({ type: 'GROUP_CREATE', sessionId: session.id, name: name.trim() });
+  }
+
   return (
     <section className="session-detail">
       <h1>{session.name}</h1>
@@ -18,8 +32,29 @@ export function SessionDetail({
           sessionId={session.id}
           groups={session.groups}
           openUrls={openUrls}
+          revealTabId={revealTabId}
+          revealNonce={revealNonce}
         />
       ))}
+      <div className="add-group">
+        {adding ? (
+          <input
+            autoFocus
+            aria-label="Group name"
+            defaultValue=""
+            placeholder="Tên group mới"
+            onBlur={() => setAdding(false)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit(e.currentTarget.value);
+              if (e.key === 'Escape') setAdding(false);
+            }}
+          />
+        ) : (
+          <button type="button" className="ghost" onClick={() => setAdding(true)}>
+            + Thêm group
+          </button>
+        )}
+      </div>
     </section>
   );
 }

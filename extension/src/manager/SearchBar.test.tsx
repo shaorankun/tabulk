@@ -29,16 +29,53 @@ test('gõ nhanh → debounce chỉ gửi 1 SEARCH (không gửi từng ký tự)
   });
 });
 
-test('có kết quả → dropdown hiện title + url', async () => {
-  mockSend(() => [{ title: 'GitHub', url: 'https://github.com' }]);
+test('có kết quả → hiện title + link icon mở tab mới (url dài giấu trong title/aria-label, không chiếm chỗ tên tab)', async () => {
+  mockSend(() => [{ id: 't1', title: 'GitHub rất dài để kiểm tra tên tab không bị che', url: 'https://github.com/very/long/path/that/would/overflow/the/row' }]);
   render(<SearchBar sessionId="s1" />);
   const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
   fireEvent.change(input, { target: { value: 'git' } });
+  expect(await screen.findByText(/GitHub rất dài/)).toBeInTheDocument();
+  const link = screen.getByRole('link', { name: 'https://github.com/very/long/path/that/would/overflow/the/row' });
+  expect(link).toHaveAttribute('href', 'https://github.com/very/long/path/that/would/overflow/the/row');
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link.className).toContain('search-link');
+  expect(link).not.toHaveTextContent(/github\.com/);
+});
+
+test('bấm vào tên (không phải link) → onReveal(tabId)', async () => {
+  const onReveal = jest.fn();
+  mockSend(() => [{ id: 't1', title: 'GitHub', url: 'https://github.com' }]);
+  render(<SearchBar sessionId="s1" onReveal={onReveal} />);
+  const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'git' } });
+  fireEvent.click(await screen.findByText('GitHub'));
+  expect(onReveal).toHaveBeenCalledWith('t1');
+});
+
+test('có favIconUrl trong session → img hiển thị cạnh title; thiếu → fallback letter', async () => {
+  mockSend(() => [
+    { id: 't1', title: 'GitHub', url: 'https://github.com' },
+    { id: 't2', title: 'Prisma', url: 'https://prisma.io' },
+  ]);
+  const session = {
+    id: 's1',
+    name: 'S1',
+    updatedAt: 0,
+    groups: [
+      {
+        id: 'g1',
+        name: 'G',
+        tabs: [{ id: 't1', title: 'GitHub', url: 'https://github.com', groupId: 'g1', favIconUrl: 'https://github.com/fav.ico' }],
+      },
+    ],
+  };
+  render(<SearchBar sessionId="s1" session={session} />);
+  const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'git' } });
   expect(await screen.findByText('GitHub')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'https://github.com' })).toHaveAttribute(
-    'href',
-    'https://github.com',
-  );
+  const img = screen.getByAltText('favicon');
+  expect(img.getAttribute('src')).toBe('https://github.com/fav.ico');
+  expect(screen.getAllByText('P')).not.toHaveLength(0);
 });
 
 test('trả [] → hiện "Không có kết quả"', async () => {
