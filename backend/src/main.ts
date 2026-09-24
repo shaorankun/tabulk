@@ -1,10 +1,12 @@
+import { pathToFileURL } from 'node:url';
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+export function configureApp(app: INestApplication) {
+  // CORS — extension UI chạy ở origin chrome-extension://…, fetch localhost:3000 là cross-origin
+  app.enableCors();
 
   // Validation toàn cục — strip unknown fields, validate DTOs
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
@@ -17,8 +19,15 @@ async function bootstrap() {
     .addBearerAuth()
     .build();
   SwaggerModule.setup('api', app, SwaggerModule.createDocument(app, config));
+}
 
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+  configureApp(app);
   await app.listen(process.env.PORT ?? 3000);
 }
 
-await bootstrap();
+// Chỉ tự boot khi chạy trực tiếp (node dist/main.js), không khi bị import trong test
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await bootstrap();
+}
