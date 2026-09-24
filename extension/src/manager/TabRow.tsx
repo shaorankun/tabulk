@@ -56,8 +56,7 @@ export function TabRow({
       )}
       <span className={`status${open ? '' : ' closed'}`}>
         <span
-          className={`dot${open ? ' live' : ''}`}
-          style={!open ? { color: 'var(--muted)' } : undefined}
+          className={`dot${open ? ' live' : keep ? '' : ' muted'}`}
           aria-label={open ? 'đang mở' : 'đã đóng, đã lưu'}
         />
       </span>

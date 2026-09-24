@@ -355,6 +355,20 @@ test('TAB_CLOSE_KEEP không cần token (tab đã đóng thành công, only set 
   expect(res).toEqual({ ok: true, data: { closed: 0 } });
 });
 
+test('TAB_CLOSE_KEEP: tabs.remove reject → vẫn ok:true, keep set + sessionTouchedAt được ghi', async () => {
+  await chrome.storage.local.remove('keepTabUrls');
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([{ id: 1, url: 'https://target.com' }]);
+  (chrome.tabs.remove as jest.Mock).mockClear();
+  (chrome.tabs.remove as jest.Mock).mockRejectedValueOnce(new Error('tab đã tự đóng'));
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'TAB_CLOSE_KEEP', url: 'https://target.com' });
+  expect(res.ok).toBe(true);
+  expect((await chrome.storage.local.get('keepTabUrls')).keepTabUrls).toContain('https://target.com');
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
 test('GET_STATE trả keepUrls từ storage', async () => {
   await chrome.storage.local.set({ keepTabUrls: ['https://b.com', 'https://a.com'] });
   const res = await handleMessage({ type: 'GET_STATE' });

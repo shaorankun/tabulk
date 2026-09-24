@@ -89,3 +89,4 @@ tham chiếu cho các agent/cộng tác viên trước khi sửa code.
 - Toàn bộ client-side — không đổi contract backend; "đã đóng" vẫn suy diễn từ openUrls.
 - openUrls luôn là toàn bộ windows (tránh xóa nhầm tab mở ở cửa sổ khác).
 - Cleanup không fail sync: mỗi deleteTab wrapped try/catch riêng.
+- SYNC_FLUSH không chạy cleanup — flushIfDirty chạy CAPTURE_NOW trước, và cleanup chạy trong CAPTURE_NOW/GET_SESSION; buffer offline chỉ replay, không đụng closedSince.

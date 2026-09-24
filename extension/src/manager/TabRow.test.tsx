@@ -84,3 +84,16 @@ test('open=false → KHÔNG có nút "Đóng & giữ", vẫn có Restore tab', (
   expect(screen.queryByRole('button', { name: /đóng.*giữ/gi })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /restore tab/i })).toBeInTheDocument();
 });
+
+test('keep + closed → dot không muted và không inline style (CSS .tab-row.keep .dot cấp accent)', () => {
+  render(<TabRow tab={tab} open={false} keep groupId="g1" groups={groups} />);
+  const dot = screen.getByLabelText('đã đóng, đã lưu');
+  expect(dot).not.toHaveClass('muted');
+  expect(dot).not.toHaveAttribute('style');
+});
+
+test('closed không keep → dot muted', () => {
+  render(<TabRow tab={tab} open={false} keep={false} groupId="g1" groups={groups} />);
+  const dot = screen.getByLabelText('đã đóng, đã lưu');
+  expect(dot).toHaveClass('muted');
+});

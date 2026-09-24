@@ -388,7 +388,13 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const ids = open
           .filter((t) => t.url === msg.url && t.id != null)
           .map((t) => t.id!);
-        if (ids.length) await chrome.tabs.remove(ids);
+        if (ids.length) {
+          try {
+            await chrome.tabs.remove(ids);
+          } catch {
+            // tab tự đóng giữa query và remove — vẫn giữ keep set + sessionTouchedAt để UI refresh
+          }
+        }
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: { closed: ids.length } };
       }
