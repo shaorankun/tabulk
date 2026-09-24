@@ -361,3 +361,96 @@ test('GET_STATE trả keepUrls từ storage', async () => {
   expect(res.ok).toBe(true);
   expect((res as any).data.keepUrls).toEqual(['https://a.com', 'https://b.com']);
 });
+
+function sessionWithTabs(ids: string[]) {
+  return {
+    id: 's1', name: 'S1', updatedAt: 0,
+    groups: [{ id: 'g', name: 'G', tabs: ids.map((id, i) => ({ id, title: `t${i}`, url: `https://${id}.com` })) }],
+  };
+}
+
+test('CAPTURE_NOW: sau sync, tab đóng quá grace bị deleteTab + sessionTouchedAt', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['open', 'old', 'new']));
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    { id: 1, url: 'https://open.com' },
+  ]);
+  await chrome.storage.local.set({
+    keepTabUrls: [],
+    closedSince: { 'https://old.com': Date.now() - 121_000 },
+  });
+  (client.deleteTab as jest.Mock).mockClear();
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(client.deleteTab).toHaveBeenCalledWith('tok', 'old');
+  expect(client.deleteTab).not.toHaveBeenCalledWith('tok', 'open');
+  expect(client.deleteTab).not.toHaveBeenCalledWith('tok', 'new');
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
+test('CAPTURE_NOW: tab mới đóng (< grace) không bị xóa, chỉ ghi closedSince', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['open', 'new']));
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, url: 'https://open.com' }]);
+  await chrome.storage.local.set({ keepTabUrls: [], closedSince: {} });
+  (client.deleteTab as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(client.deleteTab).not.toHaveBeenCalled();
+  const cs = (await chrome.storage.local.get('closedSince')).closedSince;
+  expect(cs['https://new.com']).toEqual(expect.any(Number));
+});
+
+test('GET_SESSION: tab đóng quá grace bị xóa ngay khi mở manager', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['old']));
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  await chrome.storage.local.set({
+    keepTabUrls: [],
+    closedSince: { 'https://old.com': Date.now() - 121_000 },
+  });
+  (client.deleteTab as jest.Mock).mockClear();
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(client.deleteTab).toHaveBeenCalledWith('tok', 'old');
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
+test('getSession trả keep: tab có keep KHÔNG bị xóa dù quá grace', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['keep']));
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  await chrome.storage.local.set({
+    keepTabUrls: ['https://keep.com'],
+    closedSince: { 'https://keep.com': Date.now() - 500_000 },
+  });
+  (client.deleteTab as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(client.deleteTab).not.toHaveBeenCalled();
+});
+
+test('deleteTab reject → CAPTURE_NOW vẫn ok (không fail sync), thử lại lần sau', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['old']));
+  (client.deleteTab as jest.Mock)
+    .mockRejectedValueOnce({ kind: 'network' });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  await chrome.storage.local.set({
+    keepTabUrls: [],
+    closedSince: { 'https://old.com': Date.now() - 121_000 },
+  });
+  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+});

@@ -4,6 +4,8 @@ import { mergeTabs } from '../shared/engine/merge';
 import { planRestore, executeRestore, RestoreAdapter } from '../shared/engine/restore';
 import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
+import type { ApiClient } from '../shared/apiClient';
+import { planCleanup } from '../shared/engine/cleanup';
 import { syncBadge } from './badge';
 import {
   getSettings,
@@ -19,6 +21,8 @@ import {
   setRestoreCursor,
   getKeepTabUrls,
   setKeepTabUrls,
+  getClosedSince,
+  setClosedSince,
 } from '../shared/storage';
 
 const restorationAdapter: RestoreAdapter = {
@@ -40,6 +44,34 @@ const restorationAdapter: RestoreAdapter = {
     });
   },
 };
+
+async function cleanupSession(token: string, client: ApiClient, session: { groups: { tabs: { id: string; url: string }[] }[] }): Promise<number> {
+  const open = await chrome.tabs.query({});
+  const openUrls = [
+    ...new Set(open.map((t) => t.url ?? '').filter((u) => /^https?:\/\//.test(u))),
+  ];
+  const keepUrls = await getKeepTabUrls();
+  const closedSince = await getClosedSince();
+  const { toDelete, closedSinceNext } = planCleanup({
+    existing: session.groups.flatMap((g) => g.tabs.map((t) => ({ id: t.id, url: t.url }))),
+    openUrls,
+    keepUrls,
+    closedSince,
+    now: Date.now(),
+  });
+  await setClosedSince(closedSinceNext);
+  for (const id of toDelete) {
+    try {
+      await client.deleteTab(token, id);
+    } catch {
+      // skip: cleanup không làm fail capture/sync, thử lại lần sau
+    }
+  }
+  if (toDelete.length) {
+    await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+  }
+  return toDelete.length;
+}
 
 export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
   try {
@@ -113,6 +145,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
             ),
           );
           await syncBadge();
+          await cleanupSession(token, client, session);
           return { ok: true, data: { ...result } };
         } catch (e: any) {
           if (e?.kind === 'network' || e?.kind === 'auth') {
@@ -255,6 +288,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         const session = await client.getSession(token, msg.sessionId);
+        await cleanupSession(token, client, session);
         return { ok: true, data: session };
       }
       case 'RESTORE_TABS': {
