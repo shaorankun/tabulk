@@ -315,3 +315,49 @@ test('OPEN_MANAGER mở manager page trong tab mới', async () => {
     url: expect.stringContaining('src/manager/index.html'),
   });
 });
+
+test('TAB_KEEP keep=true thêm url vào keepTabUrls (storage.local)', async () => {
+  await chrome.storage.local.remove('keepTabUrls');
+  const res = await handleMessage({ type: 'TAB_KEEP', url: 'https://x.com', keep: true });
+  expect(res.ok).toBe(true);
+  const stored = (await chrome.storage.local.get('keepTabUrls')).keepTabUrls;
+  expect(stored).toContain('https://x.com');
+});
+
+test('TAB_KEEP keep=false bỏ url khỏi keepTabUrls', async () => {
+  await chrome.storage.local.set({ keepTabUrls: ['https://x.com'] });
+  const res = await handleMessage({ type: 'TAB_KEEP', url: 'https://x.com', keep: false });
+  expect(res.ok).toBe(true);
+  const stored = (await chrome.storage.local.get('keepTabUrls')).keepTabUrls;
+  expect(stored).toEqual([]);
+});
+
+test('TAB_CLOSE_KEEP: giữ url + đóng chrome.tabs trùng url + sessionTouchedAt', async () => {
+  await chrome.storage.local.remove('keepTabUrls');
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
+    { id: 1, url: 'https://target.com' },
+    { id: 2, url: 'https://other.com' },
+  ]);
+  (chrome.tabs.remove as jest.Mock).mockClear();
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'TAB_CLOSE_KEEP', url: 'https://target.com' });
+  expect(res).toEqual({ ok: true, data: { closed: 1 } });
+  expect((await chrome.storage.local.get('keepTabUrls')).keepTabUrls).toContain('https://target.com');
+  expect(chrome.tabs.remove).toHaveBeenCalledWith([1]);
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
+test('TAB_CLOSE_KEEP không cần token (tab đã đóng thành công, only set keep)', async () => {
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([]);
+  const res = await handleMessage({ type: 'TAB_CLOSE_KEEP', url: 'https://x.com' });
+  expect(res).toEqual({ ok: true, data: { closed: 0 } });
+});
+
+test('GET_STATE trả keepUrls từ storage', async () => {
+  await chrome.storage.local.set({ keepTabUrls: ['https://b.com', 'https://a.com'] });
+  const res = await handleMessage({ type: 'GET_STATE' });
+  expect(res.ok).toBe(true);
+  expect((res as any).data.keepUrls).toEqual(['https://a.com', 'https://b.com']);
+});

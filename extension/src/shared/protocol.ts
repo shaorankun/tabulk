@@ -22,6 +22,8 @@ export type UiToSw =
   | { type: 'GROUP_DELETE'; id: string }
   | { type: 'TAB_DELETE'; id: string }
   | { type: 'TAB_MOVE'; id: string; groupId: string }
+  | { type: 'TAB_KEEP'; url: string; keep: boolean }
+  | { type: 'TAB_CLOSE_KEEP'; url: string }
   | { type: 'GROUP_SPLIT'; sessionId: string; groupId: string }
   | { type: 'SEARCH'; sessionId: string; q: string }
   | { type: 'OPEN_MANAGER' };
@@ -42,6 +44,7 @@ export interface StatePayload {
   settings: Settings;
   bindings: WindowBinding[];
   openUrls: string[];
+  keepUrls: string[];
   tokenPresent: boolean;
   dirty: boolean;
   sessions: SessionMeta[];

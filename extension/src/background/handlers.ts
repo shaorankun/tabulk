@@ -17,6 +17,8 @@ import {
   replaceBuffer,
   getRestoreCursor,
   setRestoreCursor,
+  getKeepTabUrls,
+  setKeepTabUrls,
 } from '../shared/storage';
 
 const restorationAdapter: RestoreAdapter = {
@@ -80,6 +82,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
                 .filter((u) => /^https?:\/\//.test(u)),
             ),
           ],
+          keepUrls: await getKeepTabUrls(),
           dirty: bindings.some((b) => b.dirty),
         };
         return { ok: true, data };
@@ -333,6 +336,27 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const tab = await client.moveTab(token, msg.id, msg.groupId);
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: tab };
+      }
+      case 'TAB_KEEP': {
+        const keep = await getKeepTabUrls();
+        const next = msg.keep
+          ? keep.includes(msg.url)
+            ? keep
+            : [...keep, msg.url]
+          : keep.filter((u) => u !== msg.url);
+        await setKeepTabUrls(next);
+        return { ok: true };
+      }
+      case 'TAB_CLOSE_KEEP': {
+        const keep = await getKeepTabUrls();
+        if (!keep.includes(msg.url)) await setKeepTabUrls([...keep, msg.url]);
+        const open = await chrome.tabs.query({});
+        const ids = open
+          .filter((t) => t.url === msg.url && t.id != null)
+          .map((t) => t.id!);
+        if (ids.length) await chrome.tabs.remove(ids);
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        return { ok: true, data: { closed: ids.length } };
       }
       case 'GROUP_SPLIT': {
         const token = await getToken();
