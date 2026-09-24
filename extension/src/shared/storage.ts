@@ -51,3 +51,23 @@ export const getRestoreCursor = async (): Promise<RestoreCursor | null> =>
   null;
 export const setRestoreCursor = async (c: RestoreCursor | null) =>
   chrome.storage.session.set({ restoreCursor: c });
+
+export const getKeepTabUrls = async (): Promise<string[]> => {
+  const v = (await chrome.storage.local.get('keepTabUrls')).keepTabUrls;
+  return Array.isArray(v)
+    ? v.filter((u): u is string => typeof u === 'string' && u.length > 0).sort()
+    : [];
+};
+
+export const setKeepTabUrls = async (urls: string[]) => {
+  await chrome.storage.local.set({ keepTabUrls: [...new Set(urls)].sort() });
+};
+
+export const getClosedSince = async (): Promise<Record<string, number>> => {
+  const v = (await chrome.storage.local.get('closedSince')).closedSince;
+  return v && typeof v === 'object' ? (v as Record<string, number>) : {};
+};
+
+export const setClosedSince = async (m: Record<string, number>) => {
+  await chrome.storage.local.set({ closedSince: m });
+};
