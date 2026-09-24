@@ -10,6 +10,7 @@ export function GroupRow({
   sessionId,
   groups,
   openUrls,
+  keepUrls = [],
   revealTabId = '',
   revealNonce = 0,
 }: {
@@ -17,6 +18,7 @@ export function GroupRow({
   sessionId: string;
   groups: BackendGroup[];
   openUrls: string[];
+  keepUrls?: string[];
   revealTabId?: string;
   revealNonce?: number;
 }) {
@@ -266,6 +268,7 @@ export function GroupRow({
               key={t.id}
               tab={t}
               open={openUrls.includes(t.url)}
+              keep={keepUrls.includes(t.url)}
               groupId={group.id}
               groups={groups}
               moving={moving}

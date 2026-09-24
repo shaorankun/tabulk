@@ -186,6 +186,7 @@ export function App() {
             key={session.id}
             session={session}
             openUrls={state.openUrls}
+            keepUrls={state.keepUrls ?? []}
             revealTabId={reveal?.tabId ?? ''}
             revealNonce={reveal?.at ?? 0}
           />

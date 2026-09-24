@@ -6,11 +6,13 @@ import { send } from './service';
 export function SessionDetail({
   session,
   openUrls,
+  keepUrls = [],
   revealTabId = '',
   revealNonce = 0,
 }: {
   session: BackendSession;
   openUrls: string[];
+  keepUrls?: string[];
   revealTabId?: string;
   revealNonce?: number;
 }) {
@@ -32,6 +34,7 @@ export function SessionDetail({
           sessionId={session.id}
           groups={session.groups}
           openUrls={openUrls}
+          keepUrls={keepUrls}
           revealTabId={revealTabId}
           revealNonce={revealNonce}
         />

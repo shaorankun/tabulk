@@ -43,6 +43,7 @@ const mockState = () => ({
     },
     bindings: [],
     openUrls,
+    keepUrls: ['https://closed.example.com'],
     tokenPresent: true,
     dirty: false,
     sessions: [{ id: 's1', name: 'Dev Task', updatedAt: 1758412800000 }],
@@ -282,4 +283,12 @@ test('đổi bound của window sang session khác → dispatch BIND_SESSION', a
   await screen.findByText('Dev Task');
   fireEvent.click(screen.getByRole('button', { name: /bind.*research/i }));
   expect(calls.some((m) => (m as any)?.type === 'BIND_SESSION' && (m as any)?.sessionId === 's2')).toBe(true);
+});
+
+test('tab có url trong keepUrls → hiện toggle đang bật (aria-pressed)', async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /backend/i, expanded: false }));
+  const btn = await screen.findByRole('button', { name: /bỏ giữ lại khi đóng/i });
+  expect(btn).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getAllByRole('button', { name: /đóng.*giữ/i })).toHaveLength(1);
 });
