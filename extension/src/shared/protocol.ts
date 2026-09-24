@@ -16,6 +16,7 @@ export type UiToSw =
   | { type: 'SET_SETTING'; key: keyof Settings; value: Settings[keyof Settings] }
   | { type: 'SESSION_CREATE'; name: string }
   | { type: 'SESSION_DELETE'; id: string }
+  | { type: 'SESSION_RENAME'; id: string; name: string }
   | { type: 'GROUP_CREATE'; sessionId: string; name: string }
   | { type: 'GROUP_RENAME'; id: string; name: string }
   | { type: 'GROUP_DELETE'; id: string }

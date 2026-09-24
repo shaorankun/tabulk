@@ -280,12 +280,22 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         await client.deleteSession(token, msg.id);
         return { ok: true };
       }
+      case 'SESSION_RENAME': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const session = await client.renameSession(token, msg.id, msg.name);
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        return { ok: true, data: session };
+      }
       case 'GROUP_CREATE': {
         const token = await getToken();
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         const group = await client.createGroup(token, msg.sessionId, msg.name);
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: group };
       }
       case 'GROUP_RENAME': {
@@ -294,6 +304,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         await client.renameGroup(token, msg.id, msg.name);
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true };
       }
       case 'GROUP_DELETE': {
@@ -302,6 +313,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         await client.deleteGroup(token, msg.id);
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true };
       }
       case 'TAB_DELETE': {

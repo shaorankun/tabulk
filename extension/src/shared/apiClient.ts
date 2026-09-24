@@ -18,6 +18,7 @@ export interface ApiClient {
   getSessions(token: string): Promise<SessionMeta[]>;
   getSession(token: string, id: string): Promise<BackendSession>;
   createSession(token: string, name: string): Promise<{ id: string }>;
+  renameSession(token: string, id: string, name: string): Promise<BackendSession>;
   deleteSession(token: string, id: string): Promise<void>;
   syncMerge(token: string, sessionId: string, tabs: CapturedTab[]): Promise<SyncMergeResult>;
   search(token: string, sessionId: string, q: string): Promise<BackendTab[]>;
@@ -92,6 +93,12 @@ export function createApiClient(
     deleteSession: async (token, id) => {
       await req<unknown>(`/sessions/${id}`, { method: 'DELETE', headers: authHeaders(token) });
     },
+    renameSession: (token, id, name) =>
+      req<BackendSession>(`/sessions/${id}`, {
+        method: 'PATCH',
+        headers: authHeaders(token),
+        body: JSON.stringify({ name }),
+      }),
     syncMerge: (token, sessionId, tabs) =>
       req<SyncMergeResult>(`/sessions/${sessionId}/sync`, {
         method: 'POST',

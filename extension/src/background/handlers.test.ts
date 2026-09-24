@@ -25,6 +25,10 @@ jest.mock('../shared/apiClient', () => ({
       id: 's1', name: 'S1', updatedAt: 0,
       groups: [{ id: 'g1', name: 'G1', tabs: [] }, { id: 'g2', name: 'schema', tabs: [] }],
     }),
+    renameSession: jest.fn().mockResolvedValue({ id: 's1', name: 'S1 rename', updatedAt: 0 }),
+    createGroup: jest.fn().mockResolvedValue({ id: 'gx' }),
+    renameGroup: jest.fn().mockResolvedValue(undefined),
+    deleteGroup: jest.fn().mockResolvedValue(undefined),
   }),
 }));
 jest.mock('../shared/storage', () => ({
@@ -270,6 +274,36 @@ test('GROUP_SPLIT gọi apiClient.splitGroup(token, sessionId, groupId) và ghi 
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
   );
+});
+
+test('SESSION_RENAME gọi apiClient.renameSession(token, id, name) và ghi sessionTouchedAt', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'SESSION_RENAME', id: 's1', name: 'S1 rename' });
+  expect(res.ok).toBe(true);
+  expect(client.renameSession).toHaveBeenCalledWith('tok', 's1', 'S1 rename');
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
+test('GROUP_CREATE/RENAME/DELETE ghi sessionTouchedAt để UI refresh', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (chrome.storage.local.set as jest.Mock).mockClear();
+
+  await handleMessage({ type: 'GROUP_CREATE', sessionId: 's1', name: 'Gx' });
+  await handleMessage({ type: 'GROUP_RENAME', id: 'g1', name: 'G1 rename' });
+  await handleMessage({ type: 'GROUP_DELETE', id: 'g1' });
+
+  expect(client.createGroup).toHaveBeenCalledWith('tok', 's1', 'Gx');
+  expect(client.renameGroup).toHaveBeenCalledWith('tok', 'g1', 'G1 rename');
+  expect(client.deleteGroup).toHaveBeenCalledWith('tok', 'g1');
+  expect(chrome.storage.local.set).toHaveBeenCalledTimes(3);
+  for (const c of (chrome.storage.local.set as jest.Mock).mock.calls) {
+    expect(c[0]).toEqual(expect.objectContaining({ sessionTouchedAt: expect.any(Number) }));
+  }
 });
 
 test('OPEN_MANAGER mở manager page trong tab mới', async () => {

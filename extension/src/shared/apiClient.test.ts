@@ -74,3 +74,18 @@ test('DELETE 204 No Content → resolve (không throw khi json rỗng)', async (
   await expect(client.deleteGroup('tok', 'g1')).resolves.toBeUndefined();
   await expect(client.deleteTab('tok', 't1')).resolves.toBeUndefined();
 });
+
+test('renameSession PATCH /sessions/:id body {name}, parse session trả về', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({ id: 's1', name: 'New name', groups: [] }),
+  });
+  const client = createApiClient('http://x', fetchMock);
+  const s = await client.renameSession('tok', 's1', 'New name');
+  expect(s.name).toBe('New name');
+  expect(fetchMock).toHaveBeenCalledWith(
+    'http://x/sessions/s1',
+    expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ name: 'New name' }) }),
+  );
+});
