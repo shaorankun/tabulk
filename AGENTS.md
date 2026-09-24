@@ -84,11 +84,13 @@ Task G — UI round 1 (2026-09-23, commits `e523f9e` extension + `b4535e0` backe
 
 Task E (trước Task F): PATCH /tabs/:id move tab `43d00a6` + extension TAB_MOVE dropdown `55656f1`; backend e2e 47/47, extension jest 78/78.
 
-(Todo ghi chi tiết từng task extension → `.superpowers/sdd/2026-09-22-extension/progress.md`; Task F → `.superpowers/sdd/2026-09-23-split/progress.md`)
+History Giai đoạn 2 — close-clean/close-restorable (2026-09-24, plan 7 task, commits `afd6ac3`..`259b2d3`):
+- Storage helpers keep set + `closedSince`, `planCleanup` (grace 120s, `engine/cleanup.ts GRACE_MS`), handlers `TAB_KEEP`/`TAB_CLOSE_KEEP` (keepUrls trong GET_STATE), cleanup hook sau CAPTURE_NOW/GET_SESSION, TabRow Keep toggle + nút "Đóng & giữ", keepUrls thread GET_STATE → TabRow.
+- Toàn bộ client-side, không đổi contract backend. Verify cuối: extension jest 155/155 (21 suites) + tsc 0 lỗi + build ✓ + playwright 1/1.
+
+(Todo ghi chi tiết từng task extension → `.superpowers/sdd/2026-09-22-extension/progress.md`; Task F → `.superpowers/sdd/2026-09-23-split/progress.md`; Giai đoạn 2 → `.superpowers/sdd/2026-09-24-tab-close/progress.md`)
 
 ## Đang nợ / chưa làm (thứ tự ưu tiên)
-1. **Giai đoạn 2 — phân biệt 2 luồng remove tab** (đụng semantics capture/merge, cần spec riêng):
-   - **Close-clean**: đóng tab rồi xóa khỏi session luôn (mặc định).
-   - **Close-restorable**: tab đóng để tiết kiệm RAM nhưng còn lưu trong session để restore sau (chủ động từ manager).
-   - User đã chốt nguyên tắc: mặc định là close-clean; muốn giữ-restorable thì user chủ động từ manager (Không cần nút remove tab, chỉ cần UI/manager).
+1. Giai đoạn 2 (close-clean vs close-restorable) HOÀN THÀNH 2026-09-24, plan: docs/superpowers/plans/2026-09-24-tab-close.md.
+   Còn lại: đề lại mô hình AI split group.
 2. Sau Giai đoạn 2 → **đề mô hình AI service split group lại** (cải tiến model/k-means cho split — user yêu cầu quay lại sau).

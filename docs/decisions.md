@@ -77,3 +77,15 @@ tham chiếu cho các agent/cộng tác viên trước khi sửa code.
 - Không dùng Next.js/SSR cho manager UI (chỉ là trang nội bộ extension, không cần SEO).
 - Không cài Redis/AI service cho dev khi chưa cần (chỉ chạy khi test E2E/load-test).
 - Không theo đuổi "AI split nhiều nhóm + smart naming" — quay lại sau khi hoàn tất Giai đoạn 2.
+
+## G — Giai đoạn 2: close-clean vs close-restorable (2026-09-24)
+
+- Mặc định close-clean: tab đóng trên trình duyệt → sau CAPTURE_NOW/GET_SESSION, tab
+  không mở lại (mọi cửa sổ) VÀ không trong keep set VÀ đã đóng ≥ 120s → tự TAB_DELETE.
+- Grace cố định 120s (`engine/cleanup.ts GRACE_MS`) chống churn reload — chỉ xóa tab đóng
+  ổn định; `closedSince` key theo URL lưu `storage.local`.
+- Close-restorable chủ động từ manager: Keep toggle hoặc nút "Đóng & giữ" per tab
+  (TAB_KEEP / TAB_CLOSE_KEEP). Keep persist tới khi user tự tắt; không auto-clear khi mở lại.
+- Toàn bộ client-side — không đổi contract backend; "đã đóng" vẫn suy diễn từ openUrls.
+- openUrls luôn là toàn bộ windows (tránh xóa nhầm tab mở ở cửa sổ khác).
+- Cleanup không fail sync: mỗi deleteTab wrapped try/catch riêng.
