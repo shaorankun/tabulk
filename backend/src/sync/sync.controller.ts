@@ -1,6 +1,6 @@
 import { Body, Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsArray, IsOptional, IsString, IsUrl, MinLength, ValidateNested } from 'class-validator';
+import { IsArray, IsOptional, IsString, IsUrl, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { SyncService } from './sync.service.js';
@@ -15,9 +15,11 @@ class TabInputDto {
   @IsUrl()
   url: string;
 
+  // Chrome trả favIconUrl dạng http(s), data:image/… (base64) hoặc chrome://… — nên chỉ cần string, không bắt buộc URL hợp lệ
   @ApiProperty({ example: 'https://youtube.com/favicon.ico', required: false })
   @IsOptional()
-  @IsUrl()
+  @IsString()
+  @MaxLength(2048)
   favIconUrl?: string;
 }
 

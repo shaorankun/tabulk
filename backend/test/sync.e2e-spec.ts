@@ -78,6 +78,31 @@ describe('Sync (e2e)', () => {
     const gh = sess.body.groups.flatMap((g: any) => g.tabs).find((t: any) => t.url === 'https://github.com');
     expect(gh.favIconUrl).toBe('https://github.com/favicon.ico');
 
+    const resData = await request(app.getHttpServer())
+      .post(`/sessions/${sessionId}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        tabs: [
+          {
+            title: 'Skinny avatar',
+            url: 'https://avatar.example.com',
+            favIconUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+          },
+        ],
+      })
+      .expect(200);
+
+    expect(resData.body).toEqual({ added: 1, duplicates: 0, total: 5 });
+
+    const sessAfter = await request(app.getHttpServer())
+      .get(`/sessions/${sessionId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    const saved = sessAfter.body.groups
+      .flatMap((g: any) => g.tabs)
+      .find((t: any) => t.url === 'https://avatar.example.com');
+    expect(saved?.favIconUrl).toMatch(/^data:image\//);
+
     const res2 = await request(app.getHttpServer())
       .post(`/sessions/${sessionId}/sync`)
       .set('Authorization', `Bearer ${token}`)
@@ -89,14 +114,14 @@ describe('Sync (e2e)', () => {
         ],
       })
       .expect(200);
-    expect(res2.body).toEqual({ added: 0, duplicates: 3, total: 4 });
+    expect(res2.body).toEqual({ added: 0, duplicates: 3, total: 5 });
 
     const sess2 = await request(app.getHttpServer())
       .get(`/sessions/${sessionId}`)
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
     const syncedGroup = sess2.body.groups.find((g: any) => g.name === 'Synced');
-    expect(syncedGroup.tabs).toHaveLength(3);
+    expect(syncedGroup.tabs).toHaveLength(4);
     const gh2 = syncedGroup.tabs.find((t: any) => t.url === 'https://github.com');
     expect(gh2.title).toBe('GitHub (updated)');
   });
