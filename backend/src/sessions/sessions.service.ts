@@ -47,4 +47,9 @@ export class SessionsService {
     await this.findOne(id, userId); // ownership check, throws 403/404 nếu sai
     await this.prisma.session.delete({ where: { id } });
   }
+
+  async update(id: string, userId: string, name: string) {
+    await this.findOne(id, userId); // ownership check, throws 403/404 nếu sai
+    return this.prisma.session.update({ where: { id }, data: { name } });
+  }
 }

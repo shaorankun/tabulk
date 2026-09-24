@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -42,5 +43,15 @@ export class SessionsController {
   @ApiOperation({ summary: 'Xóa session' })
   remove(@Param('id') id: string, @CurrentUser() user: { id: string }) {
     return this.sessions.remove(id, user.id);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Đổi tên session' })
+  update(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string },
+    @Body() dto: CreateSessionDto,
+  ) {
+    return this.sessions.update(id, user.id, dto.name);
   }
 }

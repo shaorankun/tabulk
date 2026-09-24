@@ -139,6 +139,53 @@ describe('Sessions (e2e)', () => {
     });
   });
 
+  describe('PATCH /sessions/:id', () => {
+    let sessionId: string;
+
+    beforeAll(async () => {
+      const res = await request(app.getHttpServer())
+        .post('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Before rename' });
+      sessionId = res.body.id;
+    });
+
+    it('200 + session với name đã đổi', async () => {
+      const res = await request(app.getHttpServer())
+        .patch(`/sessions/${sessionId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'After rename' })
+        .expect(200);
+
+      expect(res.body.id).toBe(sessionId);
+      expect(res.body.name).toBe('After rename');
+    });
+
+    it('400 khi name rỗng', () => {
+      return request(app.getHttpServer())
+        .patch(`/sessions/${sessionId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: '' })
+        .expect(400);
+    });
+
+    it('403 khi user khác cố đổi tên', () => {
+      return request(app.getHttpServer())
+        .patch(`/sessions/${sessionId}`)
+        .set('Authorization', `Bearer ${otherToken}`)
+        .send({ name: 'Hack' })
+        .expect(403);
+    });
+
+    it('404 khi session không tồn tại', () => {
+      return request(app.getHttpServer())
+        .patch('/sessions/nonexistent-id')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Nope' })
+        .expect(404);
+    });
+  });
+
   describe('DELETE /sessions/:id', () => {
     it('204 khi xóa thành công', async () => {
       const sess = await request(app.getHttpServer())
