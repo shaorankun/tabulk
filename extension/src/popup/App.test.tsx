@@ -23,6 +23,7 @@ const state = (over: any = {}) => ({
 });
 
 beforeEach(() => {
+  document.body.querySelectorAll('[data-toast-root]').forEach((el) => el.remove());
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: unknown, cb?: (r: unknown) => void) => {
     cb?.({ ok: true, data: { ...state().data } });
     return true;
@@ -145,6 +146,9 @@ test('bấm Sync Now → dispatch CAPTURE_NOW', async () => {
       expect.any(Function),
     );
   });
+  await waitFor(() => {
+    expect(document.body.querySelector('[data-toast-root] .toast')).toHaveTextContent(/đã đồng bộ/i);
+  });
 });
 
 test('bấm Sync Now → hiệu ứng: nút disabled hiện Syncing trong lúc CAPTURE_NOW đang chạy', async () => {
@@ -167,6 +171,29 @@ test('bấm Sync Now → hiệu ứng: nút disabled hiện Syncing trong lúc C
     resolveCap({ ok: true });
   });
   expect(await screen.findByRole('button', { name: /sync now/i })).not.toBeDisabled();
+});
+
+test('bấm Sync Now thất bại (ok:false) → toast lỗi', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    const typed = m as { type?: string };
+    if (typed.type === 'CAPTURE_NOW') {
+      cb?.({ ok: false, error: 'sync-failed' });
+    } else if (typed.type === 'GET_STATE') {
+      cb?.({ ok: true, data: { ...state().data, tokenPresent: true } });
+    } else {
+      cb?.({ ok: true, data: { ...state().data, tokenPresent: true } });
+    }
+    return true;
+  });
+  render(<App />);
+  const btn = await screen.findByRole('button', { name: /sync now/i });
+  fireEvent.click(btn);
+  await waitFor(() => {
+    const t = document.body.querySelector('[data-toast-root] .toast') as HTMLElement;
+    expect(t).toBeInTheDocument();
+    expect(t.className).toContain('toast--error');
+    expect(t).toHaveTextContent(/sync thất bại|sync-failed/i);
+  });
 });
 
 test('chưa binding + có session → Sync Now bind vào sessions[0] trước rồi CAPTURE_NOW', async () => {

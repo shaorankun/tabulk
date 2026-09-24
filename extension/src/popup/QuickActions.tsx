@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { StatePayload } from '../shared/protocol';
 import type { UiToSw } from '../shared/protocol';
+import { toast } from '../shared/toast';
 
 export function QuickActions({ state }: { state: StatePayload }) {
   const [syncing, setSyncing] = useState(false);
@@ -42,8 +43,10 @@ export function QuickActions({ state }: { state: StatePayload }) {
     if (syncing) return;
     if (!(await ensureBinding())) return;
     setSyncing(true);
-    await sendP({ type: 'CAPTURE_NOW' });
+    const r = await sendP({ type: 'CAPTURE_NOW' });
     setSyncing(false);
+    if (r?.ok) toast('Đã đồng bộ session', 'success');
+    else toast('Sync thất bại', 'error');
   };
 
   const handleRestore = async () => {
