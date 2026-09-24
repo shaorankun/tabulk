@@ -48,3 +48,39 @@ test('không moving → không có checkbox', () => {
   render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });
+
+test('keep=true → toggle aria-pressed=true + class keep; bấm → TAB_KEEP keep=false', () => {
+  render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} keep />);
+  const toggle = screen.getByRole('button', { name: /bỏ giữ lại khi đóng/gi }) as HTMLButtonElement;
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('MDN').closest('.tab-row')).toHaveClass('keep');
+  fireEvent.click(toggle);
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'TAB_KEEP', url: tab.url, keep: false }),
+    expect.any(Function),
+  );
+});
+
+test('keep=false → toggle bấm gửi TAB_KEEP keep=true', () => {
+  render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} keep={false} />);
+  fireEvent.click(screen.getByRole('button', { name: /giữ lại khi đóng/gi }));
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'TAB_KEEP', url: tab.url, keep: true }),
+    expect.any(Function),
+  );
+});
+
+test('open=true → hiện nút "Đóng & giữ" và gửi TAB_CLOSE_KEEP khi bấm', () => {
+  render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+  fireEvent.click(screen.getByRole('button', { name: /đóng.*giữ/gi }));
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'TAB_CLOSE_KEEP', url: tab.url }),
+    expect.any(Function),
+  );
+});
+
+test('open=false → KHÔNG có nút "Đóng & giữ", vẫn có Restore tab', () => {
+  render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+  expect(screen.queryByRole('button', { name: /đóng.*giữ/gi })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /restore tab/i })).toBeInTheDocument();
+});

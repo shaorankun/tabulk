@@ -11,6 +11,7 @@ export function TabRow({
   checked = false,
   onCheck,
   flash = false,
+  keep = false,
 }: {
   tab: BackendTab;
   open: boolean;
@@ -20,6 +21,7 @@ export function TabRow({
   checked?: boolean;
   onCheck?: (id: string) => void;
   flash?: boolean;
+  keep?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -29,7 +31,7 @@ export function TabRow({
   };
 
   return (
-    <li className={`tab-row${flash ? ' flash' : ''}`} data-tab-id={tab.id}>
+    <li className={`tab-row${flash ? ' flash' : ''}${keep ? ' keep' : ''}`} data-tab-id={tab.id}>
       {moving && (
         <input
           type="checkbox"
@@ -91,6 +93,33 @@ export function TabRow({
             <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
               <path d="M220 128a92 92 0 1 1-92-92c29 0 55 13 72 34" />
               <path d="M204 56v72h-72" />
+            </svg>
+          </button>
+        )}
+        <button
+          type="button"
+          className={`icon-btn${keep ? ' active' : ''}`}
+          aria-label={keep ? 'Bỏ giữ lại khi đóng' : 'Giữ lại khi đóng'}
+          title={keep ? 'Bỏ giữ lại khi đóng' : 'Giữ lại khi đóng'}
+          aria-pressed={keep}
+          onClick={() => void send({ type: 'TAB_KEEP', url: tab.url, keep: !keep })}
+        >
+          <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M80 32h96v192l-48-32-48 32z" />
+          </svg>
+        </button>
+        {open && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Đóng & giữ"
+            title="Đóng & giữ (restorable)"
+            onClick={() => void send({ type: 'TAB_CLOSE_KEEP', url: tab.url })}
+          >
+            <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+              <path d="M40 40h176v112H40z" />
+              <path d="M40 152l22-36h172" />
+              <path d="M40 196h176" />
             </svg>
           </button>
         )}
