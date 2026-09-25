@@ -1,4 +1,5 @@
 import { handleMessage } from './handlers';
+import type { SplitResult } from '../shared/apiClient';
 
 jest.mock('../shared/chromeAdapter', () => ({
   chromeAdapter: {
@@ -22,8 +23,11 @@ jest.mock('../shared/apiClient', () => ({
     moveTab: jest.fn().mockResolvedValue({ id: 't1', title: 'T', url: 'https://t.com', groupId: 'g2' }),
     deleteTab: jest.fn().mockResolvedValue(undefined),
     splitGroup: jest.fn().mockResolvedValue({
-      id: 's1', name: 'S1', updatedAt: 0,
-      groups: [{ id: 'g1', name: 'G1', tabs: [] }, { id: 'g2', name: 'schema', tabs: [] }],
+      session: {
+        id: 's1', name: 'S1', updatedAt: 0,
+        groups: [{ id: 'g1', name: 'G1', tabs: [] }, { id: 'g2', name: 'schema', tabs: [] }],
+      },
+      mode: 'ai',
     }),
     renameSession: jest.fn().mockResolvedValue({ id: 's1', name: 'S1 rename', updatedAt: 0 }),
     createGroup: jest.fn().mockResolvedValue({ id: 'gx' }),
@@ -264,12 +268,17 @@ test('TAB_MOVE gọi apiClient.moveTab(token, id, groupId) và ghi sessionTouche
   );
 });
 
-test('GROUP_SPLIT gọi apiClient.splitGroup(token, sessionId, groupId) và ghi sessionTouchedAt', async () => {
+test('GROUP_SPLIT gọi apiClient.splitGroup và trả { session, mode }', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
+  const split: SplitResult = {
+    session: { id: 's1', name: 'S', updatedAt: 0, groups: [] },
+    mode: 'ai',
+  };
+  (client.splitGroup as jest.Mock).mockResolvedValueOnce(split);
   (chrome.storage.local.set as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'GROUP_SPLIT', sessionId: 's1', groupId: 'g1' });
-  expect(res.ok).toBe(true);
+  expect(res).toEqual({ ok: true, data: split });
   expect(client.splitGroup).toHaveBeenCalledWith('tok', 's1', 'g1');
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),

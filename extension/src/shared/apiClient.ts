@@ -12,6 +12,11 @@ export interface SyncMergeResult {
   total: number;
 }
 
+export interface SplitResult {
+  session: BackendSession;
+  mode: 'ai' | 'keyword';
+}
+
 export interface ApiClient {
   login(email: string, password: string): Promise<string>;
   register(email: string, password: string): Promise<string>;
@@ -28,7 +33,7 @@ export interface ApiClient {
   createTab(token: string, groupId: string, title: string, url: string): Promise<{ id: string }>;
   deleteTab(token: string, id: string): Promise<void>;
   moveTab(token: string, id: string, groupId: string): Promise<BackendTab>;
-  splitGroup(token: string, sessionId: string, groupId: string): Promise<BackendSession>;
+  splitGroup(token: string, sessionId: string, groupId: string): Promise<SplitResult>;
 }
 
 function err(kind: ApiError['kind'], message?: string): ApiError {
@@ -141,7 +146,7 @@ export function createApiClient(
         body: JSON.stringify({ groupId }),
       }),
     splitGroup: (token, _sessionId, groupId) =>
-      req<BackendSession>(`/groups/${groupId}/split`, {
+      req<SplitResult>(`/groups/${groupId}/split`, {
         method: 'POST',
         headers: authHeaders(token),
       }),
