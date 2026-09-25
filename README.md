@@ -19,7 +19,7 @@ The monorepo is organized into three main directories:
 ├── extension/         # Chrome Extension (TypeScript, Vite + CRXjs, Manifest V3)
 ├── backend/           # NestJS Application (Node.js, Prisma, BullMQ)
 ├── ai-service/        # FastAPI Application (Python, sentence-transformers)
-├── docker-compose.yml # Orchestration for Postgres, Redis, Backend, AI Service
+├── docker-compose.yml # Orchestration for Postgres, Redis, Backend, AI Service, Worker
 ├── AGENTS.md          # AI Agent Configuration Guide
 └── docs/             # Documentation
     └── architecture.md
@@ -76,6 +76,8 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 **Yêu cầu quan trọng:** `INTERNAL_API_KEY` trong `ai-service/.env` và `backend/.env` **phải giống nhau** — ai-service gọi `POST /internal/*` về backend kèm header `x-internal-key`.
+
+> Lưu ý: phần "đồng bộ `.env` ở trên" chỉ áp dụng khi chạy tay (ngoài docker compose). Dưới `docker compose`, `INTERNAL_API_KEY` của backend và worker được compose inject từ biến môi trường root (`${INTERNAL_API_KEY:-...}`), nên khai báo trong `backend/.env` sẽ bị ghi đè (no-op) — set `INTERNAL_API_KEY` trong file `.env` ở thư mục root để cả hai khớp.
 
 ### 4. Extension
 

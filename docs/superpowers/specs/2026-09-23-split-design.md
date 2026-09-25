@@ -52,7 +52,7 @@ Response:
 
 ### Backend `POST /groups/:id/split`
 - 403 không phải owner, 404 group không tồn tại, 409 < 2 tab có embedding.
-- 200 → trả `BackendSession` đầy đủ sau split.
+- 201 → trả `BackendSession` đầy đủ sau split.
 
 ### Extension `GROUP_SPLIT`
 `{ type: 'GROUP_SPLIT'; sessionId: string; groupId: string }` → `{ ok: true, data: BackendSession }`.

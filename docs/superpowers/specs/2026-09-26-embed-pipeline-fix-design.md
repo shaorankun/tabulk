@@ -87,7 +87,7 @@ Tất cả các case khác (create/update/remove) giữ nguyên.
 
 ### Backend `POST /groups/:id/split`
 Request: `{}`
-Response `200`:
+Response `201`:
 ```json
 {
   "session": { "id": "...", "name": "...", "updatedAt": 0, "groups": [...] },
