@@ -97,7 +97,7 @@ npm run dev
 
 ## Docker
 
-Chạy toàn bộ stack infra + 2 service (không gồm extension — nó chạy trong Chrome):
+Chạy toàn bộ stack infra + 3 service (không gồm extension — nó chạy trong Chrome):
 
 ```bash
 docker compose up --build
@@ -109,6 +109,9 @@ docker compose up --build
 | Redis        | `6379`   | redis:7-alpine                  |
 | Backend      | `3000`   | NestJS                          |
 | AI Service   | `8000`   | FastAPI                         |
+| Worker       | —        | AI worker (consume embed queue) |
+
+> Worker không expose port — chạy ngầm consume queue embed. `INTERNAL_API_KEY` mặc định từ `${INTERNAL_API_KEY:-...}`; set env var này (root compose) để override. Dev tay (chạy ngoài compose) phải đảm bảo `backend/.env` và `ai-service/.env` có cùng `INTERNAL_API_KEY`.
 
 ## Testing
 
