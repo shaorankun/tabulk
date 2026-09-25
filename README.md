@@ -6,7 +6,7 @@ Tabulk is a Chrome extension for intelligent tab and group management, powered b
 
 The project follows a polyglot microservices architecture with three distinct components:
 
-- **Extension (TypeScript)**: A Chrome Extension using **Vite** for build and **CRXjs** for hot-reload development. It handles user interaction via a **Popup** and a comprehensive **Manager UI** (React).
+- **Extension (TypeScript)**: A Chrome Extension using **Vite** + **CRXjs** for build and hot-reload during development. It handles user interaction via a **Popup** and a comprehensive **Manager UI** (React).
 - **Backend (NestJS)**: A **NestJS** application serving as the central hub. It manages user authentication, sessions, and groups. It communicates with the AI Service to fetch embeddings and clustering suggestions.
 - **AI Service (Python)**: A **FastAPI** application responsible for machine learning tasks. It generates embeddings for tabs and suggests relevant groups using AI models.
 
@@ -15,72 +15,124 @@ The project follows a polyglot microservices architecture with three distinct co
 The monorepo is organized into three main directories:
 
 ```
-. ├── extension/        # Chrome Extension (TypeScript, Vite) ├── backend/        # NestJS Application (Node.js) ├── ai-service/     # FastAPI Application (Python) ├── docker-compose.yml # Orchestration for Postgres, Backend, AI Service ├── AGENTS.md         # AI Agent Configuration Guide └── docs/             # Documentation └── README.md         # Project Overview
+.
+├── extension/         # Chrome Extension (TypeScript, Vite + CRXjs, Manifest V3)
+├── backend/           # NestJS Application (Node.js, Prisma, BullMQ)
+├── ai-service/        # FastAPI Application (Python, sentence-transformers)
+├── docker-compose.yml # Orchestration for Postgres, Redis, Backend, AI Service
+├── AGENTS.md          # AI Agent Configuration Guide
+└── docs/             # Documentation
+    └── architecture.md
 ```
+
+## Prerequisites
+
+- **Node.js** (v20 or higher)
+- **Python** (v3.10 or higher) + `venv`
+- **Docker** (recommended, for Postgres and Redis)
+- **npm**
 
 ## Getting Started
 
-### Prerequisites
-
-- **Node.js** (v18 or higher)
-- **Python** (v3.10 or higher)
-- **Docker** (optional, for running the full stack locally)
-- **npm** or **yarn**
-
-### Installation
-
-**1. Install Dependencies**
+### 1. Start Postgres + Redis
 
 ```bash
-# Install Backend Dependencies
-cd backend
-npm install
-
-# Install AI Service Dependencies
-cd ../ai-service
-pip install -r requirements.txt
-
-# Install Extension Dependencies
-cd ../extension
-npm install
+docker compose up -d db redis
 ```
 
-### Development
-
-**1. Start the Backend**
+### 2. Backend
 
 ```bash
 cd backend
+npm install
+
+# Tạo .env từ mẫu (chỉnh JWT_SECRET nếu cần)
+cp .env.example .env
+
+# Chạy migration tạo schema DB
+npx prisma migrate deploy
+npx prisma generate
+
+# Development (watch mode) — chạy ở http://localhost:3000
 npm run start:dev
 ```
 
-**2. Start the AI Service**
+### 3. AI Service
 
 ```bash
 cd ai-service
-uvicorn main:app --reload
+python -m venv .venv
+
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+
+# Tạo .env từ mẫu
+cp .env.example .env
+
+# Development — chạy ở http://localhost:8000
+# Lần đầu tiên sẽ tự tải model embedding (~26s), cache tại ~/.cache/huggingface
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-**3. Load the Extension in Chrome**
+**Yêu cầu quan trọng:** `INTERNAL_API_KEY` trong `ai-service/.env` và `backend/.env` **phải giống nhau** — ai-service gọi `POST /internal/*` về backend kèm header `x-internal-key`.
 
-- Open Chrome and navigate to `chrome://extensions`
-- Enable **Developer mode** (toggle in the top-right corner)
+### 4. Extension
+
+```bash
+cd extension
+npm install
+
+# Development (Vite + CRXjs hot-reload)
+npm run dev
+```
+
+- Mở `chrome://extensions`
+- Bật **Developer mode**
 - Click **Load unpacked**
-- Select the `extension` directory
-- The extension should now appear in your browser toolbar
+- Chọn thư mục `extension/dist` (CRXjs viết manifest + code đã build vào đây khi chạy)
+- _Lưu ý:_ không load thư mục `extension/` — đó là source TS chưa được build
+
+> Icon extension (16/48/128) đã có sẵn trong `extension/public/icons/`, không cần chạy thêm script.
 
 ## Docker
 
-You can run the entire stack (Postgres + Backend + AI Service) using Docker Compose:
+Chạy toàn bộ stack infra + 2 service (không gồm extension — nó chạy trong Chrome):
 
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
-This will start:
-- **Postgres**: On `localhost:5432`
-- **Backend**: On `localhost:3000`
-- **AI Service**: On `localhost:8000`
+| Service      | Port     |                                 |
+|--------------|----------|---------------------------------|
+| Postgres     | `5432`   | pgvector/pgvector:pg16          |
+| Redis        | `6379`   | redis:7-alpine                  |
+| Backend      | `3000`   | NestJS                          |
+| AI Service   | `8000`   | FastAPI                         |
+
+## Testing
+
+```bash
+# Backend — unit + e2e
+cd backend
+npm run test          # unit (Vitest)
+npm run test:e2e      # e2e API (Vitest + supertest)
+npm run lint          # oxlint
+
+# AI Service — pytest
+cd ai-service
+python -m pytest -q
+
+# Extension — jest unit + Playwright E2E
+cd extension
+npm run test          # jest
+npx playwright test    # E2E (cần backend + Redis chạy)
+npm run build          # build dist
+```
+
+## API Docs
+
+Backend tự sinh OpenAPI spec — truy cập `http://localhost:3000/docs` (Swagger UI).
 
 ## License
 
