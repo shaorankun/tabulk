@@ -44,12 +44,18 @@ class Worker:
         self.stats = {"ok": 0, "failed": 0, "skipped": 0, "embed_seconds": 0.0}
 
     def callback_backend(self, tab_id: str, vector: list[float]) -> bool:
-        r = requests.post(
-            f"{self.backend}/internal/vectors/{tab_id}",
-            json={"vector": vector},
-            headers={"x-internal-key": settings.internal_api_key},
-            timeout=10,
-        )
+        try:
+            r = requests.post(
+                f"{self.backend}/internal/vectors/{tab_id}",
+                json={"vector": vector},
+                headers={"x-internal-key": settings.internal_api_key},
+                timeout=10,
+            )
+        except requests.RequestException as e:
+            # Backend restart / mạng lỗi → trả False để process_one đi qua _retry_or_fail
+            # (nếu để raise, job vừa BLPOP ra sẽ mất luôn, không retry được).
+            logger.warning("callback backend lỗi tab %s: %s", tab_id, e)
+            return False
         return r.status_code == 200
 
     def process_one(self) -> str:
