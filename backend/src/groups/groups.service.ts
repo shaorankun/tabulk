@@ -58,6 +58,7 @@ export class GroupsService {
 
     let targets: { id: string }[] = [];
     let groupName: string | null = null;
+    let mode: 'ai' | 'keyword' = 'keyword';
 
     if (rows.length >= 2) {
       try {
@@ -82,6 +83,10 @@ export class GroupsService {
       }
     }
 
+    if (targets.length > 0) {
+      mode = 'ai';
+    }
+
     if (targets.length === 0) {
       const fallback = await this.splitByKeyword(groupId);
       targets = fallback.targets;
@@ -100,7 +105,7 @@ export class GroupsService {
       await this.prisma.tab.update({ where: { id }, data: { groupId: created.id } });
     }
 
-    return this.sessions.findOne(group.sessionId, userId);
+    return { session: await this.sessions.findOne(group.sessionId, userId), mode };
   }
 
   private async splitByKeyword(groupId: string) {
