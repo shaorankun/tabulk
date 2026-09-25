@@ -46,6 +46,30 @@ describe('Split group (e2e)', () => {
       .expect(409);
   });
 
+  it('group đủ tab nhưng không embedding → tách keyword, response có mode keyword', async () => {
+    const sess = await request(app.getHttpServer()).post('/sessions')
+      .set('Authorization', `Bearer ${token}`).send({ name: 'split keyword' });
+    const grp = await request(app.getHttpServer())
+      .post(`/sessions/${sess.body.id}/groups`)
+      .set('Authorization', `Bearer ${token}`).send({ name: 'kw' });
+    for (const t of [
+      { title: 'React hooks guide', url: 'https://react.dev/hooks' },
+      { title: 'React state guide', url: 'https://react.dev/state' },
+      { title: 'Prisma schema', url: 'https://prisma.io/schema' },
+    ]) {
+      await request(app.getHttpServer())
+        .post(`/groups/${grp.body.id}/tabs`)
+        .set('Authorization', `Bearer ${token}`).send(t);
+    }
+    const res = await request(app.getHttpServer())
+      .post(`/groups/${grp.body.id}/split`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(res.body.mode).toBe('keyword');
+    expect(res.body.session.id).toBe(sess.body.id);
+    expect(Array.isArray(res.body.session.groups)).toBe(true);
+  });
+
   it('không phải owner → 403', async () => {
     const sess = await request(app.getHttpServer()).post('/sessions')
       .set('Authorization', `Bearer ${token}`).send({ name: 'split2' });
