@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BackendGroup } from '../shared/types';
+import type { SplitResult } from '../shared/apiClient';
 import { TabRow } from './TabRow';
 import { send } from './service';
 import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
@@ -175,8 +176,10 @@ export function GroupRow({
                 danger: false,
                 onConfirm: () =>
                   void send({ type: 'GROUP_SPLIT', sessionId, groupId: group.id }).then((res) => {
-                    if (res.ok) toast(`Đã tách group "${group.name}"`, 'success');
-                    else toast(res.error ?? 'Split failed', 'error');
+                    if (res.ok) {
+                      const mode = (res.data as { mode?: SplitResult['mode'] } | undefined)?.mode;
+                      toast(`Đã tách group "${group.name}" (${mode === 'ai' ? 'AI' : 'keyword'})`, 'success');
+                    } else toast(res.error ?? 'Split failed', 'error');
                   }),
               });
             }}

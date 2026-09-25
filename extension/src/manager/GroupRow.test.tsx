@@ -40,10 +40,10 @@ test('Close → Hủy → KHÔNG dispatch', () => {
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });
 
-test('Split nút → dialog custom → xác nhận → GROUP_SPLIT + dialog tự đóng + toast thành công', async () => {
+test('Split nút → dialog → xác nhận → GROUP_SPLIT + toast hiện mode', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     void m;
-    cb?.({ ok: true });
+    cb?.({ ok: true, data: { session: {}, mode: 'ai' } });
     return true;
   });
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
@@ -58,6 +58,23 @@ test('Split nút → dialog custom → xác nhận → GROUP_SPLIT + dialog tự
   );
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(document.body.querySelector('[data-toast-root] .toast')).toHaveTextContent(/đã tách/i);
+  expect(document.body.querySelector('[data-toast-root] .toast')).toHaveTextContent(/AI/i);
+});
+
+test('Split mode keyword → toast ghi "keyword" (không phải AI)', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    void m;
+    cb?.({ ok: true, data: { session: {}, mode: 'keyword' } });
+    return true;
+  });
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /tách/i }));
+  });
+  const t = document.body.querySelector('[data-toast-root] .toast');
+  expect(t).toHaveTextContent(/keyword/i);
+  expect(t).not.toHaveTextContent(/\(AI\)/);
 });
 
 test('Split thất bại (ok:false) → toast lỗi, KHÔNG window.alert', async () => {
