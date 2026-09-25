@@ -21,6 +21,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-tabmanager}:${POSTGRES_PASSWORD:-tabmanager}@db:5432/${POSTGRES_DB:-tabmanager}
       REDIS_URL: redis://redis:6379
       AI_SERVICE_URL: http://ai-service:8000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-me-in-production-min-32-chars}
     ports:
       - "3000:3000"
     depends_on:
@@ -44,6 +45,22 @@ services:
       - ./ai-service/.env
     ports:
       - "8000:8000"
+
+  worker:
+    build:
+      context: ./ai-service
+    command: ["python", "-m", "worker"]
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379
+      BACKEND_URL: http://backend:3000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-me-in-production-min-32-chars}
+      QUEUE_NAME: embed-jobs
+      MODEL_NAME: sentence-transformers/all-MiniLM-L6-v2
+      WORKER_RETRY_MAX: 3
+    depends_on:
+      - redis
+      - backend
 
 volumes:
   db_data:
