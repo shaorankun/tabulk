@@ -178,7 +178,9 @@ export function GroupRow({
                   void send({ type: 'GROUP_SPLIT', sessionId, groupId: group.id }).then((res) => {
                     if (res.ok) {
                       const mode = (res.data as { mode?: SplitResult['mode'] } | undefined)?.mode;
-                      toast(`Đã tách group "${group.name}" (${mode === 'ai' ? 'AI' : 'keyword'})`, 'success');
+                      const modeLabel = mode === 'ai' ? 'AI' : mode === 'keyword' ? 'keyword' : '';
+                      const base = `Đã tách group "${group.name}"`;
+                      toast(modeLabel ? `${base} (${modeLabel})` : base, 'success');
                     } else toast(res.error ?? 'Split failed', 'error');
                   }),
               });

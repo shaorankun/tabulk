@@ -77,6 +77,23 @@ test('Split mode keyword → toast ghi "keyword" (không phải AI)', async () =
   expect(t).not.toHaveTextContent(/\(AI\)/);
 });
 
+test('Split response thiếu mode → toast KHÔNG ghi suffix mode (không đoán bừa keyword)', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    void m;
+    cb?.({ ok: true, data: {} });
+    return true;
+  });
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /tách/i }));
+  });
+  const t = document.body.querySelector('[data-toast-root] .toast') as HTMLElement;
+  expect(t).toHaveTextContent(/đã tách group "Backend"/i);
+  expect(t).not.toHaveTextContent(/keyword/i);
+  expect(t).not.toHaveTextContent(/\(AI\)/);
+});
+
 test('Split thất bại (ok:false) → toast lỗi, KHÔNG window.alert', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     if ((m as { type: string }).type === 'GROUP_SPLIT') {
