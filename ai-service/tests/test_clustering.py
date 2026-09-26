@@ -93,7 +93,36 @@ def test_suggest_names_chon_token_dac_trung():
 
 
 def test_suggest_names_fallback_rong():
+    # Toàn stopword -> không còn token nào -> names rỗng
     labels = [0, 1]
-    titles = ["12345", "67890"]
+    titles = ["the guide", "the docs"]
     names = suggest_names(labels, titles, 2)
     assert names == ["", ""]
+
+
+from services.clustering import tokenize
+
+
+def test_tokenize_giu_token_tieng_viet_co_dau():
+    toks = tokenize("Hướng dẫn NestJS guard")
+    assert "hướng" in toks
+    assert "dẫn" in toks
+    assert "nestjs" in toks
+
+
+def test_tokenize_loc_stopword_tieng_viet():
+    toks = tokenize("cách học NestJS cho người mới")
+    assert "cách" not in toks
+    assert "cho" not in toks
+    assert "người" not in toks
+    assert "mới" not in toks
+    assert "học" in toks
+    assert "nestjs" in toks
+
+
+def test_suggest_names_dat_ten_tieng_viet_co_dau():
+    labels = [0, 0, 1, 1]
+    titles = ["Hướng dẫn NestJS guard", "Hướng dẫn NestJS guard 2", "Công nghệ mới", "Công nghệ AI"]
+    names = suggest_names(labels, titles, 2)
+    assert "hướng" in names[0].lower()
+    assert "công" in names[1].lower()

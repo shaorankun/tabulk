@@ -17,6 +17,9 @@ STOPWORDS = {
     "voi", "cua", "va", "cho", "cac", "mot", "khi", "trong", "khong",
     "duoc", "ban", "la", "nay", "thi", "nhu", "nhung", "cach", "nguoi",
     "moi", "sau", "truoc",
+    "với", "của", "và", "cho", "các", "một", "khi", "trong", "không",
+    "được", "bạn", "là", "này", "thì", "như", "nhưng", "cách", "người",
+    "mới", "sau", "trước",
 }
 
 
@@ -51,15 +54,16 @@ def allocate_k(vectors: list[list[float]], k_max: int = 8) -> tuple[list[int], i
     return best_labels, best_k
 
 
+def tokenize(title: str) -> list[str]:
+    words = re.findall(r"[\w\u00E0-\u1EF9]+", title.lower())
+    return [w for w in words if len(w) >= 3 and w not in STOPWORDS]
+
+
 def suggest_names(labels: list[int], titles: list[str], k: int) -> list[str]:
     """Pick the token most distinctive to each cluster (selective keyword)."""
-    def tokens(title: str) -> list[str]:
-        words = re.findall(r"[a-z]+", title.lower())
-        return [w for w in words if len(w) >= 3 and w not in STOPWORDS]
-
     per = [Counter() for _ in range(k)]
     for lb, title in zip(labels, titles):
-        per[lb].update(tokens(title))
+        per[lb].update(tokenize(title))
 
     names: list[str] = []
     for j in range(k):
