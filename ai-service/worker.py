@@ -20,6 +20,12 @@ from services.embedding import embedding_service
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
 
+BLPOP_TIMEOUT = 5
+# redis-py >= 8 mặc định socket_timeout=5s: BLPOP chặn timeout bằng socket timeout
+# thì raise TimeoutError -> crash-loop. Cần socket timeout > thời gian chờ server
+# mới để server trả nil trước khi client tự cắt. Xem redis-py#2807.
+REDIS_SOCKET_TIMEOUT = 10
+
 
 def parse_job(fields: dict) -> tuple[str, dict]:
     """fields = HGETALL hash BullMQ -> (name, data)."""
@@ -35,7 +41,11 @@ def build_text(title: str, url: str) -> str:
 class Worker:
     def __init__(self, max_jobs: int | None = None) -> None:
         self.max_jobs = max_jobs
-        self.r = redis.Redis.from_url(settings.redis_url, decode_responses=True)
+        self.r = redis.Redis.from_url(
+            settings.redis_url,
+            decode_responses=True,
+            socket_timeout=REDIS_SOCKET_TIMEOUT,
+        )
         self.queue_prefix = f"bull:{settings.queue_name}:"
         self.wait_key = f"{self.queue_prefix}wait"
         self.failed_key = f"{self.queue_prefix}failed"
@@ -59,7 +69,7 @@ class Worker:
         return r.status_code == 200
 
     def process_one(self) -> str:
-        item = self.r.blpop(self.wait_key, timeout=5)
+        item = self.r.blpop(self.wait_key, timeout=BLPOP_TIMEOUT)
         if item is None:
             return "timeout"
 

@@ -1,7 +1,7 @@
 import requests
 
 import worker as worker_mod
-from worker import Worker
+from worker import BLPOP_TIMEOUT, Worker
 
 
 JOB_FIELDS = {
@@ -48,6 +48,25 @@ def test_callback_backend_connection_error_tra_false_khong_raise(monkeypatch) ->
 
     monkeypatch.setattr(worker_mod.requests, "post", boom)
     assert Worker(max_jobs=1).callback_backend("t1", [0.1]) is False
+
+
+def test_worker_redis_socket_timeout_lon_hon_blpop_timeout_de_chan_thang_noi_dung(monkeypatch) -> None:
+    """redis-py 8 đổi socket_timeout default = 5s; nếu BLPOP block ngang với socket
+    timeout thì raise TimeoutError (crash-loop) thay vì trả None. Yêu cầu
+    socket_timeout > BLPOP timeout để server trả nil trước khi client timeout."""
+    captured: dict = {}
+    real_from_url = worker_mod.redis.Redis.from_url
+
+    def spy(url, **kwargs):
+        captured.update(kwargs)
+        return real_from_url(url, **kwargs)
+
+    monkeypatch.setattr(worker_mod.redis.Redis, "from_url", spy)
+
+    Worker(max_jobs=0)
+
+    assert "socket_timeout" in captured
+    assert captured["socket_timeout"] > BLPOP_TIMEOUT
 
 
 def test_process_one_connection_error_requeue_job_thay_vi_crash(monkeypatch) -> None:
