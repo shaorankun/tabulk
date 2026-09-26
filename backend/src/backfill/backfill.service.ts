@@ -16,6 +16,11 @@ export class BackfillService {
     @InjectQueue('embed-jobs') private readonly embedQueue: Queue,
   ) {}
 
+  // ioredis connection builtin của BullMQ v6 — dùng cho cleanup failed list.
+  async queueClient() {
+    return this.embedQueue.getBackend().client;
+  }
+
   // Trả tabs thiếu embedding, cursor theo id tăng dần (cuid sortable).
   async enqueueMissingEmbeds(opts: { batchSize?: number; limit?: number } = {}) {
     const batchSize = opts.batchSize ?? 500;

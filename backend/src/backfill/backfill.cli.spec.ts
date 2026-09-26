@@ -8,4 +8,7 @@ describe('backfill CLI args', () => {
     expect(parseArgs(['--limit'])).toEqual({ limit: undefined, batchSize: undefined });
     expect(parseArgs([])).toEqual({ limit: undefined, batchSize: undefined });
   });
+  it('parse cleanup-failed flag', () => {
+    expect(parseArgs(['--cleanup-failed'])).toEqual({ cleanupFailed: true, limit: undefined, batchSize: undefined });
+  });
 });
