@@ -90,6 +90,22 @@ History Giai đoạn 2 — close-clean/close-restorable (2026-09-24, plan 7 task
 
 (Todo ghi chi tiết từng task extension → `.superpowers/sdd/2026-09-22-extension/progress.md`; Task F → `.superpowers/sdd/2026-09-23-split/progress.md`; Giai đoạn 2 → `.superpowers/sdd/2026-09-24-tab-close/progress.md`)
 
+History plan embed pipeline fix (2026-09-26, subagent-driven, 6 task + fix wave, commits f97b1ac..06295ce, chưa push):
+- Bug gốc: worker embed không nằm trong compose → ~74k tabs chỉ ~1.1k có embedding → split AI chết im lặng
+  (fallback keyword); INTERNAL_API_KEY lệch giữa 2 .env → 403 callback.
+- Contract mới: backend POST /groups/:id/split → **201** `{ session, mode }` (mode='ai' khi cluster thật, 'keyword'
+  khi fallback); extension SplitResult + handler GROUP_SPLIT → { ok, data: { session, mode } }; toast three-way
+  (không giả "keyword" khi mode thiếu). Worker + INTERNAL_API_KEY chung trong docker-compose.
+- e2e hermetic: tạo tab qua PrismaService (không enqueue job) + seed embedding; case mode='ai' không cần model thật
+  (mock HttpService cluster).
+- Ruling 201: giữ impl 201 (house style mọi POST, req nhận mọi 2xx), sửa spec thành 201, không thêm @HttpCode.
+- Merge gate smoketest (d050e4e): lộ backend Dockerfile chưa từng build được — fix 3 lỗi: thiếu .dockerignore
+  (COPY . . đè node_modules Linux bằng Windows), thiếu `npx prisma generate` (npm install chạy trước schema → hao types),
+  Alpine OpenSSL 3 → binaryTargets `linux-musl-openssl-3.0.x` + env PRISMA_QUERY_ENGINE_LIBRARY trỏ engine openssl-3.
+- Verify cuối: backend e2e 58/58 + unit 14/14 + tsc 0; extension jest 160/160 + tsc + build ✓; ai-service pytest 21/21;
+  smoketest compose: embed thật qua worker container + split mode='ai' ✓ (lần đầu AI chạy thật).
+- Backlog mới: BullMQ failed list 156 jobs cũ (embed 401) + ~74k tabs chờ backfill → đề xuất plan nhỏ riêng.
+
 ## Đang nợ / chưa làm (thứ tự ưu tiên)
 1. Giai đoạn 2 (close-clean vs close-restorable) HOÀN THÀNH 2026-09-24, plan: docs/superpowers/plans/2026-09-24-tab-close.md.
    Còn lại: đề lại mô hình AI split group.
