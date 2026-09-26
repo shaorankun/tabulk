@@ -1,4 +1,69 @@
+import math
+
+import pytest
+
+from services import clustering
 from services.clustering import kmeans, suggest_names
+
+
+def test_kmeans_goi_sklearn_dung_cau_hinh(monkeypatch):
+    calls: list[tuple[int, int, int]] = []
+
+    class FakeKMeans:
+        def __init__(self, n_clusters, n_init=10, random_state=0):
+            self.n_clusters = n_clusters
+            self.n_init = n_init
+            self.random_state = random_state
+
+        def fit_predict(self, X):
+            calls.append((self.n_clusters, self.n_init, self.random_state))
+            return [i % self.n_clusters for i in range(len(X))]
+
+    monkeypatch.setattr(clustering, "KMeans", FakeKMeans)
+    labels = clustering.kmeans([[0.0, 0.0]] * 4, k=2)
+    assert labels == [0, 1, 0, 1]
+    assert calls == [(2, 10, 0)]
+    assert isinstance(labels[0], int)
+
+
+def test_allocate_k_chon_k_silh_cao_nhat(monkeypatch):
+    n = 12  # n//2 = 6 -> scan k=2..6
+    vectors = [[0.0, 0.0] for _ in range(n)]
+
+    monkeypatch.setattr(clustering, "kmeans", lambda v, k: [i % k for i in range(n)])
+    silh = {2: 0.3, 3: 0.4, 4: 0.5, 5: 0.2, 6: 0.1}
+    monkeypatch.setattr(
+        clustering,
+        "silhouette_score",
+        lambda _X, y: silh[len(set(y))],
+    )
+
+    labels, k = clustering.allocate_k(vectors)
+    assert k == 4
+    assert len(set(labels)) == 4
+
+
+def test_allocate_k_no_split_khi_it_phan_tu():
+    labels, k = clustering.allocate_k([[0.0, 0.0], [0.1, 0.0], [1.0, 1.0]])
+    assert k == 0
+    assert labels == [0, 0, 0]
+
+
+def test_allocate_k_no_split_khi_silh_thap(monkeypatch):
+    n = 10
+    monkeypatch.setattr(clustering, "kmeans", lambda v, k: [i % k for i in range(len(v))])
+    monkeypatch.setattr(clustering, "silhouette_score", lambda _X, _y: 0.05)
+    labels, k = clustering.allocate_k([[0.0, 0.0]] * n)
+    assert k == 0
+    assert labels == [0] * n
+
+
+def test_allocate_k_no_split_khi_silh_nan(monkeypatch):
+    monkeypatch.setattr(clustering, "kmeans", lambda v, k: [i % k for i in range(len(v))])
+    monkeypatch.setattr(clustering, "silhouette_score", lambda _X, _y: float("nan"))
+    labels, k = clustering.allocate_k([[0.0, 0.0]] * 8)
+    assert k == 0
+    assert labels == [0] * 8
 
 
 def test_kmeans_tach_2_cum_ro_ri():

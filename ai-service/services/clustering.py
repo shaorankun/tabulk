@@ -1,51 +1,54 @@
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter
+
+import numpy as np
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+
+MIN_SILHOUETTE = 0.2
 
 STOPWORDS = {
     "the", "and", "for", "with", "from", "into", "over", "your", "have",
     "how", "what", "why", "when", "https", "http", "www", "com", "org",
     "using", "use", "guide", "docs", "documentation", "javascript",
+    "voi", "cua", "va", "cho", "cac", "mot", "khi", "trong", "khong",
+    "duoc", "ban", "la", "nay", "thi", "nhu", "nhung", "cach", "nguoi",
+    "moi", "sau", "truoc",
 }
 
 
-def _distance(a: list[float], b: list[float]) -> float:
-    return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
-
-
-def kmeans(vectors: list[list[float]], k: int = 2, max_iter: int = 10) -> list[int]:
-    """Simple k-means in pure Python, init centers as farthest-first."""
+def kmeans(vectors: list[list[float]], k: int = 2, n_init: int = 10, random_state: int = 0) -> list[int]:
+    """KMeans via scikit-learn (k-means++ init, deterministic)."""
     if k <= 1 or len(vectors) < k:
         raise ValueError("kmeans: k must be >= 2 with at least k vectors")
-    init = [0]
-    while len(init) < k:
-        best, best_d = 0, -1.0
-        for i, v in enumerate(vectors):
-            d = min(_distance(v, vectors[t]) for t in init)
-            if d > best_d:
-                best, best_d = i, d
-        init.append(best)
-    centers = [list(vectors[t]) for t in init]
+    model = KMeans(n_clusters=k, n_init=n_init, random_state=random_state)
+    labels = model.fit_predict(np.asarray(vectors, dtype=float))
+    return [int(x) for x in labels]
 
-    labels = [0] * len(vectors)
-    for _ in range(max_iter):
-        changed = False
-        new_labels: list[int] = []
-        for v in vectors:
-            c = min(range(k), key=lambda j: _distance(v, centers[j]))
-            new_labels.append(c)
-        if new_labels != labels:
-            labels = new_labels
-            changed = True
-            for j in range(k):
-                group = [vectors[i] for i, lb in enumerate(labels) if lb == j]
-                if group:
-                    centers[j] = [sum(x[dim] for x in group) / len(group)
-                                  for dim in range(len(group[0]))]
-        if not changed:
-            break
-    return labels
+
+def allocate_k(vectors: list[list[float]], k_max: int = 8) -> tuple[list[int], int]:
+    """Chọn K tự động 2..k_max qua silhouette; trả (labels, k) — k=0 = no-split."""
+    n = len(vectors)
+    max_k = min(k_max, n // 2)
+    if max_k < 2:
+        return [0] * n, 0
+    best_labels: list[int] = [0] * n
+    best_k = 0
+    best_silh = -1.0
+    for k in range(2, max_k + 1):
+        labels = kmeans(vectors, k)
+        if len(set(labels)) < 2:
+            continue
+        silh = float(silhouette_score(vectors, labels))
+        if math.isnan(silh) or silh <= best_silh:
+            continue
+        best_silh, best_k, best_labels = silh, k, labels
+    if best_k < 2 or best_silh < MIN_SILHOUETTE:
+        return [0] * n, 0
+    return best_labels, best_k
 
 
 def suggest_names(labels: list[int], titles: list[str], k: int) -> list[str]:
