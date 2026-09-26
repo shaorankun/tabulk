@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bullmq';
-import type Bull from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 interface MissingTab {
@@ -10,6 +9,13 @@ interface MissingTab {
   url: string;
 }
 
+export type RedisClient = {
+  llen(key: string): Promise<number>;
+  del(key: string): Promise<number>;
+};
+
+type BullV4Queue = { client: RedisClient };
+
 @Injectable()
 export class BackfillService {
   constructor(
@@ -17,9 +23,10 @@ export class BackfillService {
     @InjectQueue('embed-jobs') private readonly embedQueue: Queue,
   ) {}
 
-  // @nestjs/bull inject bull v4 Queue (không phải bullmq v6) — raw router là `.client` (ioredis).
-  async queueClient() {
-    return (this.embedQueue as unknown as Bull.Queue).client;
+  // @nestjs/bull inject bull v4 Queue (không phải bullmq v6) — raw redis là `.client` (ioredis).
+  // Cast qua structural type để không phụ thuộc dep `bull` (peer dep của @nestjs/bull, không khai ở package.json).
+  async queueClient(): Promise<RedisClient> {
+    return (this.embedQueue as unknown as BullV4Queue).client;
   }
 
   // Trả tabs thiếu embedding, cursor theo id tăng dần (cuid sortable).
@@ -43,12 +50,17 @@ export class BackfillService {
       const slice = rows.slice(0, take);
 
       await this.embedQueue.addBulk(
-        slice.map((r) => ({ name: 'embed', data: { tabId: r.id, title: r.title, url: r.url } })),
+        slice.map((r) => ({
+          name: 'embed',
+          data: { tabId: r.id, title: r.title, url: r.url },
+          // jobId dedup: re-run khi worker chưa drain xong không enqueue lại job đang nằm trong queue (bull v4 bỏ qua jobId trùng)
+          opts: { jobId: `embed-${r.id}` },
+        })),
       );
       enqueued += slice.length;
 
       if (limit !== undefined && enqueued >= limit) break;
-      cursor = rows[rows.length - 1].id;
+      cursor = slice[slice.length - 1].id;
       if (rows.length < batchSize) break;
     }
 

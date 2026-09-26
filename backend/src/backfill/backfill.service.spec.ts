@@ -31,8 +31,16 @@ describe('BackfillService', () => {
 
     expect(queue.addBulk).toHaveBeenCalledTimes(1);
     expect(queue.addBulk).toHaveBeenCalledWith([
-      { name: 'embed', data: { tabId: 't1', title: 'React hooks', url: 'https://x.com/1' } },
-      { name: 'embed', data: { tabId: 't2', title: '"quoted"', url: 'https://x.com/2' } },
+      {
+        name: 'embed',
+        data: { tabId: 't1', title: 'React hooks', url: 'https://x.com/1' },
+        opts: { jobId: 'embed-t1' },
+      },
+      {
+        name: 'embed',
+        data: { tabId: 't2', title: '"quoted"', url: 'https://x.com/2' },
+        opts: { jobId: 'embed-t2' },
+      },
     ]);
     expect(res).toEqual({ enqueued: 2 });
   });
@@ -44,8 +52,20 @@ describe('BackfillService', () => {
     const res = await svc.enqueueMissingEmbeds({ batchSize: 2 });
 
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+    // cursor của query sau phải là id cuối batch trước (t2)
+    expect(prisma.$queryRaw.mock.calls[1][1]).toBe('t2');
     expect(queue.addBulk).toHaveBeenCalledTimes(2);
     expect(res.enqueued).toBe(3);
+  });
+
+  it('SQL giữ filter embedding IS NULL (không double-enqueue tab đã embed)', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([row(1)]);
+
+    const res = await svc.enqueueMissingEmbeds();
+
+    const query = String.raw(prisma.$queryRaw.mock.calls[0][0] as TemplateStringsArray);
+    expect(query).toMatch(/embedding IS NULL/);
+    expect(res).toEqual({ enqueued: 1 });
   });
 
   it('dừng đúng ở limit dù chưa hết batch', async () => {
