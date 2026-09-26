@@ -403,9 +403,9 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
-        const { session, mode } = await client.splitGroup(token, msg.sessionId, msg.groupId);
+        const split = await client.splitGroup(token, msg.sessionId, msg.groupId);
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
-        return { ok: true, data: { session, mode } };
+        return { ok: true, data: split };
       }
       case 'SEARCH': {
         const token = await getToken();

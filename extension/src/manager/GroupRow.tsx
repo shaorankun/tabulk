@@ -171,15 +171,17 @@ export function GroupRow({
               e.stopPropagation();
               setConfirm({
                 title: 'Tách group?',
-                message: `Tự tách group "${group.name}" thành 2 nhóm theo chủ đề?`,
+                message: `Tự tách group "${group.name}" thành nhiều nhóm theo chủ đề?`,
                 confirmLabel: 'Tách',
                 danger: false,
                 onConfirm: () =>
                   void send({ type: 'GROUP_SPLIT', sessionId, groupId: group.id }).then((res) => {
                     if (res.ok) {
-                      const mode = (res.data as { mode?: SplitResult['mode'] } | undefined)?.mode;
+                      const data = res.data as SplitResult | undefined;
+                      const mode = data?.mode;
                       const modeLabel = mode === 'ai' ? 'AI' : mode === 'keyword' ? 'keyword' : '';
-                      const base = `Đã tách group "${group.name}"`;
+                      const count = data?.groupsCreated ?? 1;
+                      const base = `Đã tách → ${count} nhóm`;
                       toast(modeLabel ? `${base} (${modeLabel})` : base, 'success');
                     } else toast(res.error ?? 'Split failed', 'error');
                   }),

@@ -274,11 +274,14 @@ test('GROUP_SPLIT gọi apiClient.splitGroup và trả { session, mode }', async
   const split: SplitResult = {
     session: { id: 's1', name: 'S', updatedAt: 0, groups: [] },
     mode: 'ai',
+    groupsCreated: 2,
   };
   (client.splitGroup as jest.Mock).mockResolvedValueOnce(split);
   (chrome.storage.local.set as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'GROUP_SPLIT', sessionId: 's1', groupId: 'g1' });
   expect(res).toEqual({ ok: true, data: split });
+  expect(res.ok).toBe(true);
+  if (res.ok) expect((res.data as SplitResult).groupsCreated).toBe(2);
   expect(client.splitGroup).toHaveBeenCalledWith('tok', 's1', 'g1');
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),

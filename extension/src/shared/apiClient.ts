@@ -15,6 +15,7 @@ export interface SyncMergeResult {
 export interface SplitResult {
   session: BackendSession;
   mode: 'ai' | 'keyword';
+  groupsCreated: number;
 }
 
 export interface ApiClient {
