@@ -13,16 +13,14 @@ describe('Split group (e2e)', () => {
   let otherToken: string;
   const uid = Date.now();
 
-  // Mock ai-service /cluster — vector đầu label 0, các vector sau label 1.
-  // Nhờ mock, case "mode ai" không phụ thuộc ai-service có đang chạy hay không.
+  // Mock ai-service /cluster — 6 vector thì ra 3 cụm, ngược lại label 0/1.
   const mockHttp = {
-    post: (_url: string, body: { vectors: number[][] }) =>
-      of({
-        data: {
-          labels: (body?.vectors ?? []).map((_v: number[], i: number) => (i === 0 ? 0 : 1)),
-          names: ['first', 'react'],
-        },
-      }),
+    post: (_url: string, body: { vectors: number[][] }) => {
+      const n = body?.vectors?.length ?? 0;
+      const labels = n >= 6 ? [0, 0, 1, 1, 2, 2] : Array.from({ length: n }, (_v, i) => (i === 0 ? 0 : 1));
+      const names = n >= 6 ? ['', 'react', 'vue'] : ['first', 'react'];
+      return of({ data: { labels, names } });
+    },
   };
 
   beforeAll(async () => {
@@ -124,6 +122,34 @@ describe('Split group (e2e)', () => {
     expect(res.body.mode).toBe('ai');
     expect(res.body.session.id).toBe(sessionId);
     expect(res.body.session.groups.some((g: { name: string }) => g.name === 'react')).toBe(true);
+  });
+
+  it('ai-service trả 3 cụm → 2 group mới, groupsCreated=2', async () => {
+    const { sessionId, groupId } = await newSessionGroup('split k3');
+    await seedTabs(
+      groupId,
+      [
+        { title: 'React hooks guide', url: 'https://react.dev/hooks' },
+        { title: 'React state guide', url: 'https://react.dev/state' },
+        { title: 'Prisma schema', url: 'https://prisma.io/schema' },
+        { title: 'Prisma docs', url: 'https://prisma.io/docs' },
+        { title: 'Vue basics', url: 'https://vuejs.org/basics' },
+        { title: 'Vue router', url: 'https://vuejs.org/router' },
+      ],
+      0.1,
+    );
+
+    const res = await request(app.getHttpServer())
+      .post(`/groups/${groupId}/split`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    expect(res.body.mode).toBe('ai');
+    expect(res.body.groupsCreated).toBe(2);
+    expect(res.body.session.id).toBe(sessionId);
+    expect(res.body.session.groups).toHaveLength(3); // 1 cũ + 2 mới
+    expect(res.body.session.groups.some((g: { name: string }) => g.name === 'react')).toBe(true);
+    expect(res.body.session.groups.some((g: { name: string }) => g.name === 'vue')).toBe(true);
   });
 
   it('không phải owner → 403', async () => {
