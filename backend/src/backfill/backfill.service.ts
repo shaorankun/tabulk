@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bullmq';
+import type Bull from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 interface MissingTab {
@@ -16,9 +17,9 @@ export class BackfillService {
     @InjectQueue('embed-jobs') private readonly embedQueue: Queue,
   ) {}
 
-  // ioredis connection builtin của BullMQ v6 — dùng cho cleanup failed list.
+  // @nestjs/bull inject bull v4 Queue (không phải bullmq v6) — raw router là `.client` (ioredis).
   async queueClient() {
-    return this.embedQueue.getBackend().client;
+    return (this.embedQueue as unknown as Bull.Queue).client;
   }
 
   // Trả tabs thiếu embedding, cursor theo id tăng dần (cuid sortable).
