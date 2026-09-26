@@ -68,6 +68,7 @@ describe('GroupsService.split', () => {
     );
     expect(result.mode).toBe('ai');
     expect(result.session.id).toBe('s1');
+    expect(result.groupsCreated).toBe(1);
   });
 
   it('< 2 tab có embedding → ConflictException', async () => {
@@ -188,6 +189,60 @@ describe('GroupsService.split', () => {
 
     expect(result.mode).toBe('ai');
     expect(prisma.tab.update).toHaveBeenCalledTimes(2);
+    expect(result.groupsCreated).toBe(1);
+  });
+
+  it('ai cluster 3 cụm → tạo 2 group mới, groupsCreated=2', async () => {
+    prisma.group.findUnique.mockResolvedValue(group);
+    (http.post as ReturnType<typeof vi.fn>).mockReturnValueOnce(
+      of({ data: { labels: [0, 0, 1, 1, 2, 2], names: ['', 'react', 'vue'] } }),
+    );
+    prisma.group.create
+      .mockResolvedValueOnce({ id: 'g2', name: 'react', sessionId: 's1' })
+      .mockResolvedValueOnce({ id: 'g3', name: 'vue', sessionId: 's1' });
+    prisma.$queryRaw.mockResolvedValue([
+      { id: 't1', title: 'A', vector: '[0.1,0.0]' },
+      { id: 't2', title: 'B', vector: '[0.2,0.0]' },
+      { id: 't3', title: 'C', vector: '[1.0,1.0]' },
+      { id: 't4', title: 'D', vector: '[1.1,1.0]' },
+      { id: 't5', title: 'E', vector: '[2.0,2.0]' },
+      { id: 't6', title: 'F', vector: '[2.1,2.0]' },
+    ]);
+
+    const result = await service.split('g1', 'u1');
+
+    expect(prisma.group.create).toHaveBeenCalledTimes(2);
+    expect(prisma.group.create).toHaveBeenCalledWith({
+      data: { name: 'react', sessionId: 's1' },
+    });
+    expect(prisma.group.create).toHaveBeenCalledWith({
+      data: { name: 'vue', sessionId: 's1' },
+    });
+    expect(prisma.tab.update).toHaveBeenCalledTimes(4);
+    expect(result.mode).toBe('ai');
+    expect(result.groupsCreated).toBe(2);
+  });
+
+  it('ai cluster 3 cụm nhưng names thiếu → fallback keyword, KHÔNG crash', async () => {
+    prisma.group.findUnique.mockResolvedValue(group);
+    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
+    prisma.tab.findMany.mockResolvedValue([
+      { id: 't1', title: 'Youtube music', groupId: 'g1' },
+      { id: 't2', title: 'Youtube tutorial', groupId: 'g1' },
+      { id: 't3', title: 'Prisma schema', groupId: 'g1' },
+      { id: 't4', title: 'Prisma docs', groupId: 'g1' },
+    ]);
+    (http.post as ReturnType<typeof vi.fn>).mockReturnValueOnce(
+      of({ data: { labels: [0, 1, 1, 2, 2, 3], names: ['', 'react'] } }),
+    );
+
+    const result = await service.split('g1', 'u1');
+
+    expect(result.mode).toBe('keyword');
+    expect(result.groupsCreated).toBe(1);
+    expect(prisma.group.create).toHaveBeenCalledWith({
+      data: { name: 'youtube', sessionId: 's1' },
+    });
   });
 
   it('group không tồn tại → NotFoundException', async () => {

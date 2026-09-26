@@ -56,8 +56,7 @@ export class GroupsService {
       { id: string; title: string; vector: string }[]
     >`SELECT id, title, embedding::text AS vector FROM "Tab" WHERE "groupId" = ${groupId} AND embedding IS NOT NULL`;
 
-    let targets: { id: string }[] = [];
-    let groupName: string | null = null;
+    const createdGroups: { id: string }[] = [];
     let mode: 'ai' | 'keyword' = 'keyword';
 
     if (rows.length >= 2) {
@@ -74,38 +73,63 @@ export class GroupsService {
             titles,
           }),
         );
-        if (!Array.isArray(data.labels)) throw new Error('cluster trả dữ liệu không hợp lệ');
+        if (!Array.isArray(data.labels) || data.labels.length !== rows.length) {
+          throw new Error('cluster trả dữ liệu không hợp lệ');
+        }
+        const distinct = [...new Set(data.labels)];
+        const clusterIds = distinct.filter((lb) => lb > 0);
+        if (
+          clusterIds.length > 0 &&
+          (!Array.isArray(data.names) || data.names.length < distinct.length)
+        ) {
+          throw new Error('cluster trả names không khớp số cụm');
+        }
 
-        targets = rows.filter((_, i) => data.labels[i] === 1);
-        groupName = data.names?.[1] ?? null;
+        let seq = (await this.prisma.group.count({
+          where: { sessionId: group.sessionId },
+        })) ?? 0;
+        for (const j of clusterIds) {
+          const moved = rows.filter((_, i) => data.labels[i] === j);
+          if (moved.length === 0) continue;
+          seq += 1;
+          const created = await this.prisma.group.create({
+            data: { name: data.names?.[j] || `Tach ${seq}`, sessionId: group.sessionId },
+          });
+          createdGroups.push(created);
+          for (const { id } of moved) {
+            await this.prisma.tab.update({ where: { id }, data: { groupId: created.id } });
+          }
+        }
       } catch {
-        // ai-service lỗi / không khả dụng → fallback keyword local
+        // ai-service lỗi / dữ liệu không hợp lệ → fallback keyword local
       }
     }
 
-    if (targets.length > 0) {
+    if (createdGroups.length === 0) {
+      const fallback = await this.splitByKeyword(groupId);
+      const created = await this.prisma.group.create({
+        data: {
+          name:
+            fallback.groupName ||
+            `Tach ${(await this.prisma.group.count({
+              where: { sessionId: group.sessionId },
+            })) + 1}`,
+          sessionId: group.sessionId,
+        },
+      });
+      createdGroups.push(created);
+      for (const { id } of fallback.targets) {
+        await this.prisma.tab.update({ where: { id }, data: { groupId: created.id } });
+      }
+    } else {
       mode = 'ai';
     }
 
-    if (targets.length === 0) {
-      const fallback = await this.splitByKeyword(groupId);
-      targets = fallback.targets;
-      groupName = fallback.groupName;
-    }
-
-    groupName = groupName || `Tach ${(await this.prisma.group.count({
-      where: { sessionId: group.sessionId },
-    })) + 1}`;
-
-    const created = await this.prisma.group.create({
-      data: { name: groupName, sessionId: group.sessionId },
-    });
-
-    for (const { id } of targets) {
-      await this.prisma.tab.update({ where: { id }, data: { groupId: created.id } });
-    }
-
-    return { session: await this.sessions.findOne(group.sessionId, userId), mode };
+    return {
+      session: await this.sessions.findOne(group.sessionId, userId),
+      mode,
+      groupsCreated: createdGroups.length,
+    };
   }
 
   private async splitByKeyword(groupId: string) {
