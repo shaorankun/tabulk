@@ -26,12 +26,16 @@ export class SearchService {
       const vectorStr = `[${data.vector.join(',')}]`;
 
       vectorHits = await this.prisma.$queryRaw<{ id: string; title: string; url: string; distance: number }[]>`
-        SELECT t.id, t.title, t.url,
-               (t.embedding <=> ${vectorStr}::vector) AS distance
-        FROM "Tab" t
-        JOIN "Group" g ON t."groupId" = g.id
-        WHERE g."sessionId" = ${sessionId}
-          AND t.embedding IS NOT NULL
+        WITH "session_tabs" AS MATERIALIZED (
+          SELECT t.id, t.title, t.url, t.embedding
+          FROM "Tab" t
+          JOIN "Group" g ON t."groupId" = g.id
+          WHERE g."sessionId" = ${sessionId}
+            AND t.embedding IS NOT NULL
+        )
+        SELECT id, title, url,
+               (embedding <=> ${vectorStr}::vector) AS distance
+        FROM "session_tabs"
         ORDER BY distance ASC
         LIMIT 10
       `;

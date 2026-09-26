@@ -67,6 +67,20 @@ describe('SearchService', () => {
     expect(res).toEqual([kwRow]);
   });
 
+  it('vector query dùng MATERIALIZED CTE — lọc session trước, ORDER BY distance bên ngoài (tránh HNSW approximate trả thiếu)', async () => {
+    mockPrisma.$queryRaw.mockResolvedValueOnce([{ id: 't1', distance: 0.1 }]);
+
+    await service.search('sess-1', 'user-1', 'youtube');
+
+    const [args] = mockPrisma.$queryRaw.mock.calls[0];
+    const query = String.raw(args as unknown as TemplateStringsArray);
+    expect(query).toMatch(/AS MATERIALIZED/);
+    const ctePos = query.indexOf('AS MATERIALIZED');
+    const orderPos = query.indexOf('ORDER BY', ctePos);
+    expect(orderPos).toBeGreaterThan(-1);
+    expect(query.slice(ctePos, orderPos)).toMatch(/sessionId/);
+  });
+
   it('vector có kết quả → KHÔNG chạy fallback keyword', async () => {
     const vecRow = { id: 't1', title: 'A', url: 'https://a.com', distance: 0.1 };
     mockPrisma.$queryRaw.mockReset();
