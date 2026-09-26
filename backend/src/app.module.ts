@@ -10,6 +10,7 @@ import { TabsModule } from './tabs/tabs.module.js';
 import { AiClientModule } from './ai-client/ai-client.module.js';
 import { SyncModule } from './sync/sync.module.js';
 import { SearchModule } from './search/search.module.js';
+import { BackfillModule } from './backfill/backfill.module.js';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 
 @Module({
@@ -27,6 +28,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
     AiClientModule,
     SyncModule,
     SearchModule,
+    BackfillModule,
   ],
   providers: [
     {
