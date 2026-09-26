@@ -13,7 +13,7 @@ class ClusterRequest(BaseModel):
 
     vectors: list[list[float]] = Field(description="Embedding vectors, one per tab")
     titles: list[str] = Field(description="Tab titles, aligned with vectors")
-    k: int = Field(default=2, ge=2, le=8, description="Number of clusters")
+    k: int | None = Field(default=None, ge=2, le=8, description="Optional; auto-selected when omitted")
 
 
 class ClusterResponse(BaseModel):
@@ -41,6 +41,10 @@ def cluster(
     svc: Annotated[object, Depends(get_clustering_service)],
 ) -> ClusterResponse:
     _validate(req)
-    labels = svc.kmeans(req.vectors, k=req.k)
-    names = svc.suggest_names(labels, req.titles, req.k)
+    labels = (
+        svc.allocate_k(req.vectors)[0] if req.k is None else svc.kmeans(req.vectors, k=req.k)
+    )
+    if len(set(labels)) <= 1:
+        return ClusterResponse(labels=labels, names=[""])
+    names = svc.suggest_names(labels, req.titles, len(set(labels)))
     return ClusterResponse(labels=labels, names=names)
