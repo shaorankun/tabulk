@@ -107,6 +107,5 @@ History plan embed pipeline fix (2026-09-26, subagent-driven, 6 task + fix wave,
 - Backlog mới: BullMQ failed list 156 jobs cũ (embed 401) + ~74k tabs chờ backfill → đề xuất plan nhỏ riêng.
 
 ## Đang nợ / chưa làm (thứ tự ưu tiên)
-1. Giai đoạn 2 (close-clean vs close-restorable) HOÀN THÀNH 2026-09-24, plan: docs/superpowers/plans/2026-09-24-tab-close.md.
-   Còn lại: đề lại mô hình AI split group.
-2. Sau Giai đoạn 2 → **đề mô hình AI service split group lại** (cải tiến model/k-means cho split — user yêu cầu quay lại sau).
+1. AI auto-split v2 HOÀN THÀNH 2026-09-26 — plan: docs/superpowers/plans/2026-09-26-split-v2.md, spec: docs/superpowers/specs/2026-09-26-split-v2-design.md.
+   Backlog còn lại: BullMQ failed list 156 jobs cũ (embed 401) + ~74k tabs chờ backfill (plan: docs/superpowers/plans/2026-09-26-embed-backfill.md).
