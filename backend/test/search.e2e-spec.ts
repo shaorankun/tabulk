@@ -51,18 +51,19 @@ describe('Search (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ name: 'G' });
 
+    // Seed tab trực tiếp qua Prisma (KHÔNG qua POST /groups/:id/tabs) để không
+    // enqueue job embed — worker thật (docker compose) sẽ embed nếu dùng HTTP.
+    const t1 = await prisma.tab.create({
+      data: { title: 'YouTube', url: 'https://youtube.com', groupId: grp.body.id },
+      select: { id: true },
+    });
+    seededTabId = t1.id;
+
+    await prisma.tab.create({
+      data: { title: 'Pending tab', url: 'https://pending.example.com', groupId: grp.body.id },
+    });
+
     // Tab có embedding (seed vector trực tiếp) + tab chưa embed (null -> phải bị skip)
-    const t1 = await request(app.getHttpServer())
-      .post(`/groups/${grp.body.id}/tabs`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ title: 'YouTube', url: 'https://youtube.com' });
-    seededTabId = t1.body.id;
-
-    await request(app.getHttpServer())
-      .post(`/groups/${grp.body.id}/tabs`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ title: 'Pending tab', url: 'https://pending.example.com' });
-
     await prisma.$executeRaw`
       UPDATE "Tab" SET embedding = ${`[${Array.from({ length: 384 }, () => 0.1).join(',')}]`}::vector
       WHERE id = ${seededTabId}
