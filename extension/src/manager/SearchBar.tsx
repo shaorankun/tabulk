@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BackendSession } from '../shared/types';
+import { useI18n } from '../shared/i18n/I18nProvider';
 import { send } from './service';
 
 type Status = 'idle' | 'searching' | 'done' | 'error';
@@ -21,6 +22,7 @@ export function SearchBar({
   const [error, setError] = useState('');
   const [failed, setFailed] = useState<Set<string>>(new Set());
   const lastQ = useRef('');
+  const { t } = useI18n();
 
   const favByUrl = useMemo(() => {
     const map = new Map<string, string>();
@@ -67,18 +69,18 @@ export function SearchBar({
     <div className="search-bar">
       <input
         type="search"
-        placeholder="Tìm tab trong session…"
-        aria-label="Tìm tab"
+        placeholder={t('search.placeholder')}
+        aria-label={t('search.aria')}
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
       {status !== 'idle' && (
         <div className={`search-status ${status}`} role="status" aria-live="polite">
-          {status === 'searching' && <span className="muted">Đang tìm…</span>}
+          {status === 'searching' && <span className="muted">{t('search.searching')}</span>}
           {status === 'done' && results.length === 0 && (
-            <span className="muted">Không có kết quả cho "{q.trim()}"</span>
+            <span className="muted">{t('search.noResults', { query: q.trim() })}</span>
           )}
-          {status === 'error' && <span className="search-error">Lỗi: {error}</span>}
+          {status === 'error' && <span className="search-error">{t('search.failed', { error })}</span>}
         </div>
       )}
       {status === 'done' && results.length > 0 && (
@@ -103,7 +105,7 @@ export function SearchBar({
                 <button
                   type="button"
                   className="search-title"
-                  title={`Hiện tab "${r.title}" trong session`}
+                  title={t('search.revealAria', { title: r.title })}
                   onClick={() => onReveal?.(r.id)}
                 >
                   {r.title}

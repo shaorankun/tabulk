@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { BackendGroup, BackendTab } from '../shared/types';
+import { useI18n } from '../shared/i18n/I18nProvider';
 import { send } from './service';
 
 export function TabRow({
@@ -24,6 +25,7 @@ export function TabRow({
   keep?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+  const { t } = useI18n();
 
   const moveTo = (target: string) => {
     if (target === groupId) return;
@@ -57,7 +59,7 @@ export function TabRow({
       <span className={`status${open ? '' : ' closed'}`}>
         <span
           className={`dot${open ? ' live' : keep ? '' : ' muted'}`}
-          aria-label={open ? 'đang mở' : 'đã đóng, đã lưu'}
+          aria-label={open ? t('tab.statusOpen') : t('tab.statusClosedSaved')}
         />
       </span>
       <span className="title-grow">
@@ -69,7 +71,7 @@ export function TabRow({
       <span className="actions">
         {groups.length > 1 && (
           <select
-            aria-label="Move tab to group"
+            aria-label={t('tab.moveAria')}
             value={groupId}
             onChange={(e) => moveTo(e.target.value)}
             onClick={(e) => e.stopPropagation()}
@@ -85,8 +87,8 @@ export function TabRow({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Restore tab"
-            title="Restore tab"
+            aria-label={t('tab.restoreAria')}
+            title={t('tab.restoreAria')}
             onClick={() => void send({ type: 'RESTORE_TABS', urls: [tab.url] })}
           >
             <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
@@ -98,8 +100,8 @@ export function TabRow({
         <button
           type="button"
           className={`icon-btn${keep ? ' active' : ''}`}
-          aria-label={keep ? 'Bỏ giữ lại khi đóng' : 'Giữ lại khi đóng'}
-          title={keep ? 'Bỏ giữ lại khi đóng' : 'Giữ lại khi đóng'}
+          aria-label={keep ? t('tab.keepOff') : t('tab.keepOn')}
+          title={keep ? t('tab.keepOff') : t('tab.keepOn')}
           aria-pressed={keep}
           onClick={() => void send({ type: 'TAB_KEEP', url: tab.url, keep: !keep })}
         >
@@ -111,8 +113,8 @@ export function TabRow({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Đóng & giữ"
-            title="Đóng & giữ (restorable)"
+            aria-label={t('tab.closeAndKeepAria')}
+            title={t('tab.closeAndKeepTitle')}
             onClick={() => void send({ type: 'TAB_CLOSE_KEEP', url: tab.url })}
           >
             <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
@@ -125,8 +127,8 @@ export function TabRow({
         <button
           type="button"
           className="icon-btn"
-          aria-label="Remove tab"
-          title="Remove tab"
+          aria-label={t('tab.removeAria')}
+          title={t('tab.removeAria')}
           onClick={() => void send({ type: 'TAB_DELETE', id: tab.id })}
         >
           <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">

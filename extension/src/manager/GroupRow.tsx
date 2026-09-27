@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { BackendGroup } from '../shared/types';
 import type { SplitResult } from '../shared/apiClient';
+import { useI18n } from '../shared/i18n/I18nProvider';
 import { TabRow } from './TabRow';
 import { send } from './service';
 import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
 import { toast } from '../shared/toast';
+
+/** Which group action is waiting for confirmation. Never holds translated text. */
+type PendingAction = 'close' | 'split' | 'delete';
 
 export function GroupRow({
   group,
@@ -24,29 +28,30 @@ export function GroupRow({
   revealNonce?: number;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
+  const [pending, setPending] = useState<PendingAction | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [moving, setMoving] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [targetGroup, setTargetGroup] = useState('');
   const [flashId, setFlashId] = useState<string | null>(null);
-  const live = group.tabs.some((t) => openUrls.includes(t.url));
+  const { t } = useI18n();
+  const live = group.tabs.some((tab) => openUrls.includes(tab.url));
 
   useEffect(() => {
     if (!revealTabId) return;
-    if (!group.tabs.some((t) => t.id === revealTabId)) return;
+    if (!group.tabs.some((tab) => tab.id === revealTabId)) return;
     setExpanded(true);
     setFlashId(revealTabId);
     requestAnimationFrame(() => {
       const el = document.querySelector(`[data-tab-id="${revealTabId}"]`);
       el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     });
-    const t = setTimeout(() => setFlashId(null), 1500);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setFlashId(null), 1500);
+    return () => clearTimeout(timer);
   }, [revealTabId, revealNonce, group]);
 
   const otherGroups = groups.filter((g) => g.id !== group.id);
-  const selectedTabs = group.tabs.filter((t) => selected.includes(t.id));
+  const selectedTabs = group.tabs.filter((tab) => selected.includes(tab.id));
   const target = targetGroup || otherGroups[0]?.id || '';
 
   function toggleSelected(id: string) {
@@ -55,11 +60,51 @@ export function GroupRow({
 
   function doMove() {
     if (!target) return;
-    for (const t of selectedTabs) {
-      void send({ type: 'TAB_MOVE', id: t.id, groupId: target });
+    for (const tab of selectedTabs) {
+      void send({ type: 'TAB_MOVE', id: tab.id, groupId: target });
     }
     setSelected([]);
     setMoving(false);
+  }
+
+  // Derived here, not in the click handler: state holds only which action is pending, so a
+  // language change re-derives the title, the message and the confirm label while the dialog
+  // is open instead of leaving them in the language it was opened in.
+  let confirm: ConfirmSpec | null = null;
+  if (pending === 'close') {
+    confirm = {
+      title: t('group.closeConfirmTitle'),
+      message: t('group.closeConfirmMessage', { name: group.name }),
+      confirmLabel: t('group.closeConfirmLabel'),
+      danger: false,
+      onConfirm: () => send({ type: 'CLOSE_TO_SAVE', sessionId, groupId: group.id }),
+    };
+  } else if (pending === 'split') {
+    confirm = {
+      title: t('group.splitConfirmTitle'),
+      message: t('group.splitConfirmMessage', { name: group.name }),
+      confirmLabel: t('group.splitConfirmLabel'),
+      danger: false,
+      onConfirm: () =>
+        void send({ type: 'GROUP_SPLIT', sessionId, groupId: group.id }).then((res) => {
+          if (res.ok) {
+            const data = res.data as SplitResult | undefined;
+            const mode = data?.mode;
+            const modeLabel = mode === 'ai' ? 'AI' : mode === 'keyword' ? 'keyword' : '';
+            const count = data?.groupsCreated ?? 1;
+            const base = t('group.splitDone', { count });
+            toast(modeLabel ? `${base} (${modeLabel})` : base, 'success');
+          } else toast(res.error ?? 'Split failed', 'error');
+        }),
+    };
+  } else if (pending === 'delete') {
+    confirm = {
+      title: t('group.deleteConfirmTitle'),
+      message: t('group.deleteConfirmMessage', { name: group.name, count: group.tabs.length }),
+      confirmLabel: t('group.deleteConfirmLabel'),
+      danger: true,
+      onConfirm: () => void send({ type: 'GROUP_DELETE', id: group.id }),
+    };
   }
 
   return (
@@ -83,7 +128,7 @@ export function GroupRow({
             <input
               autoFocus
               defaultValue={group.name}
-              aria-label="Group name"
+              aria-label={t('manager.groupNameAria')}
               onClick={(e) => e.stopPropagation()}
               onBlur={() => setEditingName(false)}
               onKeyDown={(e) => {
@@ -99,7 +144,7 @@ export function GroupRow({
           ) : (
             <span
               className="group-name-label"
-              title="Đổi tên"
+              title={t('common.rename')}
               role="button"
               tabIndex={0}
               onClick={(e) => {
@@ -129,17 +174,11 @@ export function GroupRow({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Close group"
-            title="Close group"
+            aria-label={t('group.closeAria')}
+            title={t('group.closeAria')}
             onClick={(e) => {
               e.stopPropagation();
-              setConfirm({
-                title: 'Đóng group?',
-                message: `Đóng tab đã sửa của group "${group.name}" để lưu?`,
-                confirmLabel: 'Đóng để lưu',
-                danger: false,
-                onConfirm: () => send({ type: 'CLOSE_TO_SAVE', sessionId, groupId: group.id }),
-              });
+              setPending('close');
             }}
           >
             <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
@@ -150,8 +189,8 @@ export function GroupRow({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Restore group"
-            title="Restore group"
+            aria-label={t('group.restoreAria')}
+            title={t('group.restoreAria')}
             onClick={(e) => {
               e.stopPropagation();
               void send({ type: 'RESTORE', sessionId, mode: 'missing' });
@@ -165,27 +204,11 @@ export function GroupRow({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Split group"
-            title="Split group"
+            aria-label={t('group.splitAria')}
+            title={t('group.splitAria')}
             onClick={(e) => {
               e.stopPropagation();
-              setConfirm({
-                title: 'Tách group?',
-                message: `Tự tách group "${group.name}" thành nhiều nhóm theo chủ đề?`,
-                confirmLabel: 'Tách',
-                danger: false,
-                onConfirm: () =>
-                  void send({ type: 'GROUP_SPLIT', sessionId, groupId: group.id }).then((res) => {
-                    if (res.ok) {
-                      const data = res.data as SplitResult | undefined;
-                      const mode = data?.mode;
-                      const modeLabel = mode === 'ai' ? 'AI' : mode === 'keyword' ? 'keyword' : '';
-                      const count = data?.groupsCreated ?? 1;
-                      const base = `Đã tách → ${count} nhóm`;
-                      toast(modeLabel ? `${base} (${modeLabel})` : base, 'success');
-                    } else toast(res.error ?? 'Split failed', 'error');
-                  }),
-              });
+              setPending('split');
             }}
           >
             <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
@@ -196,17 +219,11 @@ export function GroupRow({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Delete group"
-            title="Delete group"
+            aria-label={t('group.deleteAria')}
+            title={t('group.deleteAria')}
             onClick={(e) => {
               e.stopPropagation();
-              setConfirm({
-                title: 'Xóa group?',
-                message: `Xóa group "${group.name}" cùng ${group.tabs.length} tab đã lưu?`,
-                confirmLabel: 'Xóa group',
-                danger: true,
-                onConfirm: () => void send({ type: 'GROUP_DELETE', id: group.id }),
-              });
+              setPending('delete');
             }}
           >
             <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
@@ -217,8 +234,8 @@ export function GroupRow({
             <button
               type="button"
               className="icon-btn"
-              aria-label="Move to group"
-              title="Move tabs to another group"
+              aria-label={t('group.moveAria')}
+              title={t('group.moveTitle')}
               aria-pressed={moving}
               onClick={(e) => {
                 e.stopPropagation();
@@ -249,10 +266,10 @@ export function GroupRow({
       </div>
       {moving && otherGroups.length > 0 && (
         <div className="move-panel" onClick={(e) => e.stopPropagation()}>
-          <span className="move-hint">Chọn tab ở list trên, rồi:</span>
+          <span className="move-hint">{t('group.moveHint')}</span>
           <div className="move-actions">
             <select
-              aria-label="Chọn group đích"
+              aria-label={t('group.moveTargetAria')}
               value={target}
               onChange={(e) => setTargetGroup(e.target.value)}
             >
@@ -263,30 +280,30 @@ export function GroupRow({
               ))}
             </select>
             <button type="button" className="primary" disabled={selectedTabs.length === 0} onClick={doMove}>
-              Move {selectedTabs.length} tab
+              {t('group.moveSubmit', { count: selectedTabs.length })}
             </button>
           </div>
         </div>
       )}
       {expanded && (
         <ul className="tab-list">
-          {group.tabs.map((t) => (
+          {group.tabs.map((tab) => (
             <TabRow
-              key={t.id}
-              tab={t}
-              open={openUrls.includes(t.url)}
-              keep={keepUrls.includes(t.url)}
+              key={tab.id}
+              tab={tab}
+              open={openUrls.includes(tab.url)}
+              keep={keepUrls.includes(tab.url)}
               groupId={group.id}
               groups={groups}
               moving={moving}
-              checked={selected.includes(t.id)}
+              checked={selected.includes(tab.id)}
               onCheck={toggleSelected}
-              flash={flashId === t.id}
+              flash={flashId === tab.id}
             />
           ))}
         </ul>
       )}
-      {confirm && <ConfirmDialog spec={confirm} onCancel={() => setConfirm(null)} />}
+      {confirm && <ConfirmDialog spec={confirm} onCancel={() => setPending(null)} />}
     </div>
   );
 }
