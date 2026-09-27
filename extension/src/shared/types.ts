@@ -32,6 +32,7 @@ export interface Settings {
   apiBaseUrl: string;
   onboardingDone: boolean;
   theme: 'light' | 'dark' | 'system';
+  lang: 'vi' | 'en';
 }
 
 export interface WindowBinding {

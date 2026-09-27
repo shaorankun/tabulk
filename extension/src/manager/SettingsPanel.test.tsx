@@ -9,6 +9,7 @@ const settings = {
   apiBaseUrl: 'http://localhost:3000',
   onboardingDone: true,
   theme: 'system' as const,
+  lang: 'vi' as const,
 };
 
 beforeEach(() => {

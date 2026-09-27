@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS: Settings = {
   apiBaseUrl: 'http://localhost:3000',
   onboardingDone: false,
   theme: 'system',
+  lang: 'vi',
 };
 
 export async function getSettings(): Promise<Settings> {
@@ -72,3 +73,14 @@ export const getClosedSince = async (): Promise<Record<string, number>> => {
 export const setClosedSince = async (m: Record<string, number>) => {
   await chrome.storage.local.set({ closedSince: m });
 };
+
+export function onSettingsChanged(listener: () => void): () => void {
+  const handler = (
+    changes: Record<string, chrome.storage.StorageChange>,
+    areaName: string,
+  ) => {
+    if (areaName === 'sync' && changes.settings) listener();
+  };
+  chrome.storage.onChanged.addListener(handler);
+  return () => chrome.storage.onChanged.removeListener(handler);
+}
