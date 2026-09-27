@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { getSettings, onSettingsChanged } from '../storage';
+import { getSettings, onSettingsChanged, DEFAULT_SETTINGS } from '../storage';
 import { translate, type Params } from './translate';
 import type { Lang, MessageKey } from './messages';
 
@@ -27,10 +27,17 @@ export function I18nProvider({ children, fallback }: I18nProviderProps) {
   const [lang, setLang] = useState<Lang | null>(null);
 
   useEffect(() => {
-    void getSettings().then((s) => setLang(s.lang));
-    return onSettingsChanged(() => {
-      void getSettings().then((s) => setLang(s.lang));
-    });
+    // A rejected read must not leave the gate shut: an unreachable storage area would pin
+    // the fallback on screen forever, with none of the app's own error handling in front of
+    // it. Fail open to the default language instead, read from the same place getSettings()
+    // merges it, so the default cannot drift from the one the settings layer documents.
+    const read = () => {
+      void getSettings()
+        .then((s) => setLang(s.lang))
+        .catch(() => setLang(DEFAULT_SETTINGS.lang));
+    };
+    read();
+    return onSettingsChanged(read);
   }, []);
 
   useEffect(() => {

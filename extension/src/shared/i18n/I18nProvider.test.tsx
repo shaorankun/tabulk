@@ -1,6 +1,7 @@
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { I18nProvider, useI18n } from './I18nProvider';
 import { emitChange } from '../../test/mockStorage';
+import { DEFAULT_SETTINGS } from '../storage';
 
 function Probe() {
   const { lang, t } = useI18n();
@@ -108,6 +109,20 @@ describe('I18nProvider', () => {
       </I18nProvider>,
     );
     await waitFor(() => expect(document.documentElement.lang).toBe('en'));
+  });
+
+  it('opens the gate in the default language when the settings read fails', async () => {
+    (chrome.storage.sync.get as jest.Mock).mockRejectedValueOnce(new Error('storage unavailable'));
+    render(
+      <I18nProvider fallback={<span data-testid="boot">…</span>}>
+        <Probe />
+      </I18nProvider>,
+    );
+    // A rejected read must not pin the fallback on screen: the children have to paint, in
+    // whichever catalog the defaults name, or the whole UI hangs with no way out.
+    expect(await screen.findByTestId('label')).toHaveTextContent('Hủy');
+    expect(screen.getByTestId('lang')).toHaveTextContent(DEFAULT_SETTINGS.lang);
+    expect(screen.queryByTestId('boot')).toBeNull();
   });
 });
 

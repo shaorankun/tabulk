@@ -7,7 +7,7 @@ jest.mock('../styles.css', () => ({}));
 // sees on the popup's first frame.
 const pending = () => new Promise(() => {});
 
-test('first paint trước khi biết ngôn ngữ → hiện shell loading, app sau provider chưa mount', async () => {
+test('first paint before the language is known shows the loading shell, with nothing behind the gate mounted', async () => {
   document.body.innerHTML = '<div id="root"></div>';
   (chrome.storage.sync.get as jest.Mock).mockReturnValue(pending());
   (chrome.runtime.sendMessage as jest.Mock).mockClear();

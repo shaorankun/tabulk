@@ -59,7 +59,7 @@ it('renders a language select bound to settings.lang', () => {
 
 it('dispatches SET_SETTING when the language changes', async () => {
   const send = jest.fn(() => Promise.resolve({ ok: true }));
-  jest.mocked(managerService.send).mockImplementation(send as never);
+  jest.mocked(managerService.send).mockImplementationOnce(send as never);
   render(<SettingsPanel settings={{ ...settings, lang: 'vi' }} />);
   fireEvent.change(screen.getByRole('combobox', { name: /ngôn ngữ|language/i }), {
     target: { value: 'en' },
