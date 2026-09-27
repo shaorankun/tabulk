@@ -14,7 +14,7 @@ build/
 .next/
 out/
 
-# Environment variables — KHÔNG BAO GIỜ COMMIT
+# Environment variables — NEVER COMMIT
 .env
 .env.local
 .env.*.local
@@ -50,7 +50,10 @@ venv/
 .mypy_cache/
 
 # Prisma
-# (schema.prisma và migrations cần commit — không ignore)
+# (schema.prisma and migrations must be committed — do not ignore)
+
+# Worktrees (SDD isolated workspaces)
+/.worktrees/
 
 # Docker volumes (local data)
 pgdata/
