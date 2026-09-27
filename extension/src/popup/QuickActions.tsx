@@ -2,8 +2,10 @@ import { useState } from 'react';
 import type { StatePayload } from '../shared/protocol';
 import type { UiToSw } from '../shared/protocol';
 import { toast } from '../shared/toast';
+import { useI18n } from '../shared/i18n/I18nProvider';
 
 export function QuickActions({ state }: { state: StatePayload }) {
+  const { t } = useI18n();
   const [syncing, setSyncing] = useState(false);
   const dirtyBinding = state.bindings.find((b) => b.dirty) ?? state.bindings[0];
   const lastSyncAt = dirtyBinding?.lastSyncAt ?? null;
@@ -45,8 +47,8 @@ export function QuickActions({ state }: { state: StatePayload }) {
     setSyncing(true);
     const r = await sendP({ type: 'CAPTURE_NOW' });
     setSyncing(false);
-    if (r?.ok) toast('Đã đồng bộ session', 'success');
-    else toast('Sync thất bại', 'error');
+    if (r?.ok) toast(t('popup.syncDone'), 'success');
+    else toast(t('popup.syncFailed'), 'error');
   };
 
   const handleRestore = async () => {
@@ -67,8 +69,8 @@ export function QuickActions({ state }: { state: StatePayload }) {
 
   return (
     <div className="quick-actions">
-      {lastSyncAt === null && <span className="badge bad">chưa sync</span>}
-      <button className="primary" disabled={syncing} onClick={() => void handleSyncNow()}>{syncing ? 'Syncing…' : 'Sync now'}</button>
+      {lastSyncAt === null && <span className="badge bad">{t('popup.notSynced')}</span>}
+      <button className="primary" disabled={syncing} onClick={() => void handleSyncNow()}>{syncing ? t('popup.syncing') : t('popup.syncNow')}</button>
       <button onClick={() => void handleRestore()}>Restore missing</button>
       <button onClick={() => void handleCloseToSave()}>Close-to-save</button>
       <button onClick={() => send({ type: 'OPEN_MANAGER' })}>Open manager</button>

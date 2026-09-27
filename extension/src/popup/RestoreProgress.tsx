@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { RestoreCursor } from '../shared/types';
+import { useI18n } from '../shared/i18n/I18nProvider';
 
 export function RestoreProgress() {
+  const { t } = useI18n();
   const [cursor, setCursor] = useState<RestoreCursor | null>(null);
 
   useEffect(() => {
@@ -22,10 +24,10 @@ export function RestoreProgress() {
 
   return (
     <div className="restore-progress" role="status">
-      <span aria-label="Progress">Khôi phục {cursor.tabCursor} / {cursor.total}</span>
+      <span aria-label={t('popup.progressAria')}>{t('popup.restoreProgress', { cursor: cursor.tabCursor, total: cursor.total })}</span>
       <progress max={cursor.total} value={cursor.tabCursor} />
       <button type="button" onClick={() => void chrome.runtime.sendMessage?.({ type: 'RESTORE_CANCEL' }, () => undefined)}>
-        Hủy
+        {t('common.cancel')}
       </button>
     </div>
   );

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import type { UiToSw } from '../shared/protocol';
+import { useI18n } from '../shared/i18n/I18nProvider';
 
 export function AuthForm() {
+  const { t } = useI18n();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -13,7 +15,7 @@ export function AuthForm() {
       email,
       password,
     } as UiToSw)) as { ok: boolean; error?: string };
-    if (!res.ok) setError(res.error ?? 'Lỗi');
+    if (!res.ok) setError(res.error ?? t('auth.genericError'));
   }
 
   return (
@@ -35,19 +37,19 @@ export function AuthForm() {
         />
       </label>
       <label>
-        Mật khẩu
+        {t('auth.password')}
         <input
           type="password"
-          aria-label="Mật khẩu"
+          aria-label={t('auth.password')}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
         />
       </label>
       <div className="auth-actions">
-        <button type="submit">Đăng nhập</button>
+        <button type="submit">{t('auth.login')}</button>
         <button type="button" onClick={() => void submit('AUTH_REGISTER')}>
-          Đăng ký
+          {t('auth.register')}
         </button>
       </div>
       {error && <p className="auth-error">{error}</p>}

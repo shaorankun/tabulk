@@ -5,6 +5,7 @@ import { QuickActions } from './QuickActions';
 import { SessionList } from './SessionList';
 import { RestoreProgress } from './RestoreProgress';
 import { useTheme } from '../shared/useTheme';
+import { useI18n } from '../shared/i18n/I18nProvider';
 
 function send<T>(msg: UiToSw): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -23,6 +24,7 @@ export function PopupLoading() {
 
 export function App() {
   const [state, setState] = useState<StatePayload | null>(null);
+  const { t } = useI18n();
 
   useTheme(state?.settings.theme ?? 'system');
 
@@ -31,7 +33,7 @@ export function App() {
       const res = await send<{ ok: boolean; data?: StatePayload; error?: string }>({ type: 'GET_STATE' });
       if (res.ok && res.data) setState(res.data);
     } catch {
-      // SW restart giữa chừng khiến sendMessage reject — giữ nguyên state cũ
+      // The SW can restart mid-call, which rejects sendMessage — keep the previous state
     }
   }, []);
 
@@ -59,20 +61,20 @@ export function App() {
         <div className="head-right">
           <span className={`chip${liveSession ? ' chip--live' : ''}`}>
             <span className={`dot pulse${liveSession ? ' live' : ''}`} style={!liveSession ? { color: 'var(--muted)' } : undefined} />
-            {liveSession ? 'live' : 'chưa bind'}
+            {liveSession ? 'live' : t('popup.notBound')}
           </span>
         </div>
       </header>
       <RestoreProgress />
       {state.tokenPresent && (
         <div className="binding">
-          <span className="overline">Bound session</span>
+          <span className="overline">{t('popup.boundSession')}</span>
           <div className="bound">
-            <span className="name">{liveSession ? liveSession.name : state.bindings.length ? '— đã giải phóng —' : '— chưa có session —'}</span>
-            {liveSession && <span className="count">{liveSession.tabCount} tabs</span>}
-            <select aria-label="Change bound session" value={liveSessionId ?? ''} onChange={(e) => changeBound(e.target.value)}>
+            <span className="name">{liveSession ? liveSession.name : state.bindings.length ? t('popup.unbound') : t('popup.noSession')}</span>
+            {liveSession && <span className="count">{t('popup.tabsCount', { count: liveSession.tabCount })}</span>}
+            <select aria-label={t('popup.changeBoundAria')} value={liveSessionId ?? ''} onChange={(e) => changeBound(e.target.value)}>
               <option value="" disabled>
-                {liveSession ? 'Đổi…' : 'Chọn session…'}
+                {liveSession ? t('popup.changePlaceholder') : t('popup.chooseSession')}
               </option>
               {state.sessions.map((s) => (
                 <option key={s.id} value={s.id}>
