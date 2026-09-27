@@ -1,6 +1,8 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SettingsPanel } from './SettingsPanel';
-import { chrome } from 'jest-chrome';
+import * as managerService from './service';
+
+jest.mock('./service', () => ({ send: jest.fn(() => Promise.resolve({ ok: true })) }));
 
 const settings = {
   captureMode: 'auto' as const,
@@ -13,41 +15,54 @@ const settings = {
 };
 
 beforeEach(() => {
-  (chrome.runtime.sendMessage as jest.Mock).mockClear();
+  jest.mocked(managerService.send).mockClear();
 });
 
 test('đổi captureMode → dispatch SET_SETTING cách manual', async () => {
   render(<SettingsPanel settings={settings} />);
   const select = screen.getByRole('combobox', { name: /capture/i });
   fireEvent.change(select, { target: { value: 'manual' } });
-  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+  expect(managerService.send).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'SET_SETTING', key: 'captureMode', value: 'manual' }),
-    expect.any(Function),
   );
 });
 
 test('đổi restoreStyle → dispatch SET_SETTING', async () => {
   render(<SettingsPanel settings={settings} />);
-  const select = screen.getByRole('combobox', { name: /restore/i });
+  const select = screen.getByRole('combobox', { name: /restore|khôi phục/i });
   fireEvent.change(select, { target: { value: 'flat' } });
-  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+  expect(managerService.send).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'SET_SETTING', key: 'restoreStyle', value: 'flat' }),
-    expect.any(Function),
   );
 });
 
 test('snapshotIntervalSec có min 30', async () => {
   render(<SettingsPanel settings={settings} />);
-  const input = screen.getByRole('spinbutton', { name: /interval/i }) as HTMLInputElement;
+  const input = screen.getByRole('spinbutton', { name: /interval|snapshot/i }) as HTMLInputElement;
   expect(input.min).toBe('30');
 });
 
 test('đổi theme → dispatch SET_SETTING', async () => {
   render(<SettingsPanel settings={settings} />);
-  const select = screen.getByRole('combobox', { name: /theme/i });
+  const select = screen.getByRole('combobox', { name: /theme|giao diện/i });
   fireEvent.change(select, { target: { value: 'dark' } });
-  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+  expect(managerService.send).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'SET_SETTING', key: 'theme', value: 'dark' }),
-    expect.any(Function),
   );
+});
+
+it('renders a language select bound to settings.lang', () => {
+  render(<SettingsPanel settings={{ ...settings, lang: 'vi' }} />);
+  const select = screen.getByRole('combobox', { name: /ngôn ngữ|language/i });
+  expect(select).toHaveValue('vi');
+});
+
+it('dispatches SET_SETTING when the language changes', async () => {
+  const send = jest.fn(() => Promise.resolve({ ok: true }));
+  jest.mocked(managerService.send).mockImplementation(send as never);
+  render(<SettingsPanel settings={{ ...settings, lang: 'vi' }} />);
+  fireEvent.change(screen.getByRole('combobox', { name: /ngôn ngữ|language/i }), {
+    target: { value: 'en' },
+  });
+  expect(send).toHaveBeenCalledWith({ type: 'SET_SETTING', key: 'lang', value: 'en' });
 });

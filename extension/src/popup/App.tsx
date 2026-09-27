@@ -15,6 +15,12 @@ function send<T>(msg: UiToSw): Promise<T> {
   });
 }
 
+// Shared by App's own loading state and by the i18n gate's fallback, so the first frame is
+// the same shell whether the language or the state is the thing still resolving.
+export function PopupLoading() {
+  return <div className="popup" data-testid="loading">…</div>;
+}
+
 export function App() {
   const [state, setState] = useState<StatePayload | null>(null);
 
@@ -35,7 +41,7 @@ export function App() {
     return () => chrome.storage.onChanged.removeListener(refresh);
   }, [refresh]);
 
-  if (!state) return <div className="popup" data-testid="loading">…</div>;
+  if (!state) return <PopupLoading />;
   const liveSessionId = state.bindings.find((b) => b.windowId === state.currentWindowId)?.sessionId;
   const liveSession = state.sessions.find((s) => s.id === liveSessionId);
 

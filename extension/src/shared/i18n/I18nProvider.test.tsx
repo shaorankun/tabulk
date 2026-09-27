@@ -99,6 +99,16 @@ describe('I18nProvider', () => {
     await waitFor(() => expect(screen.getByTestId('lang')).toHaveTextContent('en'));
     expect(document.body.textContent).not.toMatch(/[À-ỹ]/);
   });
+
+  it('keeps the document language in sync with the setting', async () => {
+    await chrome.storage.sync.set({ settings: { lang: 'en' } });
+    render(
+      <I18nProvider>
+        <Probe />
+      </I18nProvider>,
+    );
+    await waitFor(() => expect(document.documentElement.lang).toBe('en'));
+  });
 });
 
 describe('useI18n without a provider', () => {
