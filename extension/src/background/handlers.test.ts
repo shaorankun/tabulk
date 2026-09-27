@@ -198,6 +198,20 @@ test('RESTORE restore vào cửa sổ hiện tại, không tạo window mới', 
   );
 });
 
+test('RESTORE_TABS: mở tab đang đóng → ghi sessionTouchedAt để manager refresh openUrls (dot sáng lại)', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, windowId: 5, url: 'https://a.com' }]);
+  (chrome.tabs.create as jest.Mock).mockResolvedValue({ id: 200 });
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'RESTORE_TABS', urls: ['https://a.com', 'https://r1.com'] });
+  expect(res).toEqual({ ok: true, data: { opened: 1 } });
+  expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://r1.com' }));
+  expect(chrome.tabs.create).not.toHaveBeenCalledWith(expect.objectContaining({ url: 'https://a.com' }));
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
 test('RESTORE resume cursor running còn sống → không tạo window mới', async () => {
   const { setRestoreCursor } = jest.requireMock('../shared/storage');
   const plan = {
@@ -430,6 +444,22 @@ test('CAPTURE_NOW: tab mới đóng (< grace) không bị xóa, chỉ ghi closed
   expect(client.deleteTab).not.toHaveBeenCalled();
   const cs = (await chrome.storage.local.get('closedSince')).closedSince;
   expect(cs['https://new.com']).toEqual(expect.any(Number));
+});
+
+test('CAPTURE_NOW: sync thêm tab mới nhưng không xóa tab nào → vẫn ghi sessionTouchedAt để manager refresh', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['open']));
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, url: 'https://open.com' }]);
+  await chrome.storage.local.set({ keepTabUrls: [], closedSince: {} });
+  (client.deleteTab as jest.Mock).mockClear();
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(client.deleteTab).not.toHaveBeenCalled();
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
 });
 
 test('GET_SESSION: tab đóng quá grace bị xóa ngay khi mở manager', async () => {

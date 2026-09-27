@@ -76,7 +76,15 @@ export function App() {
         }}
       />
     );
-  if (state.sessions.length === 0) return <EmptyState />;
+  if (state.sessions.length === 0)
+    return (
+      <EmptyState
+        onCreated={(id) => {
+          setActiveId(id);
+          void refreshState();
+        }}
+      />
+    );
 
   const liveBinding = state.bindings.find((b) => b.windowId === state.currentWindowId);
   const liveSessionId = liveBinding?.sessionId ?? null;

@@ -58,8 +58,15 @@ export function createApiClient(
       if (res.status === 204) return undefined as T;
       return (await res.json()) as T;
     }
-    if (res.status === 401 || res.status === 403) throw err('auth', `HTTP ${res.status}`);
-    throw err('server', `HTTP ${res.status}`);
+    const body = await res.json().catch(() => null) as
+      | { message?: string | string[] }
+      | null;
+    const detail =
+      body && body.message
+        ? (Array.isArray(body.message) ? body.message.join(', ') : body.message)
+        : undefined;
+    if (res.status === 401 || res.status === 403) throw err('auth', detail ?? `HTTP ${res.status}`);
+    throw err('server', detail ?? `HTTP ${res.status}`);
   };
 
   const authHeaders = (token: string) => ({

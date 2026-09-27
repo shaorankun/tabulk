@@ -285,6 +285,28 @@ test('đổi bound của window sang session khác → dispatch BIND_SESSION', a
   expect(calls.some((m) => (m as any)?.type === 'BIND_SESSION' && (m as any)?.sessionId === 's2')).toBe(true);
 });
 
+test('chưa có session → bấm tạo → SESSION_CREATE + GET_STATE lại (không fire-and-forget)', async () => {
+  const calls: any[] = [];
+  const emptyState = () => ({
+    ...mockState().data,
+    sessions: [],
+  });
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    calls.push(msg);
+    if (msg.type === 'GET_STATE') {
+      const created = calls.some((m) => m.type === 'SESSION_CREATE');
+      cb?.({ ok: true, data: created ? mockState().data : emptyState() });
+    } else if (msg.type === 'SESSION_CREATE') cb?.({ ok: true, data: { id: 's1' } });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /tạo session/i }));
+  expect(calls.some((m) => m.type === 'SESSION_CREATE')).toBe(true);
+  await screen.findByText('Dev Task');
+});
+
 test('tab có url trong keepUrls → hiện toggle đang bật (aria-pressed)', async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /backend/i, expanded: false }));

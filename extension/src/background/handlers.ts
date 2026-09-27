@@ -145,6 +145,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
             ),
           );
           await syncBadge();
+          await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
           await cleanupSession(token, client, session);
           return { ok: true, data: { ...result } };
         } catch (e: any) {
@@ -299,6 +300,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         for (const url of targets) {
           await chrome.tabs.create({ windowId: win, url });
         }
+        if (targets.length) await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: { opened: targets.length } };
       }
       case 'SESSION_CREATE': {

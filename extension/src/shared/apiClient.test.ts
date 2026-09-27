@@ -52,6 +52,31 @@ test('401 → Error instance có message + kind "auth"', async () => {
   expect((e as { kind?: string }).kind).toBe('auth');
 });
 
+test('400 → dùng message thân thiện từ backend body (array message: password too short)', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({
+    ok: false,
+    status: 400,
+    json: async () => ({
+      message: ['password must be longer than or equal to 8 characters'],
+      statusCode: 400,
+    }),
+  });
+  const client = createApiClient('http://x', fetchMock);
+  const e = await client.register('a@b.com', 'abc').catch((x) => x);
+  expect((e as Error).message).toContain('password must be longer than or equal to 8');
+});
+
+test('401 → dùng message thân thiện từ backend body (string message)', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({
+    ok: false,
+    status: 401,
+    json: async () => ({ message: 'Invalid credentials', statusCode: 401 }),
+  });
+  const client = createApiClient('http://x', fetchMock);
+  const e = await client.login('a@b.com', 'wrong').catch((x) => x);
+  expect((e as Error).message).toContain('Invalid credentials');
+});
+
 test('network reject → Error instance có message + kind "network"', async () => {
   const fetchMock = jest.fn().mockRejectedValue(new TypeError('fetch failed'));
   const client = createApiClient('http://x', fetchMock);
