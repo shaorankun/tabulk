@@ -27,7 +27,7 @@ export function SearchBar({
   const favByUrl = useMemo(() => {
     const map = new Map<string, string>();
     for (const g of session?.groups ?? []) {
-      for (const t of g.tabs) if (t.favIconUrl) map.set(t.url, t.favIconUrl);
+      for (const tab of g.tabs) if (tab.favIconUrl) map.set(tab.url, tab.favIconUrl);
     }
     return map;
   }, [session]);
