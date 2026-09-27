@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { getSettings, onSettingsChanged, DEFAULT_SETTINGS } from '../storage';
+import { getSettings, onSettingsChanged } from '../storage';
 import { translate, type Params } from './translate';
 import type { Lang, MessageKey } from './messages';
 
 export interface I18nValue {
-  lang: Lang;
+  /** null until the first settings read resolves, so consumers can tell "unknown" from "vi". */
+  lang: Lang | null;
   t: (key: MessageKey, params?: Params) => string;
 }
 
@@ -16,8 +17,14 @@ const I18nContext = createContext<I18nValue>({
   t: (key, params) => translate('vi', key, params),
 });
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<Lang>(DEFAULT_SETTINGS.lang);
+export interface I18nProviderProps {
+  children: ReactNode;
+  /** Rendered instead of the children until the first settings read resolves. */
+  fallback?: ReactNode;
+}
+
+export function I18nProvider({ children, fallback }: I18nProviderProps) {
+  const [lang, setLang] = useState<Lang | null>(null);
 
   useEffect(() => {
     void getSettings().then((s) => setLang(s.lang));
@@ -27,8 +34,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    document.documentElement.lang = lang;
+    if (lang) document.documentElement.lang = lang;
   }, [lang]);
+
+  // Nothing localized may paint before the language is known, otherwise an English user
+  // sees one Vietnamese frame. The caller's own loading UI belongs in `fallback`.
+  if (lang === null) return <>{fallback ?? null}</>;
 
   const value: I18nValue = { lang, t: (key, params) => translate(lang, key, params) };
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

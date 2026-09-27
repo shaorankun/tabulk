@@ -55,18 +55,15 @@ const base = (globalThis as Record<string, unknown>).chrome as Record<string, un
 };
 
 /**
- * Simulates a write that happened outside the test: applies the `newValue`s to the area
- * and then notifies, so a listener that reads the store back sees what it was told about.
+ * Dispatches a change payload to the listeners, exactly as given. It never touches the
+ * store: a test that emits a change must seed the area itself, because listeners such as
+ * I18nProvider re-read storage rather than trusting the payload.
  */
 export function emitChange(area: Area, changes: Record<string, unknown>): void {
-  const items: Store = {};
-  for (const [k, v] of Object.entries(changes)) {
-    const newValue = (v as { newValue?: unknown }).newValue;
-    if (newValue !== undefined) items[k] = newValue;
-  }
-  if (Object.keys(items).length === 0) {
-    for (const fn of changeListeners) fn(changes, area);
-    return;
-  }
-  void areas[area].set(items);
+  for (const fn of changeListeners) fn(changes, area);
+}
+
+/** Drops every registered listener. Called between tests so none leaks into the next one. */
+export function resetChangeListeners(): void {
+  changeListeners.clear();
 }
