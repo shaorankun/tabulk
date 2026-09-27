@@ -141,6 +141,9 @@ export const en = {
 
 export type MessageKey = keyof typeof en;
 
+// Several values are English on purpose: they are what those components already rendered
+// before the catalog existed, and a vi value has to reproduce today's output byte for byte.
+// Do not "tidy" them into Vietnamese in a cleanup pass — that silently changes the UI.
 export const vi: Record<MessageKey, MessageValue> = {
   'common.cancel': 'Hủy',
   'common.delete': 'Xóa',

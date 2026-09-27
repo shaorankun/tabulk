@@ -3,10 +3,10 @@ import { I18nProvider, useI18n } from '../shared/i18n/I18nProvider';
 import { ConfirmDialog } from './ConfirmDialog';
 import { emitChange } from '../test/mockStorage';
 
-// ConfirmSpec carries plain strings, so the parent is what translates them — the same path
-// App.tsx takes when it opens this dialog. Reproducing that here is the point: a dialog
-// that is already on screen has to follow the language, not keep the strings it was built
-// with.
+// Unit test for one property of ConfirmDialog: it renders whatever strings the spec holds, so
+// a parent that derives the spec during render gets labels that follow the language. It says
+// nothing about whether the product does that — App.test.tsx covers the real wiring, since a
+// parent could just as easily build the spec once in a click handler and freeze it.
 function Harness() {
   const { t } = useI18n();
   return (
@@ -37,8 +37,10 @@ describe('ConfirmDialog language switching', () => {
     expect(screen.getByRole('button', { name: 'Hủy' })).toBeInTheDocument();
 
     await act(async () => {
-      // The provider re-reads storage when notified, so the store must already hold the
-      // new value: emitChange only dispatches, it never writes.
+      // The provider re-reads storage, so the store must already hold the new value. The set
+      // is what both writes it and notifies: mockStorage's set dispatches to the same
+      // listener set, so the emitChange below is a redundant second dispatch, not the trigger.
+      // Do not drop the set on the assumption that emitChange covers it.
       await chrome.storage.sync.set({ settings: { lang: 'en' } });
       emitChange('sync', {
         settings: { oldValue: { lang: 'vi' }, newValue: { lang: 'en' } },

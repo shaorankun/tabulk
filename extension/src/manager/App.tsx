@@ -26,7 +26,7 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
-  const [deleteConfirm, setDeleteConfirm] = useState<ConfirmSpec | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [reveal, setReveal] = useState<{ tabId: string; at: number } | null>(null);
   const { t } = useI18n();
 
@@ -48,7 +48,7 @@ export function App() {
   useEffect(() => {
     const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
       void refreshState();
-      if (changes.sessionTouchedAt) setSessionTick((t) => t + 1);
+      if (changes.sessionTouchedAt) setSessionTick((n) => n + 1);
     };
     chrome.storage.onChanged.addListener(listener);
     return () => chrome.storage.onChanged.removeListener(listener);
@@ -97,6 +97,38 @@ export function App() {
   const liveSessionId = liveBinding?.sessionId ?? null;
   const activeMeta = state.sessions.find((s) => s.id === activeId);
 
+  // Derived here, not in the click handler: state holds only which session is pending, so a
+  // language change re-derives the strings while the dialog is open instead of leaving the
+  // title, the message and the confirm label in the language it was opened in.
+  const deleteTarget = state.sessions.find((s) => s.id === deleteConfirmId);
+  const deleteConfirm: ConfirmSpec | null = deleteConfirmId
+    ? {
+        title: t('manager.deleteSessionConfirmTitle'),
+        // A session that vanished from state.sessions while the dialog was open degrades to
+        // the generic wording rather than a name that no longer exists.
+        message: deleteTarget
+          ? t('manager.deleteSessionConfirmMessage', {
+              name: deleteTarget.name,
+              tabs: deleteTarget.tabCount,
+              groups: deleteTarget.groupCount,
+            })
+          : t('manager.deleteSessionConfirmGeneric'),
+        confirmLabel: t('common.delete'),
+        danger: true,
+        onConfirm: () => {
+          setDeleteConfirmId(null);
+          void send({ type: 'SESSION_DELETE', id: deleteConfirmId }).then(() => {
+            void refreshState();
+            setActiveId((cur) => {
+              if (cur !== deleteConfirmId) return cur;
+              const rest = state.sessions.filter((s) => s.id !== deleteConfirmId);
+              return rest[0]?.id ?? null;
+            });
+          });
+        },
+      }
+    : null;
+
   return (
     <div className="manager">
       <SessionRail
@@ -109,32 +141,7 @@ export function App() {
           setActiveId(id);
           void refreshState();
         }}
-        onDelete={(id) => {
-          const s = state.sessions.find((x) => x.id === id);
-          setDeleteConfirm({
-            title: t('manager.deleteSessionConfirmTitle'),
-            message: s
-              ? t('manager.deleteSessionConfirmMessage', {
-                  name: s.name,
-                  tabs: s.tabCount,
-                  groups: s.groupCount,
-                })
-              : t('manager.deleteSessionConfirmGeneric'),
-            confirmLabel: t('common.delete'),
-            danger: true,
-            onConfirm: () => {
-              setDeleteConfirm(null);
-              void send({ type: 'SESSION_DELETE', id }).then(() => {
-                void refreshState();
-                setActiveId((cur) => {
-                  if (cur !== id) return cur;
-                  const rest = state.sessions.filter((x) => x.id !== id);
-                  return rest[0]?.id ?? null;
-                });
-              });
-            },
-          });
-        }}
+        onDelete={(id) => setDeleteConfirmId(id)}
         onBind={(id) => {
           void send({ type: 'BIND_SESSION', sessionId: id }).then(() => void refreshState());
         }}
@@ -226,7 +233,7 @@ export function App() {
           <EmptyState />
         )}
       </main>
-      {deleteConfirm && <ConfirmDialog spec={deleteConfirm} onCancel={() => setDeleteConfirm(null)} />}
+      {deleteConfirm && <ConfirmDialog spec={deleteConfirm} onCancel={() => setDeleteConfirmId(null)} />}
     </div>
   );
 }

@@ -1,5 +1,6 @@
-﻿import { act, render, screen, fireEvent } from '@testing-library/react';
+﻿import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { App } from './App';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
 
 const gChrome = (globalThis as Record<string, any>).chrome;
 
@@ -268,6 +269,49 @@ test('xóa session → Hủy → không gửi SESSION_DELETE', async () => {
     expect.objectContaining({ type: 'SESSION_DELETE' }),
     expect.any(Function),
   );
+});
+
+test('open delete dialog, then switch language → title, message AND confirm label all follow', async () => {
+  // The real App, behind a real provider: the dialog is opened in one language and the
+  // language is changed while it is still on screen, which is reachable from the popup.
+  await chrome.storage.sync.clear();
+  await chrome.storage.sync.set({ settings: { lang: 'vi' } });
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(
+    <I18nProvider>
+      <App />
+    </I18nProvider>,
+  );
+  await screen.findByText('Dev Task');
+  fireEvent.click(screen.getByRole('button', { name: /delete session.*research/i }));
+  let dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('heading')).toHaveTextContent('Xóa session?');
+  expect(dialog.getByText(/Xóa session "Research" cùng 12 tab/)).toBeInTheDocument();
+  expect(dialog.getByRole('button', { name: 'Xóa' })).toBeInTheDocument();
+
+  await act(async () => {
+    // mockStorage's set already dispatches to chrome.storage.onChanged, which is the only
+    // channel the provider listens on, so no separate emitChange is needed.
+    await chrome.storage.sync.set({ settings: { lang: 'en' } });
+  });
+
+  // All three come from the spec, so a spec built once in the click handler would leave the
+  // title, the message and the confirm label Vietnamese while only Cancel moved.
+  await waitFor(() =>
+    expect(within(screen.getByRole('dialog')).getByRole('heading')).toHaveTextContent(
+      'Delete session?',
+    ),
+  );
+  dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText(/Delete session "Research" with 12 saved tabs/)).toBeInTheDocument();
+  expect(dialog.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+  expect(dialog.queryByRole('button', { name: 'Xóa' })).not.toBeInTheDocument();
+  expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
 });
 
 test('đổi bound của window sang session khác → dispatch BIND_SESSION', async () => {
