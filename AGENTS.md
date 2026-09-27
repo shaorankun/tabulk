@@ -10,7 +10,7 @@ Monorepo 3 package: `extension/` (TS, Manifest V3), `backend/` (NestJS), `ai-ser
 `docs/architecture.md`.
 
 ## Quy tắc chung khi agent chỉnh sửa code
-- Conventional Commits
+- Conventional Commits — **message tiếng Anh** (quyết định user 2026-09-27, xem `a7e6e8c`)
 - Không đổi contract API giữa các package (extension ↔ backend, backend ↔ ai-service)
   mà không cập nhật đồng thời cả 2 phía
 - Không commit secrets — dùng `.env`
