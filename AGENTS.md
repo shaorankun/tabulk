@@ -107,5 +107,7 @@ History plan embed pipeline fix (2026-09-26, subagent-driven, 6 task + fix wave,
 - Backlog mới: BullMQ failed list 156 jobs cũ (embed 401) + ~74k tabs chờ backfill → đề xuất plan nhỏ riêng.
 
 ## Đang nợ / chưa làm (thứ tự ưu tiên)
+(Tất cả các plan gần nhất đã hoàn tất — commit tại `f28c775`.)
 1. AI auto-split v2 HOÀN THÀNH 2026-09-26 — plan: docs/superpowers/plans/2026-09-26-split-v2.md, spec: docs/superpowers/specs/2026-09-26-split-v2-design.md.
-   Backlog còn lại: BullMQ failed list 156 jobs cũ (embed 401) + ~74k tabs chờ backfill (plan: docs/superpowers/plans/2026-09-26-embed-backfill.md).
+2. Embed backfill HOÀN THÀNH 2026-09-26 — plan: docs/superpowers/plans/2026-09-26-embed-backfill.md, ledger: .superpowers/sdd/2026-09-26-embed-backfill/progress.md.
+   Verify thật: DB embedded=74,310/74,310 (missing 0), Redis wait=0 failed=0 (chạy lại CLI idempotent đã master 15 tab sót cuối).
