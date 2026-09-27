@@ -262,11 +262,20 @@ plus `node scripts/check-english.mjs`.
 | 4 | Manager shell migration (`App`, `SessionRail`, `SessionDetail`, `ConfirmDialog`, `HelpPanel`, `states/*`) | Manager suite green in vi |
 | 5 | Row/search migration (`GroupRow`, `TabRow`, `SearchBar`) | Manager suite green in vi |
 | 6 | Error-code humanization | Every code renders a sentence in both locales |
-| 7 | Test names + assertions to English | Suite green, 0 Vietnamese in test files |
-| 8 | Docs to English (10 current docs) | `check:english` passes for those paths |
-| 9 | 13 historical plan/spec docs to English | `check:english` passes for those paths |
-| 10 | Backend + ai-service comments and test names to English | Backend jest/e2e, ai-service pytest green |
-| 11 | Guard script + full verification | All four commands green |
+| 7 | English render coverage for the major surfaces | `HelpPanel`, `SettingsPanel`, `LoggedOut`, `ErrorState` contain no Vietnamese under `lang: 'en'` |
+| 8 | Test names + assertions to English | Suite green, 0 Vietnamese in test files |
+| 9 | Docs to English (10 current docs) | `check:english` passes for those paths |
+| 10 | 13 historical plan/spec docs to English | `check:english` passes for those paths |
+| 11 | Backend + ai-service comments and test names to English | Backend jest/e2e, ai-service pytest green |
+| 12 | Guard script + full verification | All four commands green |
 
-Each task is independently testable and independently revertable. Tasks 8–10 touch no
+Each task is independently testable and independently revertable. Tasks 9–11 touch no
 runtime code, so a reviewer can approve or reject them independently of the UI work.
+
+### Copy change accepted by this design
+
+The help panel's `<dd>` bodies currently carry inline `<b>` and `<em>` markup. Catalog
+values are plain strings, so keying those bodies drops the emphasis. This is accepted
+rather than worked around: `dangerouslySetInnerHTML` would add an injection surface to
+an extension page under a strict CSP, and the `<dt>` above each body already names the
+feature, making the bold labels redundant.
