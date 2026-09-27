@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { StatePayload } from '../shared/protocol';
 import type { BackendSession } from '../shared/types';
+import { useI18n } from '../shared/i18n/I18nProvider';
 import { send } from './service';
 import { useTheme } from '../shared/useTheme';
 import { SessionRail } from './SessionRail';
@@ -27,6 +28,7 @@ export function App() {
   const [error, setError] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState<ConfirmSpec | null>(null);
   const [reveal, setReveal] = useState<{ tabId: string; at: number } | null>(null);
+  const { t } = useI18n();
 
   useTheme(state?.settings.theme ?? 'system');
 
@@ -110,11 +112,15 @@ export function App() {
         onDelete={(id) => {
           const s = state.sessions.find((x) => x.id === id);
           setDeleteConfirm({
-            title: 'Xóa session?',
+            title: t('manager.deleteSessionConfirmTitle'),
             message: s
-              ? `Xóa session "${s.name}" cùng ${s.tabCount} tab · ${s.groupCount} group đã lưu?`
-              : 'Xóa session này?',
-            confirmLabel: 'Xóa',
+              ? t('manager.deleteSessionConfirmMessage', {
+                  name: s.name,
+                  tabs: s.tabCount,
+                  groups: s.groupCount,
+                })
+              : t('manager.deleteSessionConfirmGeneric'),
+            confirmLabel: t('common.delete'),
             danger: true,
             onConfirm: () => {
               setDeleteConfirm(null);
@@ -152,7 +158,10 @@ export function App() {
           <div className="meta">
             <span className="count">
               {activeMeta?.tabCount != null && activeMeta.groupCount != null
-                ? `${activeMeta.tabCount} tabs · ${activeMeta.groupCount} groups`
+                ? t('manager.tabsGroupsCount', {
+                    tabs: activeMeta.tabCount,
+                    groups: activeMeta.groupCount,
+                  })
                 : ''}
             </span>
             <button
@@ -164,23 +173,23 @@ export function App() {
                 setSyncing(true);
                 void send({ type: 'CAPTURE_NOW' })
                   .then((res) => {
-                    if (res?.ok) toast('Đã đồng bộ session', 'success');
-                    else toast('Sync thất bại', 'error');
+                    if (res?.ok) toast(t('popup.syncDone'), 'success');
+                    else toast(t('popup.syncFailed'), 'error');
                   })
-                  .catch(() => toast('Sync thất bại', 'error'))
+                  .catch(() => toast(t('popup.syncFailed'), 'error'))
                   .finally(() => {
                     setSyncing(false);
                     void refreshState();
                   });
               }}
             >
-              {syncing ? 'Syncing…' : 'Sync now'}
+              {syncing ? t('popup.syncing') : t('popup.syncNow')}
             </button>
             <button
               type="button"
               className="icon-btn"
-              aria-label="Help"
-              title="Hướng dẫn sử dụng"
+              aria-label={t('manager.helpAria')}
+              title={t('manager.helpTitle')}
               onClick={() => setHelpOpen((o) => !o)}
             >
               <span aria-hidden="true" style={{ fontWeight: 700 }}>?</span>
@@ -188,8 +197,8 @@ export function App() {
             <button
               type="button"
               className="icon-btn"
-              aria-label="Settings"
-              title="Settings"
+              aria-label={t('manager.settings')}
+              title={t('manager.settings')}
               onClick={() => setSettingsOpen((o) => !o)}
             >
               <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">

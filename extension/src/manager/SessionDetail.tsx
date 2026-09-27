@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { BackendSession } from '../shared/types';
+import { useI18n } from '../shared/i18n/I18nProvider';
 import { GroupRow } from './GroupRow';
 import { send } from './service';
 
@@ -17,6 +18,7 @@ export function SessionDetail({
   revealNonce?: number;
 }) {
   const [adding, setAdding] = useState(false);
+  const { t } = useI18n();
 
   function commit(name: string) {
     setAdding(false);
@@ -43,9 +45,9 @@ export function SessionDetail({
         {adding ? (
           <input
             autoFocus
-            aria-label="Group name"
+            aria-label={t('manager.groupNameAria')}
             defaultValue=""
-            placeholder="Tên group mới"
+            placeholder={t('manager.newGroupPlaceholder')}
             onBlur={() => setAdding(false)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') commit(e.currentTarget.value);
@@ -54,7 +56,7 @@ export function SessionDetail({
           />
         ) : (
           <button type="button" className="ghost" onClick={() => setAdding(true)}>
-            + Thêm group
+            {t('manager.addGroup')}
           </button>
         )}
       </div>

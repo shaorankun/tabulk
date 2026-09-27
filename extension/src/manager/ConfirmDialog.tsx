@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useI18n } from '../shared/i18n/I18nProvider';
 
 export interface ConfirmSpec {
   title: string;
@@ -9,6 +10,8 @@ export interface ConfirmSpec {
 }
 
 export function ConfirmDialog({ spec, onCancel }: { spec: ConfirmSpec; onCancel: () => void }) {
+  const { t } = useI18n();
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCancel();
@@ -24,7 +27,7 @@ export function ConfirmDialog({ spec, onCancel }: { spec: ConfirmSpec; onCancel:
         <p className="dialog-message">{spec.message}</p>
         <div className="dialog-actions">
           <button type="button" className="ghost" onClick={onCancel}>
-            Hủy
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -34,7 +37,7 @@ export function ConfirmDialog({ spec, onCancel }: { spec: ConfirmSpec; onCancel:
               onCancel();
             }}
           >
-            {spec.confirmLabel ?? 'Xóa'}
+            {spec.confirmLabel ?? t('common.delete')}
           </button>
         </div>
       </div>

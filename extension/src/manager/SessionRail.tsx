@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { SessionMeta } from '../shared/protocol';
+import { useI18n } from '../shared/i18n/I18nProvider';
 import { send } from './service';
 
 export function SessionRail({
@@ -23,10 +24,11 @@ export function SessionRail({
 }) {
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const { t } = useI18n();
 
   async function createNew() {
     setCreating(true);
-    const res = await send({ type: 'SESSION_CREATE', name: 'Session mới' });
+    const res = await send({ type: 'SESSION_CREATE', name: t('manager.newSessionName') });
     setCreating(false);
     if (res.ok && res.data) onCreated((res.data as { id: string }).id);
   }
@@ -65,7 +67,7 @@ export function SessionRail({
                     <input
                       autoFocus
                       defaultValue={s.name}
-                      aria-label="Session name"
+                      aria-label={t('manager.renameSessionAria')}
                       onClick={(e) => e.stopPropagation()}
                       onBlur={() => setEditingId(null)}
                       onKeyDown={(e) => {
@@ -76,7 +78,7 @@ export function SessionRail({
                   ) : (
                     <span
                       className="rail-name-label"
-                      title="Đổi tên"
+                      title={t('common.rename')}
                       role="button"
                       tabIndex={0}
                       onClick={(e) => {
@@ -101,8 +103,8 @@ export function SessionRail({
                   <button
                     type="button"
                     className="icon-btn"
-                    aria-label={`Bind window to ${s.name}`}
-                    title="Đổi binding của window này sang session"
+                    aria-label={t('manager.bindWindowAria', { name: s.name })}
+                    title={t('manager.bindWindowTitle')}
                     onClick={() => onBind(s.id)}
                   >
                     <svg width="13" height="13" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
@@ -114,8 +116,8 @@ export function SessionRail({
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label={`Delete session ${s.name}`}
-                  title="Xóa session"
+                  aria-label={t('manager.deleteSessionAria', { name: s.name })}
+                  title={t('manager.deleteSessionTitle')}
                   onClick={() => onDelete(s.id)}
                 >
                   <svg width="13" height="13" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
@@ -127,13 +129,13 @@ export function SessionRail({
           ))}
         </ul>
         <button type="button" className="new-session row" onClick={() => void createNew()} disabled={creating}>
-          + New session
+          {t('manager.newSession')}
         </button>
       </div>
       <div className="statusline">
         <span className={`chip${dirty ? ' chip--live' : ''}`}>
           <span className={`dot${dirty ? ' live pulse' : ''}`} style={!dirty ? { color: 'var(--muted)' } : undefined} />
-          {dirty ? 'Có thay đổi chưa lưu' : 'Đã đồng bộ'}
+          {dirty ? t('manager.unsavedChanges') : t('manager.synced')}
         </span>
         <span className="rail-version">v0.1.0</span>
       </div>

@@ -37,6 +37,7 @@ export const en = {
   'manager.helpAria': 'Help',
   'manager.helpTitle': 'How to use',
   'manager.settings': 'Settings',
+  'manager.newSessionName': 'New session',
   'manager.newSession': '+ New session',
   'manager.renameSessionAria': 'Session name',
   'manager.bindWindowAria': 'Bind window to {name}',
@@ -122,6 +123,7 @@ export const en = {
   'help.graceTitle': '120-second grace period',
   'help.graceBody':
     'A tab you just closed is not deleted immediately. For the first 120 seconds it still belongs to the session and Restore still works — protection against closing a tab by accident. After 120 seconds it is cleaned out of the session. Use Close & keep to keep one tab permanently.',
+  'help.keepTitle': 'Keep tab',
   'help.keepBody':
     'Press the bookmark icon to keep a tab when it closes — it stays in the session and cleanup never removes it, no matter how long it has been closed.',
   'help.bindBody':
@@ -172,23 +174,24 @@ export const vi: Record<MessageKey, MessageValue> = {
   'popup.restoreProgress': 'Khôi phục {cursor} / {total}',
   'popup.progressAria': 'Progress',
 
-  'manager.helpAria': 'Trợ giúp',
+  'manager.helpAria': 'Help',
   'manager.helpTitle': 'Hướng dẫn sử dụng',
-  'manager.settings': 'Cài đặt',
-  'manager.newSession': '+ Tạo session',
-  'manager.renameSessionAria': 'Tên session',
-  'manager.bindWindowAria': 'Gắn window này vào {name}',
+  'manager.settings': 'Settings',
+  'manager.newSessionName': 'Session mới',
+  'manager.newSession': '+ New session',
+  'manager.renameSessionAria': 'Session name',
+  'manager.bindWindowAria': 'Bind window to {name}',
   'manager.bindWindowTitle': 'Đổi binding của window này sang session',
-  'manager.deleteSessionAria': 'Xóa session {name}',
+  'manager.deleteSessionAria': 'Delete session {name}',
   'manager.deleteSessionTitle': 'Xóa session',
   'manager.unsavedChanges': 'Có thay đổi chưa lưu',
   'manager.synced': 'Đã đồng bộ',
-  'manager.tabsGroupsCount': '{tabs} tab · {groups} group',
+  'manager.tabsGroupsCount': '{tabs} tabs · {groups} groups',
   'manager.deleteSessionConfirmTitle': 'Xóa session?',
   'manager.deleteSessionConfirmMessage':
     'Xóa session "{name}" cùng {tabs} tab · {groups} group đã lưu?',
   'manager.deleteSessionConfirmGeneric': 'Xóa session này?',
-  'manager.groupNameAria': 'Tên group',
+  'manager.groupNameAria': 'Group name',
   'manager.newGroupPlaceholder': 'Tên group mới',
   'manager.addGroup': '+ Thêm group',
 
@@ -260,7 +263,8 @@ export const vi: Record<MessageKey, MessageValue> = {
     'Native — khi restore, tab được mở gom đúng vào group như lúc lưu. Flat — mở trần, không gom group.',
   'help.graceTitle': 'Grace period 120 giây',
   'help.graceBody':
-    'Tab vừa đóng chưa bị xóa ngay. Trong 120 giây đầu, tab vẫn thuộc về session và nút restore còn hoạt động — đề phòng bạn đóng nhầm. Qua 120 giây, tab bị dọn khỏi session. Bấm Đóng & giữ để giữ một tab vĩnh viễn, không bị dọn.',
+    'Tab vừa đóng chưa bị xóa ngay. Trong 120 giây đầu, tab vẫn thuộc về session và nút restore còn hoạt động — đề phòng bạn đóng nhầm. Qua 120 giây, tab bị dọn khỏi session. Bấm Đóng & giữ để "giữ" một tab vĩnh viễn, không bị dọn.',
+  'help.keepTitle': 'Giữ tab (Keep)',
   'help.keepBody':
     'Bấm biểu tượng bookmark để giữ tab khi đóng — tab vẫn nằm trong session, không bị cleanup dọn đi dù đã đóng lâu.',
   'help.bindBody':
