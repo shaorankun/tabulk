@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import type { StatePayload } from '../shared/protocol';
 import type { BackendSession } from '../shared/types';
 import { send } from './service';
+import { useTheme } from '../shared/useTheme';
 import { SessionRail } from './SessionRail';
 import { SessionDetail } from './SessionDetail';
 import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
 import { SearchBar } from './SearchBar';
 import { SettingsPanel } from './SettingsPanel';
+import { HelpPanel } from './HelpPanel';
 import { LoadingSkeleton } from './states/LoadingSkeleton';
 import { EmptyState } from './states/EmptyState';
 import { ErrorState } from './states/ErrorState';
@@ -20,10 +22,13 @@ export function App() {
   const [sessionLoading, setSessionLoading] = useState(false);
   const [sessionTick, setSessionTick] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState<ConfirmSpec | null>(null);
   const [reveal, setReveal] = useState<{ tabId: string; at: number } | null>(null);
+
+  useTheme(state?.settings.theme ?? 'system');
 
   const refreshState = useCallback(async () => {
     const res = await send({ type: 'GET_STATE' });
@@ -174,6 +179,15 @@ export function App() {
             <button
               type="button"
               className="icon-btn"
+              aria-label="Help"
+              title="Hướng dẫn sử dụng"
+              onClick={() => setHelpOpen((o) => !o)}
+            >
+              <span aria-hidden="true" style={{ fontWeight: 700 }}>?</span>
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
               aria-label="Settings"
               title="Settings"
               onClick={() => setSettingsOpen((o) => !o)}
@@ -187,6 +201,7 @@ export function App() {
           </div>
         </div>
         {settingsOpen && <SettingsPanel settings={state.settings} />}
+        {helpOpen && <HelpPanel />}
         {sessionLoading && !session ? (
           <LoadingSkeleton />
         ) : session ? (

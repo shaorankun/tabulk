@@ -11,6 +11,7 @@ const state = (over: any = {}) => ({
       snapshotIntervalSec: 60,
       apiBaseUrl: 'http://localhost:3000',
       onboardingDone: true,
+      theme: 'system',
     },
     bindings: [{ windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: null }],
     openUrls: ['https://a.com'],
@@ -233,4 +234,14 @@ test('chưa session nào → Sync Now tạo session rồi bind rồi CAPTURE_NOW
     expect(nonState[1]).toEqual({ type: 'BIND_SESSION', sessionId: 'new1' });
     expect(nonState[2]).toEqual({ type: 'CAPTURE_NOW' });
   });
+});
+
+test('settings.theme=dark → html[data-theme="dark"] (popup dùng chung theme)', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
+    cb?.({ ok: true, data: { ...state().data, settings: { ...state().data.settings, theme: 'dark' } } });
+    return true;
+  });
+  render(<App />);
+  await screen.findByTestId('loading', { exact: false });
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'));
 });

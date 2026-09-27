@@ -307,6 +307,29 @@ test('chưa có session → bấm tạo → SESSION_CREATE + GET_STATE lại (kh
   await screen.findByText('Dev Task');
 });
 
+test('bấm nút Help (?) → hiện panel hướng dẫn; bấm lại → ẩn', async () => {
+  render(<App />);
+  await screen.findByText('Backend');
+  const helpBtn = screen.getByRole('button', { name: /help/i });
+  fireEvent.click(helpBtn);
+  expect(screen.getByText('Hướng dẫn nhanh')).toBeInTheDocument();
+  fireEvent.click(helpBtn);
+  expect(screen.queryByText('Hướng dẫn nhanh')).not.toBeInTheDocument();
+});
+
+test('settings.theme=dark → html[data-theme="dark"]', async () => {
+  const darkSettings = () => ({ ...mockState().data, settings: { ...mockState().data.settings, theme: 'dark' } });
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: darkSettings() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  expect(document.documentElement.dataset.theme).toBe('dark');
+});
+
 test('tab có url trong keepUrls → hiện toggle đang bật (aria-pressed)', async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /backend/i, expanded: false }));

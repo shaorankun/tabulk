@@ -4,6 +4,7 @@ import { AuthForm } from './AuthForm';
 import { QuickActions } from './QuickActions';
 import { SessionList } from './SessionList';
 import { RestoreProgress } from './RestoreProgress';
+import { useTheme } from '../shared/useTheme';
 
 function send<T>(msg: UiToSw): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -16,6 +17,8 @@ function send<T>(msg: UiToSw): Promise<T> {
 
 export function App() {
   const [state, setState] = useState<StatePayload | null>(null);
+
+  useTheme(state?.settings.theme ?? 'system');
 
   const refresh = useCallback(async () => {
     try {

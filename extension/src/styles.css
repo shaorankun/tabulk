@@ -13,6 +13,27 @@
   --grid: 8px;
 }
 
+/* Dark theme — active qua html[data-theme="dark"] (manager/popup set từ Settings.theme) */
+html[data-theme="dark"] {
+  --bg: #141110;
+  --bg-2: #1c1917;
+  --ink: #e7e5e4;
+  --hairline: #37322f;
+  --accent: #f0763a;
+  --accent-soft: #2b1a11;
+  --muted: #a8a29e;
+}
+
+html[data-theme="dark"] .toast--error { border-left-color: #f87171; }
+html[data-theme="dark"] button:hover { border-color: #44403c; }
+html[data-theme="dark"] button.primary:hover { background: #f0763a; border-color: #f0763a; }
+html[data-theme="dark"] .chip--live { border-color: #6b3a24; }
+html[data-theme="dark"] .quick-actions .badge.bad { border-color: #6b3a24; }
+html[data-theme="dark"] .auth-error, html[data-theme="dark"] .search-error { color: #f87171; }
+html[data-theme="dark"] .group-title:hover { background: #2b2826; }
+html[data-theme="dark"] .dialog-actions button.danger { background: #b91c1c; border-color: #b91c1c; }
+html[data-theme="dark"] .dialog-actions button.danger:hover { background: #991b1b; border-color: #991b1b; }
+
 * { box-sizing: border-box; }
 
 body {
@@ -358,6 +379,17 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 }
 .settings-panel h2 { width: 100%; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .settings-panel label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 11px; }
+
+.help-panel {
+  display: grid; grid-template-columns: auto 1fr; gap: 6px var(--grid);
+  padding: var(--grid) calc(var(--grid) * 2);
+  border-bottom: 1px solid var(--hairline); background: var(--bg-2);
+  max-height: 45vh; overflow-y: auto;
+}
+.help-panel h2 { grid-column: 1 / -1; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.help-panel dt { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.help-panel dd { margin: 0; color: var(--muted); }
+.help-panel dd b, .help-panel dd em { color: var(--ink); font-style: normal; }
 
 .session-detail { padding: calc(var(--grid) * 2); display: flex; flex-direction: column; gap: var(--grid); }
 .session-detail h1 { font-size: 18px; font-weight: 600; }

@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: Settings = {
   snapshotIntervalSec: 60,
   apiBaseUrl: 'http://localhost:3000',
   onboardingDone: false,
+  theme: 'system',
 };
 
 export async function getSettings(): Promise<Settings> {

@@ -8,6 +8,7 @@ const settings = {
   snapshotIntervalSec: 60,
   apiBaseUrl: 'http://localhost:3000',
   onboardingDone: true,
+  theme: 'system' as const,
 };
 
 beforeEach(() => {
@@ -38,4 +39,14 @@ test('snapshotIntervalSec có min 30', async () => {
   render(<SettingsPanel settings={settings} />);
   const input = screen.getByRole('spinbutton', { name: /interval/i }) as HTMLInputElement;
   expect(input.min).toBe('30');
+});
+
+test('đổi theme → dispatch SET_SETTING', async () => {
+  render(<SettingsPanel settings={settings} />);
+  const select = screen.getByRole('combobox', { name: /theme/i });
+  fireEvent.change(select, { target: { value: 'dark' } });
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'SET_SETTING', key: 'theme', value: 'dark' }),
+    expect.any(Function),
+  );
 });

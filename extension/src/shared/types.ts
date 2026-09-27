@@ -31,6 +31,7 @@ export interface Settings {
   snapshotIntervalSec: number;
   apiBaseUrl: string;
   onboardingDone: boolean;
+  theme: 'light' | 'dark' | 'system';
 }
 
 export interface WindowBinding {

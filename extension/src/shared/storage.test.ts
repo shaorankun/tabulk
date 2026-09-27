@@ -16,6 +16,13 @@ test('setSetting ghi 1 key giữ key còn lại', async () => {
   expect(s.restoreStyle).toBe(DEFAULT_SETTINGS.restoreStyle);
 });
 
+test('default theme = system; setSetting đổi theme', async () => {
+  expect(DEFAULT_SETTINGS.theme).toBe('system');
+  await setSetting('theme', 'dark');
+  const s = await getSettings();
+  expect(s.theme).toBe('dark');
+});
+
 test('buffer FIFO: shift trả item cũ nhất, không mất khi shift fail (caller giữ)', async () => {
   await pushBuffer({ sessionId: 's1', tabs: [], queuedAt: 1 });
   await pushBuffer({ sessionId: 's2', tabs: [], queuedAt: 2 });

@@ -43,6 +43,18 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
         />
       </label>
       <label>
+        Giao diện (Theme)
+        <select
+          aria-label="Theme"
+          value={settings.theme}
+          onChange={(e) => dispatch('theme', e.target.value as Settings['theme'])}
+        >
+          <option value="system">Theo hệ thống (System)</option>
+          <option value="light">Sáng (Light)</option>
+          <option value="dark">Tối (Dark)</option>
+        </select>
+      </label>
+      <label>
         API base URL
         <input
           type="url"
