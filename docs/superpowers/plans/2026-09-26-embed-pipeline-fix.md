@@ -1,10 +1,10 @@
-# Fix Pipeline Embed + Phân biệt AI/fallback Split — Implementation Plan
+# Fix Pipeline Embed + Distinguishing AI/fallback Split — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Đưa worker embed vào docker-compose (luôn chạy) để tabs được embedding, split-AI hoạt động thật; và trả `mode: 'ai' | 'keyword'` trong response split để UI phân biệt AI vs fallback.
+**Goal:** Put the embed worker into docker-compose (always running) so that tabs get embedded and the AI split really works; and return `mode: 'ai' | 'keyword'` in the split response so the UI can tell AI from fallback.
 
-**Architecture:** Thêm service `worker` (cùng image ai-service) vào compose + override `INTERNAL_API_KEY` dùng chung cho backend/worker. Backend `POST /groups/:id/split` đổi response thành `{ session, mode }`; extension đồng bộ contract và hiện mode trong toast. Không đổi queue layout, không đổi ai-service API.
+**Architecture:** Add a `worker` service (the same ai-service image) to compose + an `INTERNAL_API_KEY` override shared by backend/worker. The backend `POST /groups/:id/split` changes the response to `{ session, mode }`; the extension syncs the contract and shows the mode in a toast. No queue layout change, no ai-service API change.
 
 **Tech Stack:** docker-compose, NestJS (backend), TypeScript React (extension), Vitest/Jest TDD.
 
@@ -12,24 +12,24 @@
 
 ## Global Constraints
 
-- Đổi contract `/groups/:id/split` response → phải cập nhật đồng thời backend + extension (quy tắc AGENTS.md).
-- `INTERNAL_API_KEY` trong compose = nguồn chân lý duy nhất; mặc định ≥ 32 chars.
-- Worker trong compose phải gọi backend bằng service name (`http://backend:3000`), không dùng `localhost`.
-- Không đổi ai-service `/cluster`, `/embed` — chỉ thêm worker service + backend/extension.
-- Mode: `'ai'` khi nhánh `/cluster` thành công và `targets.length > 0`; `'keyword'` khi rơi vào `splitByKeyword` (gồm cả AI trả toàn label 0).
-- Tên test/label giữ nguyên style hiện có (tiếng Việt mô tả may mắn, `describe/it`).
+- Changing the `/groups/:id/split` response contract → backend + extension must be updated at the same time (the AGENTS.md rule).
+- The `INTERNAL_API_KEY` in compose = the single source of truth; the default is ≥ 32 chars.
+- The worker in compose must call the backend by its service name (`http://backend:3000`), not `localhost`.
+- Do not change the ai-service `/cluster`, `/embed` — only add the worker service + backend/extension.
+- Mode: `'ai'` when the `/cluster` branch succeeds and `targets.length > 0`; `'keyword'` when it falls through to `splitByKeyword` (including when the AI returns all label 0).
+- Keep the test/label names in the existing style (Vietnamese descriptions by preference, `describe/it`).
 
 ## Review Focus
 
-- Split với group không tab vector → `mode: 'keyword'`, KHÔNG ném 500 (fallback hoạt động).
-- AI cluster trả toàn label 0 (targets rỗng) → fallback keyword, `mode: 'keyword'`, không ném lỗi.
-- AI cluster thành công (labels có cả 0 và 1) → `mode: 'ai'`, tabs label=1 được move.
-- Response shape bắt buộc đủ `{ session, mode }` — cả 2 phía parse cùng shape.
-- Compose: backend + worker dùng đúng 1 key — validate bằng `docker compose config`.
+- Split on a group with no vector tabs → `mode: 'keyword'`, do NOT throw a 500 (the fallback works).
+- The AI cluster returns all label 0 (empty targets) → the keyword fallback, `mode: 'keyword'`, no error thrown.
+- The AI cluster succeeds (the labels contain both 0 and 1) → `mode: 'ai'`, the label=1 tabs are moved.
+- The response shape must include both `{ session, mode }` — both sides parse the same shape.
+- Compose: backend + worker use exactly 1 key — validate with `docker compose config`.
 
 ---
 
-### Task 1: Backend — `split()` trả `{ session, mode }`
+### Task 1: Backend — `split()` returns `{ session, mode }`
 
 **Files:**
 - Modify: `backend/src/groups/groups.service.ts` (`split()` method, lines 47-104)
@@ -38,9 +38,9 @@
 **Interfaces:**
 - Produces: `split(groupId, userId) → Promise<{ session: BackendSession; mode: 'ai' | 'keyword' }>`
 
-- [ ] **Step 1: Write failing tests** — cập nhật `groups.service.spec.ts`:
+- [ ] **Step 1: Write failing tests** — update `groups.service.spec.ts`:
 
-Cập nhật 4 test hiện có đang assert `result.id` → assert `result.session.id` (vì giờ trả object lồng):
+Update the 4 existing tests that assert `result.id` → assert `result.session.id` (because it now returns a nested object):
 
 ```ts
 // test "tạo group mới + move tab label=1, trả session"
@@ -60,7 +60,7 @@ expect(result.mode).toBe('keyword');
 expect(result.session.id).toBe('s1');
 ```
 
-Thêm 2 test mới cuối describe:
+Add 2 new tests at the end of the describe:
 
 ```ts
 it('ai cluster trả toàn label 0 → fallback keyword, mode keyword', async () => {
@@ -97,32 +97,32 @@ it('ai cluster thành công (labels 0/1) → mode ai, move tab label=1', async (
 Run (trong `backend/`): `npx vitest run src/groups/groups.service.spec.ts --passWithNoTests`
 Expected: FAIL — `result.mode` undefined, `result.session` undefined.
 
-- [ ] **Step 3: Implement** — sửa `backend/src/groups/groups.service.ts`:
+- [ ] **Step 3: Implement** — edit `backend/src/groups/groups.service.ts`:
 
 ```ts
 let mode: 'ai' | 'keyword' = 'keyword';
 
-// trong nhánh rows.length >= 2 + try thành công + targets.length > 0:
+// inside the rows.length >= 2 branch + a successful try + targets.length > 0:
 if (targets.length > 0) {
   mode = 'ai';
 }
-// (đặt sau khi xác định targets từ cluster, trước khối if (targets.length === 0))
+// (place it after targets is determined from the cluster, before the if (targets.length === 0) block)
 
-// cuối method:
+// end of the method:
 return { session: (await this.sessions.findOne(group.sessionId, userId)), mode };
 ```
 
-Chi tiết: khối hiện tại là `if (targets.length === 0) { ... splitByKeyword ... }` → sau khi fallback gán targets/groupName, `mode` vẫn `'keyword'` (mặc định) — chỉ set `mode = 'ai'` khi nhánh cluster dùng được targets. Return cuối đổi từ `return this.sessions.findOne(...)` thành `return { session, mode }`.
+Detail: the current block is `if (targets.length === 0) { ... splitByKeyword ... }` → after the fallback assigns targets/groupName, `mode` stays `'keyword'` (the default) — only set `mode = 'ai'` when the cluster branch gets usable targets. The final return changes from `return this.sessions.findOne(...)` to `return { session, mode }`.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `npx vitest run src/groups/groups.service.spec.ts --passWithNoTests`
-Expected: PASS — toàn bộ `GroupsService.split` tests.
+Expected: PASS — all the `GroupsService.split` tests.
 
 - [ ] **Step 5: Run full backend unit suite**
 
 Run: `npm run test`
-Expected: PASS (12/12 trước, không vỡ test khác — `sessions.findone` vẫn trả cùng shape, chỉ `split` đổi).
+Expected: PASS (12/12 before, no other test breaks — `sessions.findone` still returns the same shape, only `split` changes).
 
 - [ ] **Step 6: Commit**
 
@@ -137,13 +137,13 @@ git commit -m "feat(backend): split tra { session, mode } phan biet ai vs keywor
 
 **Files:**
 - Test: `backend/test/split.e2e-spec.ts`
-- Modify: `backend/src/groups/groups.controller.ts` (chỉ khi cần — response tự qua DTO/cuối service)
+- Modify: `backend/src/groups/groups.controller.ts` (only if needed — the response comes through the DTO/at the end of the service)
 
 **Interfaces:**
-- Consumes: `split()` trả `{ session, mode }` (Task 1)
-- Produces: e2e đảm bảo shape wire-format.
+- Consumes: `split()` returns `{ session, mode }` (Task 1)
+- Produces: an e2e that guarantees the wire-format shape.
 
-- [ ] **Step 1: Write failing test** — thêm test vào `split.e2e-spec.ts` (trong describe hiện có):
+- [ ] **Step 1: Write failing test** — add a test to `split.e2e-spec.ts` (in the existing describe):
 
 ```ts
 it('group đủ tab nhưng không embedding → tách keyword, response có mode keyword', async () => {
@@ -152,7 +152,7 @@ it('group đủ tab nhưng không embedding → tách keyword, response có mode
   const grp = await request(app.getHttpServer())
     .post(`/sessions/${sess.body.id}/groups`)
     .set('Authorization', `Bearer ${token}`).send({ name: 'kw' });
-  // tạo 3 tab qua API tạo tab (không cần embedding thật — queryRaw embedding trả [] → fallback keyword)
+  // create 3 tabs via the create-tab API (no real embedding needed — the embedding queryRaw returns [] → keyword fallback)
   for (const t of [{ title: 'React hooks guide', url: 'https://react.dev/hooks' },
     { title: 'React state guide', url: 'https://react.dev/state' },
     { title: 'Prisma schema', url: 'https://prisma.io/schema' }]) {
@@ -173,11 +173,11 @@ it('group đủ tab nhưng không embedding → tách keyword, response có mode
 - [ ] **Step 2: Run to verify it fails**
 
 Run (trong `backend/`): `npx vitest run --config vitest.config.e2e.ts test/split.e2e-spec.ts`
-Expected: FAIL — `res.body.mode` undefined (backend chưa trả mode) HOẶC 409 (tabs tạo chưa có embedding→<2 tab vector → fallback vẫn chạy keyword với tabs không embedding? — xem Step 3 note).
+Expected: FAIL — `res.body.mode` undefined (the backend does not return the mode yet) OR 409 (the created tabs have no embedding → <2 vector tabs → does the fallback still run keyword for the non-embedded tabs? — see the Step 3 note).
 
-> Note: e2e hiện chạy AppModule thật (DB dev). Nhánh `rows.length >= 2` phụ thuộc embedding IS NOT NULL — tabs mới tạo CHƯA có embedding (worker ngoài e2e). QueryRaw trả `[]` → bỏ qua AI → `splitByKeyword(groupId)` chạy trên `prisma.tab.findMany` (toàn bộ tabs group, không filter embedding) → thành công nếu ≥ 2 tabs. Vậy sau khi tạo 3 tabs, fallback keyword chạy được → `mode: 'keyword'`, 200.
+> Note: the e2e currently runs the real AppModule (dev DB). The `rows.length >= 2` branch depends on embedding IS NOT NULL — the newly created tabs do NOT have an embedding yet (the worker is outside the e2e). QueryRaw returns `[]` → skip the AI → `splitByKeyword(groupId)` runs on `prisma.tab.findMany` (all the group tabs, no embedding filter) → it succeeds if there are ≥ 2 tabs. So after creating 3 tabs, the keyword fallback can run → `mode: 'keyword'`, 200.
 
-- [ ] **Step 3: Implement** — sửa `backend/src/groups/groups.controller.ts` nếu cần (response không wrap DTO → trả thẳng object từ service, không đổi gì). Chỉ sửa nếu test vẫn fail vì lý do khác; về bản chất Task 1 đã làm xong shape.
+- [ ] **Step 3: Implement** — edit `backend/src/groups/groups.controller.ts` if needed (the response does not wrap a DTO → it returns the object straight from the service, nothing changes). Only edit it if the test still fails for another reason; fundamentally Task 1 has already finished the shape.
 
 - [ ] **Step 4: Run to verify it passes**
 
@@ -206,10 +206,10 @@ git commit -m "test(backend): split keyword fallback tra mode trong e2e"
 - Test: `extension/src/background/handlers.test.ts`
 
 **Interfaces:**
-- Consumes: `SplitResult` type mới
+- Consumes: the new `SplitResult` type
 - Produces: `splitGroup(): Promise<SplitResult>`; `GROUP_SPLIT → { ok: true, data: { session, mode } }`
 
-- [ ] **Step 1: Write failing test** — sửa `handlers.test.ts` test GROUP_SPLIT (lines 267-277):
+- [ ] **Step 1: Write failing test** — edit the GROUP_SPLIT test in `handlers.test.ts` (lines 267-277):
 
 ```ts
 test('GROUP_SPLIT gọi apiClient.splitGroup và trả { session, mode }', async () => {
@@ -235,11 +235,11 @@ test('GROUP_SPLIT gọi apiClient.splitGroup và trả { session, mode }', async
 - [ ] **Step 2: Run to verify it fails**
 
 Run (trong `extension/`): `npx jest src/background/handlers.test.ts`
-Expected: FAIL — client.splitGroup là jest.fn() trả undefined → mocks khác JSON hoặc shape data thiếu session/mode.
+Expected: FAIL — client.splitGroup is a jest.fn() returning undefined → the mock is not the right JSON, or the data shape is missing session/mode.
 
-> Check file hiện tại line 24: `splitGroup: jest.fn().mockResolvedValue({ ... })` — xem đang mock shape gì. Nếu mock trả thẳng session (không wrapper), cần sửa mock trong top-level beforeEach (xem file trước khi edit — các test khác có thể dựa vào đó).
+> Check the current file at line 24: `splitGroup: jest.fn().mockResolvedValue({ ... })` — see what shape is being mocked. If the mock returns a bare session (no wrapper), the mock in the top-level beforeEach must be fixed (read the file before editing — other tests may depend on it).
 
-- [ ] **Step 3: Implement** — sửa `apiClient.ts`:
+- [ ] **Step 3: Implement** — edit `apiClient.ts`:
 
 ```ts
 export interface SplitResult {
@@ -251,7 +251,7 @@ export interface SplitResult {
 Interface ApiClient: `splitGroup(token, sessionId, groupId): Promise<SplitResult>;`
 Method: `splitGroup: (token, _sessionId, groupId) => req<SplitResult>(`/groups/${groupId}/split`, { method: 'POST', headers: authHeaders(token) }),`
 
-Sửa `handlers.ts` GROUP_SPLIT:
+Edit the GROUP_SPLIT case in `handlers.ts`:
 
 ```ts
 const { session, mode } = await client.splitGroup(token, msg.sessionId, msg.groupId);
@@ -273,17 +273,17 @@ git commit -m "feat(extension): splitGroup tra { session, mode } dong bo contrac
 
 ---
 
-### Task 4: Extension — UI hiện mode trong toast khi split
+### Task 4: Extension — the UI shows the mode in a toast when splitting
 
 **Files:**
 - Modify: `extension/src/manager/GroupRow.tsx` (split onConfirm, lines 176-180)
-- Test: `extension/src/manager/GroupRow.test.tsx` (test split thành công, lines 43-60)
+- Test: `extension/src/manager/GroupRow.test.tsx` (the successful-split test, lines 43-60)
 
 **Interfaces:**
-- Consumes: `send({ type: 'GROUP_SPLIT', ... })` trả `{ ok: true, data: { session, mode } }`
-- Produces: toast phân biệt AI vs keyword.
+- Consumes: `send({ type: 'GROUP_SPLIT', ... })` returning `{ ok: true, data: { session, mode } }`
+- Produces: a toast that tells AI from keyword.
 
-- [ ] **Step 1: Write failing test** — sửa test split thành công (lines 43-60). Hiện mock trả `cb?.({ ok: true })`. Đổi:
+- [ ] **Step 1: Write failing test** — edit the successful-split test (lines 43-60). The mock currently returns `cb?.({ ok: true })`. Change it to:
 
 ```ts
 test('Split nút → dialog → xác nhận → GROUP_SPLIT + toast hiện mode', async () => {
@@ -308,14 +308,14 @@ test('Split nút → dialog → xác nhận → GROUP_SPLIT + toast hiện mode'
 });
 ```
 
-Giữ test "Split thất bại" (lines 63+, mock `cb?.({ ok: false, error: '...' })`) nguyên — toast lỗi không đổi.
+Keep the "Split thất bại" test (lines 63+, mock `cb?.({ ok: false, error: '...' })`) as is — the error toast does not change.
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run (trong `extension/`): `npx jest src/manager/GroupRow.test.tsx`
-Expected: FAIL — toast không có chữ "AI".
+Run (in `extension/`): `npx jest src/manager/GroupRow.test.tsx`
+Expected: FAIL — the toast does not contain the text "AI".
 
-- [ ] **Step 3: Implement** — sửa `GroupRow.tsx` onConfirm:
+- [ ] **Step 3: Implement** — edit the onConfirm in `GroupRow.tsx`:
 
 ```ts
 onConfirm: () =>
@@ -327,7 +327,7 @@ onConfirm: () =>
   }),
 ```
 
-> Lưu ý: `res.data` có kiểu từ `send` wrapper — xem đúng shape (`data: { session, mode }`) được broadcast ra. Nếu `send` trả thẳng `{ ok, data }`, dùng `res.data.mode`. Kiểm tra kiểu của helper `send` trong `service.ts`.
+> Note: `res.data` is typed from the `send` wrapper — check the exact shape (`data: { session, mode }`) that is broadcast out. If `send` returns `{ ok, data }` directly, use `res.data.mode`. Check the type of the `send` helper in `service.ts`.
 
 - [ ] **Step 4: Run to verify it passes**
 
@@ -336,13 +336,13 @@ Expected: PASS.
 
 - [ ] **Step 5: Run full extension test suite**
 
-Run (trong `extension/`): `npx jest`
-Expected: PASS (155/155 → 155/155 nếu chỉ đổi test cũ; báo số thực tế).
+Run (in `extension/`): `npx jest`
+Expected: PASS (155/155 → 155/155 if only the old test changed; report the real number).
 
 - [ ] **Step 6: Build + commit**
 
 Run: `npx tsc --noEmit && npm run build`
-Expected: PASS (0 lỗi type, build dist).
+Expected: PASS (0 type errors, dist built).
 
 ```bash
 git add extension/src/manager/GroupRow.tsx extension/src/manager/GroupRow.test.tsx
@@ -351,23 +351,23 @@ git commit -m "feat(extension): toast phan biet mode AI vs keyword khi split"
 
 ---
 
-### Task 5: docker-compose — service `worker` + `INTERNAL_API_KEY` chung
+### Task 5: docker-compose — the `worker` service + a shared `INTERNAL_API_KEY`
 
 **Files:**
 - Modify: `docker-compose.yml`
-- Verify: `docker compose config` (không chạy up trong task này)
+- Verify: `docker compose config` (do not run up in this task)
 
 **Interfaces:**
-- Produces: service `worker` (image ai-service, chạy worker); backend + worker cùng `INTERNAL_API_KEY`.
+- Produces: a `worker` service (the ai-service image, running the worker); backend + worker share the same `INTERNAL_API_KEY`.
 
-- [ ] **Step 1: (không test tự động — config validate là verify chính)** — sửa `docker-compose.yml`:
+- [ ] **Step 1: (no automated test — validating the config is the verification itself)** — edit `docker-compose.yml`:
 
-Trong `services.backend.environment`, thêm:
+In `services.backend.environment`, add:
 ```yaml
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-me-in-production-min-32-chars}
 ```
 
-Thêm service mới sau `ai-service`:
+Add the new service after `ai-service`:
 ```yaml
   worker:
     build:
@@ -386,25 +386,25 @@ Thêm service mới sau `ai-service`:
       - backend
 ```
 
-> Note: image ai-service (`./ai-service/Dockerfile`) đã COPY `worker.py` + `config.py` — config.py đọc env (pydantic-settings) → env vars trong compose override file `.env` (nếu có). Mặc định `config.py` không cần `.env` cho các giá trị trên.
+> Note: the ai-service image (`./ai-service/Dockerfile`) already COPYs `worker.py` + `config.py` — config.py reads the env (pydantic-settings) → the env vars in compose override the `.env` file (if there is one). By default `config.py` does not need `.env` for the values above.
 
 - [ ] **Step 2: Validate config**
 
 Run (repo root): `docker compose config`
-Expected: (1) service `worker` xuất hiện trong output; (2) `worker.environment.INTERNAL_API_KEY` == `backend.environment.INTERNAL_API_KEY` (cùng default `${INTERNAL_API_KEY:-change-me-in-production-min-32-chars}` khi env var root không set).
+Expected: (1) the `worker` service appears in the output; (2) `worker.environment.INTERNAL_API_KEY` == `backend.environment.INTERNAL_API_KEY` (the same default `${INTERNAL_API_KEY:-change-me-in-production-min-32-chars}` when the root env var is not set).
 
-- [ ] **Step 3: Verify backend env no clash**
+- [ ] **Step 3: Verify the backend env has no clash**
 
-Run: `docker compose config` → grep dòng `INTERNAL_API_KEY` trong cả `backend` và `worker`. Expected: 2 dòng giống hệt nhau.
+Run: `docker compose config` → grep the `INTERNAL_API_KEY` line in both `backend` and `worker`. Expected: 2 identical lines.
 
-- [ ] **Step 4: Smoketest optional (đánh dấu manual)** — người dùng chạy sau:
+- [ ] **Step 4: Optional smoketest (mark it as manual)** — the user runs it later:
 
 ```bash
 docker compose up -d redis worker
 docker compose ps   # worker Up
 ```
 
-Verify: worker log không crash (`docker compose logs worker --tail 20`), và sau đó tabs mới được embed dần (kiểm tra `docker exec ... psql` COUNT embedding tăng).
+Verify: the worker log does not crash (`docker compose logs worker --tail 20`), and afterwards the new tabs get embedded gradually (check that the embedding COUNT from `docker exec ... psql` rises).
 
 - [ ] **Step 5: Commit**
 
@@ -415,12 +415,12 @@ git commit -m "feat(infra): worker embed trong docker-compose + INTERNAL_API_KEY
 
 ---
 
-### Task 6: README — cập nhật Docker section
+### Task 6: README — update the Docker section
 
 **Files:**
-- Modify: `README.md` (mục Docker, lines 72-84 area + testing note)
+- Modify: `README.md` (the Docker section, the lines 72-84 area + a testing note)
 
-- [ ] **Step 1: Sửa README** — thay bảng Docker 4 service → 5 service, thêm `worker`:
+- [ ] **Step 1: Edit the README** — replace the 4-service Docker table → 5 services, add `worker`:
 
 ```
 | Service      | Port     |                                 |
@@ -432,10 +432,10 @@ git commit -m "feat(infra): worker embed trong docker-compose + INTERNAL_API_KEY
 | Worker       | —        | AI worker (consume embed queue) |
 ```
 
-Thêm note dưới bảng:
-> Worker không expose port — chạy ngầm consume queue embed. `INTERNAL_API_KEY` mặc định từ `${INTERNAL_API_KEY:-...}`; set env var này (root compose) để override. Dev tay (chạy ngoài compose) phải đảm bảo `backend/.env` và `ai-service/.env` có cùng `INTERNAL_API_KEY`.
+Add a note under the table:
+> The Worker does not expose a port — it runs silently consuming the embed queue. `INTERNAL_API_KEY` defaults from `${INTERNAL_API_KEY:-...}`; set that env var (root compose) to override. Manual dev (running outside compose) must make sure `backend/.env` and `ai-service/.env` have the same `INTERNAL_API_KEY`.
 
-- [ ] **Step 2: Verify** — đọc lại README section Docker → không còn nói "4 service"/"3 service" cũ, khớp file.
+- [ ] **Step 2: Verify** — read the README Docker section again → it no longer says the old "4 service"/"3 service", it matches the file.
 
 - [ ] **Step 3: Commit**
 
@@ -448,8 +448,8 @@ git commit -m "docs: thêm worker vào Docker section + note INTERNAL_API_KEY ch
 
 ## Self-Review
 
-- **Coverage spec:** worker-compose → Task 5; key chung → Task 5; backend `{ session, mode }` → Task 1; contract extension → Task 3; UI phân biệt → Task 4; e2e shape → Task 2; README → Task 6. ✅
-- **Placeholder scan:** không có "TBD/TODO"; test code đầy đủ từng task. ✅
-- **Type consistency:** `SplitResult = { session, mode }`, `mode: 'ai' | 'keyword'` đồng bộ giữa Task 1/3/4. `result.session.id` khớp Task 1 + 2. ✅
-- **Review Focus:** nhánh <2 tab vector → mode keyword (Task 1 test fallback) ✅; AI toàn label 0 → keyword (Task 1 test mới) ✅; AI thành công → ai + move (Task 1) ✅; shape wire (Task 2) ✅; compose key chung (Task 5) ✅.
-- **Risk:** e2e Task 2 phụ thuộc DB dev có sẵn tabs embedding? Không — tabs tạo mới không embedding → fallback keyword → mode keyword chạy đúng. Nếu DB đang có nhiều tabs embedding IS NOT NULL trong group mới tạo → không thể xảy ra (group mới chưa embedding). ✅
+- **Coverage spec:** worker-compose → Task 5; the shared key → Task 5; the backend `{ session, mode }` → Task 1; the extension contract → Task 3; the UI distinction → Task 4; the e2e shape → Task 2; README → Task 6. ✅
+- **Placeholder scan:** there is no "TBD/TODO"; the test code is complete for every task. ✅
+- **Type consistency:** `SplitResult = { session, mode }`, `mode: 'ai' | 'keyword'` are in sync across Task 1/3/4. `result.session.id` matches Task 1 + 2. ✅
+- **Review Focus:** the <2 vector tab branch → mode keyword (Task 1 fallback test) ✅; the AI all label 0 → keyword (Task 1 new test) ✅; the AI succeeding → ai + move (Task 1) ✅; the wire shape (Task 2) ✅; the shared compose key (Task 5) ✅.
+- **Risk:** does the Task 2 e2e depend on the dev DB having pre-embedded tabs? No — the newly created tabs have no embedding → the keyword fallback → mode keyword runs correctly. If the DB currently has many tabs with embedding IS NOT NULL in the newly created group → that cannot happen (the new group has no embedding). ✅

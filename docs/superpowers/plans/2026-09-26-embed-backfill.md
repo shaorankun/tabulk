@@ -141,7 +141,7 @@ export class BackfillService {
     @InjectQueue('embed-jobs') private readonly embedQueue: Queue,
   ) {}
 
-  // Trả tabs thiếu embedding, cursor theo id tăng dần (cuid sortable).
+  // Return the tabs missing an embedding, the cursor follows the ascending id (cuid is sortable).
   async enqueueMissingEmbeds(opts: { batchSize?: number; limit?: number } = {}) {
     const batchSize = opts.batchSize ?? 500;
     const limit = opts.limit;
@@ -268,8 +268,8 @@ export function parseArgs(argv: string[]): { limit?: number; batchSize?: number 
 }
 
 async function main() {
-  // dynamic import — spec test (backfill.cli.spec.ts) chỉ cần parseArgs,
-  // import tĩnh AppModule sẽ boot cả đồ thị Nest khi vitest nạp file này
+  // dynamic import — the spec test (backfill.cli.spec.ts) only needs parseArgs;
+  // a static AppModule import would boot the whole Nest graph when vitest loads this file
   const { NestFactory } = await import('@nestjs/core');
   const { AppModule } = await import('../app.module.js');
   const opts = parseArgs(process.argv.slice(2));
@@ -301,8 +301,8 @@ In `backend/package.json` `scripts`: `"backfill:embed": "node dist/backfill/back
 - [ ] **Step 6: Verify build**
 
 Run: `npm run build` in `backend/`
-Expected: 0 lỗi; file `dist/backfill/backfill.cli.js` tồn tại.
-> Không chạy CLI ở bước này — `createApplicationContext` boot cả DB/Redis; chạy thật để Task 3 (compose gate).
+Expected: 0 errors; the file `dist/backfill/backfill.cli.js` exists.
+> Do not run the CLI at this step — `createApplicationContext` boots both DB/Redis; run it for real in Task 3 (the compose gate).
 
 - [ ] **Step 7: Commit**
 
@@ -313,7 +313,7 @@ git commit -m "feat(backend): CLI backfill embed + npm script backfill:embed"
 
 ---
 
-### Task 3: Verify backfill e2e trong compose + cleanup failed list
+### Task 3: Verify the backfill e2e in compose + clean up the failed list
 
 **Files:**
 - Modify: `backend/src/backfill/backfill.cli.ts` (add `--cleanup-failed` flag + early-exit main)
@@ -351,13 +351,13 @@ export function parseArgs(argv: string[]): { limit?: number; batchSize?: number;
   return {
     limit: read('--limit'),
     batchSize: read('--batchSize'),
-    // chỉ thêm key khi có flag — giữ 2 test cũ (Task 2) qua khỏi .toEqual vốn không chấp key dư
+    // only add the key when the flag is present — this keeps the 2 old tests (Task 2) passing .toEqual, which does not accept extra keys
     ...(argv.includes('--cleanup-failed') ? { cleanupFailed: true } : {}),
   };
 }
 ```
 
-In `main()`, cleanup là early-exit riêng (không chạy enqueue cùng lúc — tránh quit làm ảnh hưởng kết nối queue; reuse queue's own ioredis connection, no new dependency, BullMQ v6 `queue.client`):
+In `main()`, cleanup is a separate early-exit (do not run the enqueue at the same time — quitting would affect the queue connection; reuse the queue's own ioredis connection, no new dependency, BullMQ v6 `queue.client`):
 ```ts
 async function main() {
   const { NestFactory } = await import('@nestjs/core');
@@ -409,34 +409,34 @@ git add backend/src/backfill
 git commit -m "feat(backend): backfill CLI cleanup failed list cũ"
 ```
 
-- [ ] **Step 7: Chạy backfill thật trong compose (manual gate)**
+- [ ] **Step 7: Run the backfill for real in compose (manual gate)**
 
-Backend đang chạy `node dist/main.js` trong container `tab-manager-backend-1` — **cần rebuild image sau khi thêm code**:
+The backend runs `node dist/main.js` in the container `tab-manager-backend-1` — **the image must be rebuilt after adding the code**:
 1. `docker compose build backend && docker compose up -d backend`
-2. Count trước: `SELECT COUNT(*) FILTER (WHERE embedding IS NOT NULL) AS embedded, COUNT(*) AS total FROM "Tab";`
-3. Smoke limit nhỏ (qua container, backfill CLI cần REDIS_URL):
+2. Count first: `SELECT COUNT(*) FILTER (WHERE embedding IS NOT NULL) AS embedded, COUNT(*) AS total FROM "Tab";`
+3. Small smoke limit (via the container, the backfill CLI needs REDIS_URL):
    ```
    docker compose exec backend node dist/backfill/backfill.cli.js --limit 20
    ```
-   Expected: `{"enqueued":20}`; sau ~60s thì `LLEN bull:embed-jobs:wait` giảm dần và count embedded tăng.
-4. Chạy full: `docker compose exec backend node dist/backfill/backfill.cli.js`
-   Expected: `{"enqueued":<số còn thiếu>}` (~72,952 sau smoke). Worker embed dần trong nền.
-5. Cleanup failed cũ: `docker compose exec backend node dist/backfill/backfill.cli.js --cleanup-failed`
-   Expected: `{"cleanupFailed":156}` (hoặc số failed hiện có), sau đó `LLEN bull:embed-jobs:failed` = 0.
-6. Verify lại count: embedded tăng đáng kể; không tab nào bị double-enqueue (enqueued lần 2 của cùng tab = 0).
+   Expected: `{"enqueued":20}`; after ~60s `LLEN bull:embed-jobs:wait` gradually drops and the embedded count rises.
+4. Run the full one: `docker compose exec backend node dist/backfill/backfill.cli.js`
+   Expected: `{"enqueued":<the number still missing>}` (~72,952 after the smoke). The embed worker runs gradually in the background.
+5. Clean up the old failed entries: `docker compose exec backend node dist/backfill/backfill.cli.js --cleanup-failed`
+   Expected: `{"cleanupFailed":156}` (or the current number of failed jobs), then `LLEN bull:embed-jobs:failed` = 0.
+6. Verify the count again: embedded rises noticeably; no tab is double-enqueued (a 2nd run enqueued for the same tabs = 0).
 
-- [ ] **Step 8: Ghi ledger**
+- [ ] **Step 8: Write the ledger**
 
-Update `.superpowers/sdd/2026-09-26-embed-backfill/progress.md` (hoặc plan-note): số đã backfill, tốc độ worker, thời gian drain. Chỉ ghi số thật từ Step 6.
+Update `.superpowers/sdd/2026-09-26-embed-backfill/progress.md` (or a plan note): the number backfilled, the worker throughput, the drain time. Only write the real numbers from Step 6.
 
 ---
 
 ## Self-Review
 
-**1. Spec coverage:** Follow-up của spec pipeline-fix — worker always-on đã xong (Task 5-6 cũ); gap còn lại là backfill tab cũ. Plan này feed pipeline cũ, không mở rộng contract — không yêu cầu mới trong spec, gap đã liệt kê trong backlog. Covered đủ.
+**1. Spec coverage:** A follow-up to the pipeline-fix spec — the always-on worker is already done (the old Tasks 5-6); the remaining gap is backfilling the old tabs. This plan feeds the existing pipeline, it does not extend the contract — there is no new requirement in the spec, the gap is already listed in the backlog. Fully covered.
 
-**2. Placeholder scan:** Mỗi step đều có code đầy đủ; không có TBD/“add appropriate handling”. Step 7 Task 3 là manual gate, code để chạy. Không placeholder.
+**2. Placeholder scan:** Every step has complete code; there is no TBD/"add appropriate handling". Step 7 of Task 3 is a manual gate, with the code ready to run. No placeholders.
 
-**3. Type consistency:** `enqueueMissingEmbeds(opts?: {batchSize?, limit?})` xuất hiện Task 1 (define) và Task 2/3 (consume) — nhất quán. `parseArgs` trả `{limit?, batchSize?, cleanupFailed?}` — Task 2 định nghĩa 2 field, Task 3 thêm field, cả 2 spec sửa đồng bộ. `Queue.addBulk(jobs: {name,data}[])` khớp BullMQ v6. Cleanup dùng `queue.client` (ioredis builtin của BullMQ) — không thêm dependency.
+**3. Type consistency:** `enqueueMissingEmbeds(opts?: {batchSize?, limit?})` appears in Task 1 (define) and Task 2/3 (consume) — consistent. `parseArgs` returns `{limit?, batchSize?, cleanupFailed?}` — Task 2 defines 2 fields, Task 3 adds a field, both specs are updated in sync. `Queue.addBulk(jobs: {name,data}[])` matches BullMQ v6. Cleanup uses `queue.client` (ioredis built into BullMQ) — no dependency added.
 
-**4. Review Focus:** cursor-dừng → test "batch non-full dừng" + "DB trống" (Task 1); re-run không double-enqueue → query `embedding IS NULL` + gate Step 7.6; `--limit` đúng → test Task 1.3; payload integrity → test Task 1.1 (`"quoted"`); stale failed-list → Task 3. Covered.
+**4. Review Focus:** cursor stopping → the "batch non-full dừng" + "DB trống" tests (Task 1); a re-run not double-enqueueing → the `embedding IS NULL` query + the gate at Step 7.6; `--limit` correctness → the Task 1.3 test; payload integrity → the Task 1.1 test (`"quoted"`); the stale failed list → Task 3. Covered.
