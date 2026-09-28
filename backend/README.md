@@ -27,11 +27,11 @@ Key vars (see `.env.example`):
 
 | Var                | Purpose                                        |
 |--------------------|------------------------------------------------|
-| `DATABASE_URL`     | Postgres URL (khớp docker-compose)             |
+| `DATABASE_URL`     | Postgres URL (matches docker-compose)          |
 | `REDIS_URL`        | Redis URL                                      |
-| `JWT_SECRET`       | JWT signing secret (≥32 chars in prod)        |
-| `AI_SERVICE_URL`   | `http://localhost:8000` khi chạy local         |
-| `INTERNAL_API_KEY` | Key nội bộ — phải khớp `ai-service/.env`       |
+| `JWT_SECRET`       | JWT signing secret (≥32 chars in prod)         |
+| `AI_SERVICE_URL`   | `http://localhost:8000` when running locally   |
+| `INTERNAL_API_KEY` | Internal key — must match `ai-service/.env`    |
 | `PORT`             | `3000`                                         |
 
 ## Database
@@ -41,7 +41,7 @@ npx prisma migrate deploy   # apply migrations
 npx prisma generate         # regen client after schema change
 ```
 
-Postgres/Redis phải chạy trước — từ repo root: `docker compose up -d db redis`.
+Postgres/Redis must be running first — from the repo root: `docker compose up -d db redis`.
 
 ## Compile and run
 
@@ -54,13 +54,13 @@ npm run build           # → dist/
 npm run start:prod      # node dist/main
 ```
 
-## Module structure (theo domain)
+## Module structure (by domain)
 
-- `auth/` — đăng ký, đăng nhập, JWT guard
-- `sessions/` — CRUD session (nhóm tab lớn)
-- `groups/` — CRUD group nhỏ trong session
-- `sync/` — đồng bộ session giữa nhiều thiết bị (`POST /sessions/:id/sync`)
-- `ai-client/` — nhận REST callback từ AI service sau khi embed, lưu vector vào pgvector
+- `auth/` — registration, login, JWT guard
+- `sessions/` — session CRUD (large tab groups)
+- `groups/` — CRUD for the small groups inside a session
+- `sync/` — session sync across multiple devices (`POST /sessions/:id/sync`)
+- `ai-client/` — receives the REST callback from the AI service after embedding, stores the vector in pgvector
 
 ## Run tests
 
@@ -75,18 +75,18 @@ npm run test:e2e
 npm run lint            # oxlint
 ```
 
-## Giao tiếp với AI service
+## Talking to the AI service
 
-1. Backend push job vào Redis queue (BullMQ)
-2. AI service (Python, `redis-py`) consume, embed title+url
-3. Embed xong → gọi `POST /internal/vectors/{tabId}` về backend kèm header **`x-internal-key`**
-4. Backend lưu vector vào pgvector
+1. The backend pushes a job into the Redis queue (BullMQ)
+2. The AI service (Python, `redis-py`) consumes it, embeds title+url
+3. Once embedding is done → it calls `POST /internal/vectors/{tabId}` back to the backend with the header **`x-internal-key`**
+4. The backend stores the vector in pgvector
 
-> `/internal/*` không dùng JWT user — dùng `InternalKeyGuard`, thiếu/sai key → `403`.
+> `/internal/*` does not use the user JWT — it uses `InternalKeyGuard`; missing/wrong key → `403`.
 
 ## API Docs
 
-OpenAPI spec tự sinh tại `http://localhost:3000/docs` (Swagger UI).
+The OpenAPI spec is generated automatically at `http://localhost:3000/docs` (Swagger UI).
 
 ## License
 

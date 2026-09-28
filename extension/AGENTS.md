@@ -1,35 +1,35 @@
-# Extension — quy ước riêng
+# Extension — package-specific conventions
 
 ## Stack
 - TypeScript, Manifest V3
-- Build/dev: Vite + CRXjs (hot reload khi dev, xem README của CRXjs khi setup)
-- Manager UI: React (trang quản lý session/group, mở như 1 tab riêng của extension)
+- Build/dev: Vite + CRXjs (hot reload while developing, read CRXjs's README when setting up)
+- Manager UI: React (the session/group management page, opened as a separate extension tab)
 
-## Cấu trúc thư mục thực tế
+## Actual directory structure
 
-- `src/background/` — service worker: `index.ts` (onMessage switch → handleMessage), `handlers.ts` (xử lý 1 nơi duy nhất tất cả msg type, đọc token từ storage), `alarms.ts` (capture-flush alarm + flushIfDirty), `badge.ts` (badge dirty/sync). Chỉ background gọi trực tiếp `chrome.tabs`, `chrome.tabGroups`, `chrome.storage`.
-- `src/popup/` — popup React: `App.tsx` (GET_STATE + subscribe storage.onChanged), `AuthForm.tsx` (login/register), `QuickActions.tsx` (Sync now / Restore / Close-to-save), `RestoreProgress.tsx` (progress + cancel từ `storage.session.restoreCursor`), `SessionList.tsx`. Entry: `index.html` → `main.tsx`.
-- `src/manager/` — React app (trang quản lý): `App.tsx`, `SessionRail.tsx` (list + new), `SessionDetail.tsx` (search + groups), `GroupRow.tsx` (accordion + close-to-save), `TabRow.tsx`, `SearchBar.tsx`, `SettingsPanel.tsx` (captureMode/restoreStyle/interval/apiBaseUrl), `states/` (LoadingSkeleton, EmptyState, ErrorState, LoggedOut), `service.ts` (send wrapper).
-- `src/shared/` — type + logic dùng chung: `protocol.ts` (UiToSw/SwResponse type-safe), `types.ts` (Settings, WindowBinding, RestoreCursor, BackendSession...) khớp DTO backend, `storage.ts` (getSettings/getToken/bindings/buffer/cursor), `apiClient.ts` (fetch backend: login/register/sessions/groups/tabs/search/syncMerge), `chromeAdapter.ts`, `engine/` (capture, merge, restore — logic thuần, ràng theo backend).
+- `src/background/` — service worker: `index.ts` (onMessage switch → handleMessage), `handlers.ts` (handles every msg type in a single place, reads the token from storage), `alarms.ts` (capture-flush alarm + flushIfDirty), `badge.ts` (dirty/sync badge). Only the background calls `chrome.tabs`, `chrome.tabGroups`, `chrome.storage` directly.
+- `src/popup/` — React popup: `App.tsx` (GET_STATE + subscribe storage.onChanged), `AuthForm.tsx` (login/register), `QuickActions.tsx` (Sync now / Restore / Close-to-save), `RestoreProgress.tsx` (progress + cancel from `storage.session.restoreCursor`), `SessionList.tsx`. Entry: `index.html` → `main.tsx`.
+- `src/manager/` — React app (the management page): `App.tsx`, `SessionRail.tsx` (list + new), `SessionDetail.tsx` (search + groups), `GroupRow.tsx` (accordion + close-to-save), `TabRow.tsx`, `SearchBar.tsx`, `SettingsPanel.tsx` (captureMode/restoreStyle/interval/apiBaseUrl), `states/` (LoadingSkeleton, EmptyState, ErrorState, LoggedOut), `service.ts` (send wrapper).
+- `src/shared/` — shared types + logic: `protocol.ts` (UiToSw/SwResponse type-safe), `types.ts` (Settings, WindowBinding, RestoreCursor, BackendSession...) matching the backend DTOs, `storage.ts` (getSettings/getToken/bindings/buffer/cursor), `apiClient.ts` (fetch backend: login/register/sessions/groups/tabs/search/syncMerge), `chromeAdapter.ts`, `engine/` (capture, merge, restore — pure logic, bounded by the backend).
 - `src/test/` — `jestChromeSetup.ts` (Object.assign global chrome), `mockStorage.ts` (storage.local/sync/session + onChanged), `jestDomSetup.ts` (@testing-library/jest-dom).
-- `e2e/restore.spec.ts` + `playwright.config.ts` — E2E với Chromium bundle + `--load-extension=dist` chống backend local (channel 'chromium', KHÔNG dùng 'chrome' — Chrome thật đã bỏ flag side-load).
-- `scripts/gen-icons.ps1` → `public/icons/` (16/48/128, được khai trong manifest icons).
+- `e2e/restore.spec.ts` + `playwright.config.ts` — E2E with the Chromium bundle + `--load-extension=dist` against a local backend (channel 'chromium', do NOT use 'chrome' — real Chrome has dropped the side-load flag).
+- `scripts/gen-icons.ps1` → `public/icons/` (16/48/128, declared in the manifest icons).
 
-## Quy ước quan trọng
+## Important conventions
 
-- **Không gọi `chrome.*` API trực tiếp trong component UI.** Bọc qua service (`service.ts`/`SendMessage`), UI chỉ gửi message type định nghĩa trong `protocol.ts` (type-safe).
-- Giao tiếp popup/manager ↔ background: `chrome.runtime.sendMessage(msg, cb)` — LUÔN 2-arg, kể cả fire-and-forget (tests RTL yêu cầu callback fn).
-- **Quy ước H1 token:** mỗi task/commit lớn ghi 1 dòng tóm tắt (H1 token) vào mục "Session plan" của file `AGENTS.md` root — giúp agent sau nối tiếp ngữ cảnh không cần đọc lại toàn bộ plan.
-- E2E dispatch qua popup page evaluate: mở `chrome-extension://<id>/src/popup/index.html` → `chrome.runtime.sendMessage`. SW chỉ wake khi có event; profile context phải dùng mkdtemp mới mỗi lần (profile cũ giữ SW cũ → token lỗi).
-- **Icon pahts trong manifest phải trỏ file thật** — chỉ khai `icons` khi file đã tồn tại trong `public/icons/`.
+- **Do NOT call `chrome.*` APIs directly inside UI components.** Wrap them in a service (`service.ts`/`SendMessage`); the UI only sends message types defined in `protocol.ts` (type-safe).
+- Communication between popup/manager ↔ background: `chrome.runtime.sendMessage(msg, cb)` — ALWAYS 2-arg, even for fire-and-forget (RTL tests require a callback fn).
+- **H1 token convention:** every major task/commit writes a one-line summary (the H1 token) into the "Session plan" section of the root `AGENTS.md` file — it lets the next agent pick up the context without re-reading the whole plan.
+- E2E dispatch via popup page evaluate: open `chrome-extension://<id>/src/popup/index.html` → `chrome.runtime.sendMessage`. The SW only wakes on an event; the profile context must use a fresh mkdtemp every time (an old profile keeps the old SW → invalid token).
+- **Icon paths in the manifest must point at real files** — only declare `icons` when the file already exists in `public/icons/`.
 
 ## Testing
 
-- Unit test logic thuần (engine: capture/merge/restore) + background handlers bằng Jest + ts-jest (setupFiles: jestChromeSetup → mockStorage; setupFilesAfterEnv: jestDomSetup; jest 27 do peer dep).
-- Component React (popup/manager): RTL + @testing-library/jest-dom.
-- E2E: Playwright `--load-extension=dist` chống backend local (xem `e2e/`).
-- Trước khi báo xong: `npx jest && npx playwright test && npm run build` (đủ 3 lệnh, đọc output).
+- Unit-test the pure logic (engine: capture/merge/restore) + background handlers with Jest + ts-jest (setupFiles: jestChromeSetup → mockStorage; setupFilesAfterEnv: jestDomSetup; jest 27 due to a peer dep).
+- React components (popup/manager): RTL + @testing-library/jest-dom.
+- E2E: Playwright `--load-extension=dist` against a local backend (see `e2e/`).
+- Before reporting done: `npx jest && npx playwright test && npm run build` (all 3 commands, read the output).
 
-## Không cần
+## Not needed
 
-- Next.js hay bất kỳ framework SSR nào — manager UI chỉ chạy nội bộ trong extension, không cần SEO/SSR. React + Vite thuần là đủ.
+- Next.js or any other SSR framework — the manager UI only runs internally inside the extension, no SEO/SSR needed. Plain React + Vite is enough.

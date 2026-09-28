@@ -1,52 +1,52 @@
-# Backend — quy ước riêng (NestJS)
+# Backend — package-specific conventions (NestJS)
 
 ## Stack
 - NestJS + TypeScript
-- DB: Postgres (pgvector extension bật sẵn) qua Supabase
-- ORM: **Prisma** (chốt — xem lý do ở docs/architecture.md)
-- Queue: **BullMQ + Redis** (không dùng Kafka — chỉ có 1 consumer nên BullMQ đủ)
+- DB: Postgres (pgvector extension already enabled) via Supabase
+- ORM: **Prisma** (decided — see the reasoning in docs/architecture.md)
+- Queue: **BullMQ + Redis** (Kafka is not used — with only 1 consumer BullMQ is enough)
 - Auth: JWT + Passport.js
 
-## Cấu trúc module theo domain (không theo layer)
-- `auth/` — đăng ký, đăng nhập, JWT guard
-- `sessions/` — CRUD session (nhóm tab lớn)
-- `groups/` — CRUD group nhỏ trong session, gom theo domain hoặc custom
-- `sync/` — đồng bộ session giữa nhiều thiết bị
-- `ai-client/` — nhận REST callback từ AI service sau khi embed xong, lưu vector vào pgvector.
-  Expose endpoint nội bộ `POST /internal/vectors/:jobId`. Không import code Python.
+## Module structure by domain (not by layer)
+- `auth/` — registration, login, JWT guard
+- `sessions/` — session CRUD (large tab groups)
+- `groups/` — CRUD for the small groups inside a session, grouped by domain or custom
+- `sync/` — session sync across multiple devices
+- `ai-client/` — receives the REST callback from the AI service once embedding is done, stores the vector in pgvector.
+  Expose the internal endpoint `POST /internal/vectors/:jobId`. Never import Python code.
 
-Tương đương Spring Boot: mỗi module ở đây giống 1 package domain (`@Module` ~ package,
+Spring Boot equivalent: each module here is like a domain package (`@Module` ~ package,
 `@Injectable()` ~ `@Service`, `@Controller()` ~ `@RestController`).
 
 ## Testing
-- Unit test: **Vitest** (config `vitest.config.ts`, file `*.spec.ts` trong `src/`),
-  mock repository/service qua `@nestjs/testing` `TestingModule`
-- E2E test API: **Vitest** (`vitest.config.e2e.ts`) + `supertest` + `@nestjs/testing`
-  (giống style `@SpringBootTest` + `MockMvc` bên Java) — chạy `npm run test:e2e`
-- Load test concurrency: **k6** — simulate ~1000 req/s vào queue endpoint để
-  validate throughput BullMQ + Redis. Chạy khi feature embed hoàn chỉnh.
-- Kết quả benchmark (p95 latency, throughput, pgvector query time) ghi vào
-  `docs/benchmarks.md` — dùng làm số liệu cụ thể cho CV.
+- Unit tests: **Vitest** (config `vitest.config.ts`, `*.spec.ts` files under `src/`),
+  mocking repository/service via the `@nestjs/testing` `TestingModule`
+- API E2E tests: **Vitest** (`vitest.config.e2e.ts`) + `supertest` + `@nestjs/testing`
+  (same style as `@SpringBootTest` + `MockMvc` on the Java side) — run `npm run test:e2e`
+- Concurrency load test: **k6** — simulate ~1000 req/s against the queue endpoint to
+  validate BullMQ + Redis throughput. Run once the embed feature is complete.
+- Benchmark results (p95 latency, throughput, pgvector query time) are recorded in
+  `docs/benchmarks.md` — used as concrete numbers for a CV.
 
 ## API docs
-- Dùng `@nestjs/swagger` để tự sinh OpenAPI doc từ decorator — bắt buộc có, vì extension
-  và backend là 2 codebase tách biệt, cần contract rõ ràng.
+- Use `@nestjs/swagger` to generate the OpenAPI doc from the decorators — mandatory, because the extension
+  and the backend are 2 separate codebases and need an explicit contract.
 
-## Giao tiếp với ai-service
-Luồng: **Backend push job → Redis → Python đọc Redis (`redis-py`) → embed → REST callback về backend**
+## Talking to ai-service
+Flow: **Backend pushes job → Redis → Python reads Redis (`redis-py`) → embed → REST callback back to the backend**
 
-1. Backend dùng BullMQ push job `{jobId, tabs[]}` vào Redis queue
-2. AI service (Python, `redis-py`) consume job — không cần hiểu BullMQ protocol
-3. Embed xong, AI service gọi `POST /internal/vectors/{jobId}` trả vector về backend
-4. Backend nhận callback, lưu vector vào pgvector
+1. The backend uses BullMQ to push a job `{jobId, tabs[]}` into the Redis queue
+2. The AI service (Python, `redis-py`) consumes the job — it does not need to understand the BullMQ protocol
+3. Once embedding is done, the AI service calls `POST /internal/vectors/{jobId}` to return the vector to the backend
+4. The backend receives the callback and stores the vector in pgvector
 
-### Auth nội bộ (/internal/*)
-- `/internal/*` **không dùng JWT user** — dùng `InternalKeyGuard`:
-  bắt buộc header `x-internal-key` trùng `INTERNAL_API_KEY` (env), sai → 403.
-- AI service phải gửi header này trong mọi callback về backend.
+### Internal auth (/internal/*)
+- `/internal/*` **does not use the user JWT** — it uses `InternalKeyGuard`:
+  the `x-internal-key` header is mandatory and must match `INTERNAL_API_KEY` (env); wrong → 403.
+- The AI service must send this header on every callback to the backend.
 
-### Pitfall NestJS đã gặp
-- **Controller method KHÔNG được trùng tên instance field** (DI service). VD
-  `private readonly sync: SyncService` + method `sync()` → Nest route trả về
-  `TypeError: callback.apply is not a function` (instance field shadow prototype method).
-  Đặt tên khác nhau (`syncTabs` method / `sync` property).
+### NestJS pitfall already hit
+- **A controller method must NOT share its name with an instance field** (DI service). E.g.
+  `private readonly sync: SyncService` + method `sync()` → the Nest route returns
+  `TypeError: callback.apply is not a function` (the instance field shadows the prototype method).
+  Give them different names (method `syncTabs` / property `sync`).

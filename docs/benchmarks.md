@@ -1,20 +1,20 @@
 # Benchmark Results
 
-Mục tiêu: số liệu cụ thể để ghi CV — "tôi đạt được X, không chỉ nói tôi đã làm Y".
+Goal: concrete numbers for the CV — "I achieved X", not just "I did Y".
 
-## Cách chạy benchmark
+## How to run the benchmarks
 
 ### 1. Queue throughput — k6
 ```bash
 k6 run tests/load/queue-throughput.js
 ```
-Metric cần ghi: `http_req_duration p(95)`, `http_reqs` (req/s), error rate.
+Metrics to record: `http_req_duration p(95)`, `http_reqs` (req/s), error rate.
 
 ### 2. Async vs Sync response time — k6
 ```bash
 k6 run tests/load/async-vs-sync.js
 ```
-So sánh: endpoint trả 202 (async) vs endpoint đợi embed xong (nếu có bản sync để baseline).
+Compare: the endpoint that returns 202 (async) vs an endpoint that waits for the embedding to finish (if a sync version exists as a baseline).
 
 ### 3. pgvector query — EXPLAIN ANALYZE
 ```sql
@@ -24,7 +24,7 @@ FROM tabs
 ORDER BY distance
 LIMIT 10;
 ```
-Chạy trước và sau khi tạo HNSW index. Ghi `Execution Time` của cả 2.
+Run before and after creating the HNSW index. Record the `Execution Time` of both.
 
 ### 4. Embedding throughput — Python
 ```bash
@@ -33,50 +33,50 @@ cd ai-service && python benchmarks/embedding_speed.py
 
 ---
 
-## Kết quả (đo ngày 2026-09-22, máy Windows dev, Postgres+Redis qua Docker)
+## Results (measured 2026-09-22, Windows dev machine, Postgres+Redis via Docker)
 
 ### Queue (BullMQ + Redis) — k6 load test
 Script: `backend/test/load/queue-throughput.js` — `POST /groups/:id/tabs` (JWT auth + ownership check + insert tab + push embed job).
 Stage: ramp 0→100 (10s) → 100→1000 (30s) → 0 (10s), sleep 10ms.
-- **Tổng request**: 72,799, peak **1455.8 req/s** (mục tiêu 1000 req/s)
-- **p95 latency (push job)**: **587.8 ms** — **vượt threshold** mục tiêu <200ms (thành thật: bottleneck là DB insert + ownership query, không phải queue)
+- **Total requests**: 72,799, peak **1455.8 req/s** (target 1000 req/s)
+- **p95 latency (push job)**: **587.8 ms** — **exceeds the threshold**, target <200ms (honestly: the bottleneck is the DB insert + ownership query, not the queue)
 - **avg latency**: 293 ms (min 4ms, med 283ms, max 846ms)
-- **Error rate**: 0.00% (72,799/72,799 trả 201)
+- **Error rate**: 0.00% (72,799/72,799 returned 201)
 
-> Ghi chú: số cao vì VU=1000 "thật" — mỗi request là 1 insert Postgres kèm queued job. Đây là số liệu trung thực có kèm threshold fail; nâng p95 cần tối ưu insert (batch) hoặc gỡ ownership query.
+> Note: the number is high because the VU=1000 is "real" — each request is one Postgres insert plus a queued job. This is an honest figure that comes with a threshold failure; improving p95 requires optimizing the insert (batch) or removing the ownership query.
 
 ### pgvector Search — EXPLAIN ANALYZE
-Scale: **10,000 tabs có embedding 384-dim** (150 bảng plus NULL-embedding rows cách ly). Query 1 lần warm-case:
+Scale: **10,000 tabs with 384-dim embeddings** (150 tables plus isolated NULL-embedding rows). Query once, warm case:
 ```sql
 SELECT id, (embedding <=> '<vector>'::vector) AS dist FROM "Tab"
 WHERE embedding IS NOT NULL ORDER BY dist ASC LIMIT 10;
 ```
-- **Không index (seq scan + sort)**: **7.79 ms**
+- **No index (seq scan + sort)**: **7.79 ms**
 - **HNSW index** (`vector_cosine_ops`, m=16, ef_construction=64): **0.09 ms**
-- **Cải thiện**: **~85x** (≈98.8% giảm thời gian query)
+- **Improvement**: **~85x** (≈98.8% query time reduction)
 
 | Plan | Execution Time |
 |---|---|
 | Seq Scan 10,017 rows → Sort | 7.785 ms |
 | Index Scan `Tab_embedding_hnsw_idx` | 0.091 ms |
 
-### Embedding (sentence-transformers) — đo thật 2026-09-22
+### Embedding (sentence-transformers) — really measured 2026-09-22
 Model `all-MiniLM-L6-v2`, Python 3.14 venv, CPU.
-- **Output dim**: **384** ✓ (khớp `vector(384)` backend — model mismatch sẽ throw)
-- **Model load time (lần đầu, phải tải từ HF Hub ~90MB)**: **26.5s**; lần sau vào cache nhanh hơn
-- **Pure encode (250 encode, batch 1, không có network)**: **153.8 tabs/sec** — đạt target ≥30 tabs/s
-- **End-to-end worker → backend callback (200 job thật, chạy `worker.py --max-jobs 200`)**:
-  **avg 73.9ms/embed, 13.5 tabs/sec**, 0 fail (model load giảm khi batch đủ lớn)
-  → bottleneck là HTTP callback backend (mỗi job 1 POST + 1 UPDATE pgvector), không phải encode.
+- **Output dim**: **384** ✓ (matches the backend's `vector(384)` — a model mismatch will throw)
+- **Model load time (first time, must download ~90MB from the HF Hub)**: **26.5s**; later runs hit the cache and are faster
+- **Pure encode (250 encodes, batch 1, no network)**: **153.8 tabs/sec** — meets the target of ≥30 tabs/s
+- **End-to-end worker → backend callback (200 real jobs, run `worker.py --max-jobs 200`)**:
+  **avg 73.9ms/embed, 13.5 tabs/sec**, 0 fail (model load amortizes when the batch is large enough)
+  → the bottleneck is the backend HTTP callback (1 POST + 1 pgvector UPDATE per job), not the encode.
 
-> Cải thiện nếu cần: (1) giữ 1 HTTP session (keep-alive) thay vì tạo request mới mỗi job; (2) nhiều worker process/song song; (3) batch encode nếu đổi contract nhiều text/request.
-> Smoke E2E: `python tests/integration_smoke.py` (cần backend+Redis+model) — PASS: tạo tab → worker → embedding lưu → search trả tab.
+> Improvements if needed: (1) keep one HTTP session (keep-alive) instead of creating a new request per job; (2) more concurrent worker processes; (3) batch encode if the contract changes to many texts per request.
+> Smoke E2E: `python tests/integration_smoke.py` (needs backend+Redis+model) — PASS: create tab → worker → embedding stored → search returns the tab.
 
-> **Giới hạn đã kiểm chứng**: vector search = **ngữ nghĩa**, KHÔNG so khớp chuỗi chính xác — query "topic 199" có thể trả "topic 101" (distance 0.48) vì MiniLM gộp token số. Khôi phục tab đúng chuỗi dùng GET session (match title), vector search dành cho "gom theo chủ đề".
+> **Verified limitation**: vector search = **semantic**, NOT exact string matching — the query "topic 199" may return "topic 101" (distance 0.48) because MiniLM merges numeric tokens. To restore tabs by exact string, use GET session (match by title); vector search is meant for "grouping by topic".
 
 ---
 
-## CV format (gợi ý viết dựa trên số liệu)
+## CV format (wording suggestions based on the numbers)
 
 > "Implemented async job queue (BullMQ + Redis) reducing API response time by **X%** (___ms → ___ms) under 1000 concurrent users"
 

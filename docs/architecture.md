@@ -1,6 +1,6 @@
-# Kiến trúc hệ thống
+# System architecture
 
-## Sơ đồ
+## Diagram
 
 ```mermaid
 flowchart TB
@@ -31,32 +31,32 @@ flowchart TB
     EMB -->|vectors via REST| API
 ```
 
-## Vì sao chọn kiến trúc này
+## Why this architecture
 
-- **Extension bắt buộc TypeScript/JS** — giới hạn kỹ thuật của trình duyệt, không phải lựa chọn.
-- **Backend chính = NestJS thay vì Java/Spring** — chủ động chọn để đa dạng ngôn ngữ cho CV,
-  đồng thời NestJS map gần 1-1 với tư duy Spring Boot (DI, Controller/Service, Module) nên
-  transfer kiến trúc đã biết sang nhanh, không phải học lại từ đầu.
-- **AI service tách riêng bằng Python** — hệ sinh thái embedding/clustering (sentence-transformers,
-  scikit-learn) mạnh nhất ở Python, không cố nhồi vào Node. Đây là kiến trúc polyglot microservices
-  có chủ đích: đúng ngôn ngữ cho đúng bài toán.
-- **pgvector thay vì vector DB riêng (Pinecone/Weaviate)** — dùng chung Postgres đã có cho cả dữ
-  liệu quan hệ (user, session, tab) lẫn vector, giảm 1 hệ thống phải vận hành.
-- **ORM: Prisma** — type safety cao hơn TypeORM, migration ít bug hơn, signal hiện đại trên CV Node.js stack.
-- **Embedding: self-host `sentence-transformers`** — không phụ thuộc API ngoài, chạy hoàn toàn
-  trong infra của mình, phù hợp portfolio scale.
-- **Backend ↔ AI Service: Async Queue (BullMQ + Redis)** — backend push job vào queue, trả 202
-  ngay, AI Service consume và embed async. Chọn để học công nghệ queue có nhu cầu cao hiện tại;
-  kèm load test concurrency (~1000 req) để validate throughput.
-- **Auth nội bộ `/internal/*`** — không dùng JWT user; `InternalKeyGuard` yêu cầu header
-  `x-internal-key` trùng `INTERNAL_API_KEY` (env) → trả 403 nếu sai. AI service callback phải
-  kèm header này. Bảo vệ endpoint nội bộ khỏi client ngoài có JWT hợp lệ.
+- **The Extension must be TypeScript/JS** — a hard technical constraint of the browser, not a choice.
+- **Main backend = NestJS instead of Java/Spring** — a deliberate choice to add language variety to the CV;
+  NestJS also maps nearly 1-1 to Spring Boot thinking (DI, Controller/Service, Module), so known
+  architecture transfers fast and does not have to be learned from scratch.
+- **The AI service is split out in Python** — the embedding/clustering ecosystem (sentence-transformers,
+  scikit-learn) is strongest in Python, and there is no point forcing it into Node. This is a deliberate
+  polyglot microservices architecture: the right language for the right problem.
+- **pgvector instead of a separate vector DB (Pinecone/Weaviate)** — reuse the Postgres already in place for
+  both relational data (user, session, tab) and vectors, removing one system to operate.
+- **ORM: Prisma** — better type safety than TypeORM, fewer migration bugs, a modern signal on a Node.js CV stack.
+- **Embedding: self-hosted `sentence-transformers`** — no dependency on an external API, runs entirely
+  on our own infrastructure, and fits portfolio scale.
+- **Backend ↔ AI Service: Async Queue (BullMQ + Redis)** — the backend pushes a job into the queue and returns
+  202 immediately; the AI Service consumes and embeds asynchronously. Chosen to learn a queue technology that
+  is in high demand right now; it comes with a concurrency load test (~1000 req) to validate throughput.
+- **Internal auth `/internal/*`** — does not use the user JWT; `InternalKeyGuard` requires the header
+  `x-internal-key` to match `INTERNAL_API_KEY` (env) → returns 403 if wrong. AI service callbacks must
+  carry this header. This protects the internal endpoints from outside clients holding a valid JWT.
 
-## Quyết định còn mở
+## Open decisions
 
-_(Tất cả các quyết định ban đầu đã được chốt — xem mục "Vì sao chọn kiến trúc này" ở trên.)_
+_(All the initial decisions have been settled — see the "Why this architecture" section above.)_
 
-## Deploy (định hướng, chưa triển khai)
-- Extension: `chrome://extensions` (dev) → Chrome Web Store, chế độ Unlisted trước khi public
-- Backend + AI service: Railway/Render/Fly.io (free tier đủ cho portfolio scale)
-- DB: Supabase Postgres (free tier, có sẵn pgvector)
+## Deploy (direction, not yet deployed)
+- Extension: `chrome://extensions` (dev) → Chrome Web Store, Unlisted mode before going public
+- Backend + AI service: Railway/Render/Fly.io (the free tier is enough for portfolio scale)
+- DB: Supabase Postgres (free tier, pgvector already available)

@@ -1,92 +1,92 @@
-# Các quyết định (Decision Log)
+# Decisions (Decision Log)
 
-File này ghi lại các quyết định lớn của người dùng từ đầu dự án — kiến trúc, cách xử lý bài toán,
-và các chốt ảnh hưởng lớn. Mỗi mục đều là quyết định có chủ đích, kèm lý do ngắn. Đây là nguồn
-tham chiếu cho các agent/cộng tác viên trước khi sửa code.
+This file records the user's major decisions since the start of the project — architecture, how to
+approach a problem, and the major rulings. Every entry is a deliberate decision with a short reason.
+It is the reference source for agents/contributors before they change code.
 
-## A. Kiến trúc tổng thể
+## A. Overall architecture
 
-| # | Quyết định | Lý do |
+| # | Decision | Reason |
 |---|---|---|
-| A1 | **3 package riêng biệt**: `extension` (TS/MV3), `backend` (NestJS), `ai-service` (Python/FastAPI) | Polyglot có chủ đích — đúng ngôn ngữ cho đúng bài toán, thể hiện đa dạng kỹ năng |
-| A2 | **Backend = NestJS**, không phải Java/Spring | Học thêm stack mới cho CV; NestJS map gần 1-1 với Spring Boot (DI, Controller/Service, Module) nên dễ chuyển kiến trúc đã biết |
-| A3 | **AI service tách riêng bằng Python** | Hệ sinh thái embedding/clustering (sentence-transformers, scikit-learn) mạnh nhất ở Python |
-| A4 | **pgvector trên Postgres có sẵn, không dùng vector DB riêng** (Pinecone/Weaviate) | Giảm 1 hệ thống vận hành; dùng chung Postgres cho cả dữ liệu quan hệ lẫn vector |
-| A5 | **ORM: Prisma** (không phải TypeORM) | Type safety cao hơn, migration ít bug, signal hiện đại |
-| A6 | **Embedding self-host `sentence-transformers`**, không gọi API ngoài | Không phụ thuộc bên thứ 3, chạy trong infra riêng — phù hợp portfolio scale |
-| A7 | **Backend ↔ AI service qua BullMQ + Redis queue** (backend push job, trả 202, AI consume async) | Học công nghệ queue đang hot; có load test ~1000 req validate throughput |
-| A8 | **Endpoints nội bộ `/internal/*`** với `x-internal-key` guard (không dùng JWT user) | Ngăn client ngoài có JWT hợp lệ gọi vào API nội bộ; trả 403 nếu sai key |
+| A1 | **3 separate packages**: `extension` (TS/MV3), `backend` (NestJS), `ai-service` (Python/FastAPI) | Deliberate polyglot — the right language for the right problem, showing a range of skills |
+| A2 | **Backend = NestJS**, not Java/Spring | Learn another stack for the CV; NestJS maps nearly 1-1 to Spring Boot (DI, Controller/Service, Module) so a known architecture transfers easily |
+| A3 | **The AI service is split out in Python** | The embedding/clustering ecosystem (sentence-transformers, scikit-learn) is strongest in Python |
+| A4 | **pgvector on the Postgres we already have, no separate vector DB** (Pinecone/Weaviate) | Removes one system to operate; the same Postgres serves both relational data and vectors |
+| A5 | **ORM: Prisma** (not TypeORM) | Better type safety, fewer migration bugs, a modern signal |
+| A6 | **Self-hosted `sentence-transformers` embeddings**, no external API calls | No third-party dependency, runs on our own infrastructure — fits portfolio scale |
+| A7 | **Backend ↔ AI service through a BullMQ + Redis queue** (the backend pushes the job, returns 202, the AI consumes asynchronously) | Learn a queue technology that is in demand right now; there is a ~1000 req load test to validate throughput |
+| A8 | **Internal endpoints `/internal/*`** with an `x-internal-key` guard (no user JWT) | Stops an outside client holding a valid JWT from calling the internal API; returns 403 on a wrong key |
 
-## B. Contract & xử lý dữ liệu
+## B. Contract & data handling
 
-| # | Quyết định | Lý do |
+| # | Decision | Reason |
 |---|---|---|
-| B1 | Không đổi contract API giữa các package nếu không cập nhật đồng thời cả 2 phía | Tránh extension ↔ backend ↔ ai-service lệch nhau im lặng |
-| B2 | **AI split: K=2 cố định client-side**; contract `POST /cluster {vectors,titles,k}` → `{labels,names}` | Đơn giản MVP; số nhóm do client quyết định |
-| B3 | **Naming nhóm tách**: chọn keyword từ title với score `freq_in/(1+freq_out)`, fallback "Tach N" | Keyword mang ý nghĩa hơn "nhóm 1/nhóm 2"; fallback khi không tìm được keyword |
-| B4 | With pydantic: **bỏ `Field(min_length=2)`, range-check trong `_validate` trả 400** | Spec yêu cầu 400; pydantic default trả 422 cho sai kiểu |
-| B5 | **Search hybrid**: vector query trả 0 row → fallback ILIKE lowercase title/url | Tìm vẫn hoạt động khi nhúng chưa có (tab mới chưa embed) |
-| B6 | **Embedding dimension mismatch có guard** ở ai-service (`/embed`) | Tránh sai dimension âm thầm khi đổi model |
-| B7 | **Prisma không đọc cột `vector`** → dùng `$queryRaw` + `embedding::text AS vector` khi đọc | Giới hạn của Prisma với kiểu `Unsupported("vector(384)")` |
-| B8 | Backend trả 404 khi chưa có embedding → **fix bằng cách không throw sớm**, session nhận lỗi 401/409 rõ ràng | Lỗi phải minh bạch phía client, không để 404 tràn ra |
+| B1 | Never change the API contract between packages without updating both sides at the same time | Avoids extension ↔ backend ↔ ai-service silently drifting apart |
+| B2 | **AI split: K=2 fixed client-side**; contract `POST /cluster {vectors,titles,k}` → `{labels,names}` | Simpler MVP; the client decides the number of groups |
+| B3 | **Split group naming**: pick a keyword from the title with the score `freq_in/(1+freq_out)`, fallback "Tach N" | A keyword is more meaningful than "group 1/group 2"; the fallback covers when no keyword is found |
+| B4 | With pydantic: **drop `Field(min_length=2)`, the range check in `_validate` returns 400** | The spec requires 400; pydantic's default returns 422 for a wrong type |
+| B5 | **Hybrid search**: when the vector query returns 0 rows → fall back to ILIKE on lowercased title/url | Search still works before embeddings exist (a newly added tab has not been embedded yet) |
+| B6 | **Embedding dimension mismatch is guarded** in ai-service (`/embed`) | Prevents a silently wrong dimension when the model is swapped |
+| B7 | **Prisma cannot read a `vector` column** → use `$queryRaw` + `embedding::text AS vector` when reading | Prisma's limitation with the `Unsupported("vector(384)")` type |
+| B8 | The backend returns 404 when there is no embedding yet → **fixed by not throwing early**, so the session surfaces the 401/409 error clearly | Errors must be transparent on the client side, no 404 should leak out |
 
-## C. Phiên làm việc (session) & vòng đời tab
+## C. Session & tab lifecycle
 
-| # | Quyết định | Lý do |
+| # | Decision | Reason |
 |---|---|---|
-| C1 | **Close-to-save**: đóng tab thật = lưu thay đổi vào session | MVP mục tiêu "capture → merge → restore" |
-| C2 | **Restore mặc định mode `missing`** — chỉ mở lại tab không còn trên cửa sổ | Không tạo duplicate |
-| C3 | **"Chuyển session" = đổi live bound window**, không phải di chuyển dữ liệu | Ngữ nghĩa rõ, tránh nhầm với capture/merge |
-| C4 | **Remove tab phải xóa khỏi UI liền** (không chờ refetch) | Phản hồi ngay, người dùng thấy kết quả tức thì |
-| C5 | **Giai đoạn 2 — 2 luồng remove tab** (đang nợ): mặc định **close-clean** (đóng + xóa khỏi session); **close-restorable** (đóng để tiết kiệm RAM nhưng còn lưu để restore) do user chủ động từ manager | Phân biệt 2 ngữ nghĩa khác nhau; cần spec riêng |
-| C6 | Cập nhật marker `sessionTouchedAt` khi TAB_DELETE / TAB_MOVE / GROUP_SPLIT → trigger lại GET_SESSION | UI luôn phản ánh trạng thái mới nhất (fix "remove tab không update liền") |
+| C1 | **Close-to-save**: closing a real tab = saving the change into the session | The MVP targets "capture → merge → restore" |
+| C2 | **Restore defaults to `missing` mode** — only reopen tabs that are no longer on the window | Avoids creating duplicates |
+| C3 | **"Switch session" = swapping the live bound window**, not moving data | Clear semantics, avoids confusion with capture/merge |
+| C4 | **Removing a tab must delete it from the UI immediately** (without waiting for a refetch) | Immediate feedback, the user sees the result instantly |
+| C5 | **Phase 2 — 2 remove-tab flows** (still owed): by default **close-clean** (close + remove from the session); **close-restorable** (closed to save RAM but still saved so it can be restored) chosen deliberately by the user from the manager | Two different semantics; needs its own spec |
+| C6 | Update the `sessionTouchedAt` marker on TAB_DELETE / TAB_MOVE / GROUP_SPLIT → re-trigger GET_SESSION | The UI must always reflect the latest state (fixes "removing a tab does not update immediately") |
 
-## D. UX / Giao diện
+## D. UX / Interface
 
-| # | Quyết định | Lý do |
+| # | Decision | Reason |
 |---|---|---|
-| D1 | **Popup Sync now là nút `primary`** (màu cam accent, cao hơn nút khác) | Hành động chính nhất của popup |
-| D2 | **New session chỉ là text "+ New session"**, không icon/box | Đơn giản, khớp mock |
-| D3 | **Buttons quan trọng (Tách, Sync now) phải có TOAST xác nhận góc màn hình**, tự biến mất, không cần click | User biết đã được xác nhận; **không dùng modal ở giữa để thông báo** |
-| D4 | **Confirm rồi thì form tự đóng** — không để checkbox/dialog mở làm user tưởng chưa hoạt động mà bấm lại | Tránh hành động kép (bấm tách 2 lần) |
-| D5 | **Move tabs theo lô**: checkbox nằm inline cùng dòng tên tab (không phải panel checkbox riêng) | Thao tác nhanh, không tách khỏi ngữ cảnh từng tab |
-| D6 | **SessionRail hover**: session đang bind không có nút bind → ẩn count khi hover | Không để count "thò ra" khớp với vùng nút |
-| D7 | **Search**: link mở tab mới `target=_blank`; **bấm vào tên tab → tự cuộn & flash tới hàng tab đó** trong manager; link là icon `↗` nhỏ (URL dài giấu ở tooltip, không chiếm chỗ tên tab) | Tên tab luôn được ưu tiên hiển thị; link không che title |
-| D8 | **Search hiển thị favicon cạnh title** như tab list, fallback là chữ cái đầu | Nhận diện nhanh bằng icon |
-| D9 | **Settings gear ở topbar** (không nằm trong statusline); SessionRail có nút bind/delete per-row với confirm | Phân cấp rõ: view-level action vs per-session action |
-| D10 | **Manager active session auto-offset khi xóa session đang active** | Tránh active pointer lệch |
-| D11 | **Xóa group/session phải confirm dialog custom** (không window.alert) | An toàn + thống nhất UI; sau confirm dialog tự đóng |
+| D1 | **Popup Sync now is the `primary` button** (accent orange, taller than the other buttons) | The popup's single most important action |
+| D2 | **New session is only the text "+ New session"**, no icon/box | Simple, matches the mock |
+| D3 | **Important buttons (Split, Sync now) must have a confirmation TOAST in the corner of the screen**, it disappears on its own, no click needed | The user knows it was confirmed; **do not use a modal in the centre to notify** |
+| D4 | **After confirming, the form closes by itself** — do not leave the checkbox/dialog open and make the user think it did not work and press again | Avoids a double action (pressing split twice) |
+| D5 | **Move tabs in batches**: the checkbox sits inline on the same row as the tab name (not a separate checkbox panel) | Fast interaction, not detached from each tab's context |
+| D6 | **SessionRail hover**: a session that is already bound has no bind button → hide the count on hover | So the count does not "stick out" and clash with the button area |
+| D7 | **Search**: the link opens a new tab with `target=_blank`; **clicking a tab name → scroll to & flash to that tab's row** in the manager; the link is a small `↗` icon (the long URL hides in the tooltip and does not take up the tab-name space) | The tab name always has display priority; the link does not cover the title |
+| D8 | **Search shows the favicon next to the title** like the tab list, falling back to the first letter | Fast recognition by icon |
+| D9 | **Settings gear in the topbar** (not in the statusline); SessionRail has a bind/delete button per row with confirmation | Clear hierarchy: view-level action vs per-session action |
+| D10 | **The manager auto-offsets the active session when deleting the currently active session** | Avoids the active pointer drifting out of sync |
+| D11 | **Deleting a group/session must use a custom confirm dialog** (not window.alert) | Safety + a consistent UI; the dialog closes itself after confirming |
 
-## E. Kỹ thuật extension / testing
+## E. Extension / testing techniques
 
-| # | Quyết định | Lý do |
+| # | Decision | Reason |
 |---|---|---|
-| E1 | **UI không gọi `chrome.*` trực tiếp** — mọi thứ qua `send()` / protocol type-safe (`UiToSw`/`SwResponse`) | Cộng đồng UI ↔ background tách biệt, test bằng mock message |
-| E2 | **`sendMessage` luôn 2-arg** (msg, callback) kể cả fire-and-forget | RTL test yêu cầu callback fn; tránh `undefined` callback |
-| E3 | **Test stack**: jest 27 + ts-jest + TS 4.9 (peer dep jest-chrome); RTL cuối manager/popup | jest-chrome không tương thích jest 29 |
-| E4 | **E2E dùng Chromium bundle, không phải Chrome thật** (`channel: 'chromium'`) | Chrome đã bỏ flag side-load extension |
-| E5 | **Playwright profile tạo mới bằng mkdtemp mỗi lần** | Profile cũ giữ service worker cache → token/state cũ |
-| E6 | **Icons chỉ khai manifest khi file icon thật đã tồn tại** | Build không vỡ khi chưa gen icon |
-| E7 | **`import { chrome } from 'jest-chrome'`** trong GroupRow/popup test; `(globalThis as any).chrome` trong manager handler test | 2 pattern tồn tại song song, giữ nguyên theo từng file |
-| E8 | **TDD Iron Law** — RED → GREEN từng task nhỏ, chạy full suite trước khi báo xong; verify tsc + build + playwright | Chất lượng + catch regression (đã bắt được nhiều bug thật) |
-| E9 | **Làm từng bước nhỏ, dừng lại để user review trước khi qua bước kế tiếp** | User kiểm soát hướng đi từng bước |
-| E10 | **PowerShell UTF-8 quirk**: output jest/tool → temp file `$env:TEMP\opencode\*.txt` rồi đọc lại | Tránh garbled text qua pipeline |
+| E1 | **The UI must not call `chrome.*` directly** — everything goes through `send()` / the type-safe protocol (`UiToSw`/`SwResponse`) | The UI and the background stay separate, testable with a mocked message |
+| E2 | **`sendMessage` is always 2-arg** (msg, callback) even for fire-and-forget | RTL tests require a callback fn; avoids an `undefined` callback |
+| E3 | **Test stack**: jest 27 + ts-jest + TS 4.9 (peer dep jest-chrome); RTL for the final manager/popup | jest-chrome is not compatible with jest 29 |
+| E4 | **E2E uses the Chromium bundle, not real Chrome** (`channel: 'chromium'`) | Chrome has dropped the side-load extension flag |
+| E5 | **The Playwright profile is created fresh with mkdtemp every time** | An old profile keeps the service worker cache → stale token/state |
+| E6 | **Only declare the manifest icons once the real icon files exist** | The build does not break when the icons have not been generated yet |
+| E7 | **`import { chrome } from 'jest-chrome'`** in GroupRow/popup tests; `(globalThis as any).chrome` in manager handler tests | 2 patterns coexist; keep each one as is, per file |
+| E8 | **TDD Iron Law** — RED → GREEN for every small task, run the full suite before reporting done; verify tsc + build + playwright | Quality + catching regressions (it has already caught many real bugs) |
+| E9 | **Work in small steps, stopping for the user to review before moving to the next one** | The user controls the direction step by step |
+| E10 | **PowerShell UTF-8 quirk**: redirect jest/tool output → temp file `$env:TEMP\opencode\*.txt` then read it back | Avoids garbled text through the pipeline |
 
-## F. Kill switch / scope (đã quyết KHÔNG làm trong giai đoạn này)
+## F. Kill switch / scope (decided NOT to do in this phase)
 
-- Không dùng Next.js/SSR cho manager UI (chỉ là trang nội bộ extension, không cần SEO).
-- Không cài Redis/AI service cho dev khi chưa cần (chỉ chạy khi test E2E/load-test).
-- Không theo đuổi "AI split nhiều nhóm + smart naming" — quay lại sau khi hoàn tất Giai đoạn 2.
+- No Next.js/SSR for the manager UI (it is only an internal extension page, no SEO needed).
+- Do not install Redis/AI service for dev while it is not needed (only run them for E2E/load tests).
+- Do not chase "AI split into more groups + smart naming" — come back to it after Phase 2 is finished.
 
-## G — Giai đoạn 2: close-clean vs close-restorable (2026-09-24)
+## G — Phase 2: close-clean vs close-restorable (2026-09-24)
 
-- Mặc định close-clean: tab đóng trên trình duyệt → sau CAPTURE_NOW/GET_SESSION, tab
-  không mở lại (mọi cửa sổ) VÀ không trong keep set VÀ đã đóng ≥ 120s → tự TAB_DELETE.
-- Grace cố định 120s (`engine/cleanup.ts GRACE_MS`) chống churn reload — chỉ xóa tab đóng
-  ổn định; `closedSince` key theo URL lưu `storage.local`.
-- Close-restorable chủ động từ manager: Keep toggle hoặc nút "Đóng & giữ" per tab
-  (TAB_KEEP / TAB_CLOSE_KEEP). Keep persist tới khi user tự tắt; không auto-clear khi mở lại.
-- Toàn bộ client-side — không đổi contract backend; "đã đóng" vẫn suy diễn từ openUrls.
-- openUrls luôn là toàn bộ windows (tránh xóa nhầm tab mở ở cửa sổ khác).
-- Cleanup không fail sync: mỗi deleteTab wrapped try/catch riêng.
-- SYNC_FLUSH không chạy cleanup — flushIfDirty chạy CAPTURE_NOW trước, và cleanup chạy trong CAPTURE_NOW/GET_SESSION; buffer offline chỉ replay, không đụng closedSince.
+- Default close-clean: a tab closed in the browser → after CAPTURE_NOW/GET_SESSION, a tab that is
+  not reopened (in any window) AND not in the keep set AND has been closed for ≥ 120s → auto TAB_DELETE.
+- A fixed 120s grace period (`engine/cleanup.ts GRACE_MS`) guards against reload churn — only tabs
+  closed stably are deleted; the `closedSince` key is stored per URL in `storage.local`.
+- close-restorable is chosen deliberately from the manager: a Keep toggle or a "Close & keep" button per tab
+  (TAB_KEEP / TAB_CLOSE_KEEP). Keep persists until the user turns it off; it is not auto-cleared on reopen.
+- Entirely client-side — the backend contract does not change; "closed" is still inferred from openUrls.
+- openUrls is always all windows (avoid deleting a tab that was opened in another window by mistake).
+- Cleanup never fails the sync: each deleteTab has its own try/catch.
+- SYNC_FLUSH does not run cleanup — flushIfDirty runs CAPTURE_NOW first, and cleanup runs inside CAPTURE_NOW/GET_SESSION; the offline buffer only replays and never touches closedSince.

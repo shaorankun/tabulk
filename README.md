@@ -46,14 +46,14 @@ docker compose up -d db redis
 cd backend
 npm install
 
-# Tạo .env từ mẫu (chỉnh JWT_SECRET nếu cần)
+# Create .env from the template (edit JWT_SECRET if needed)
 cp .env.example .env
 
-# Chạy migration tạo schema DB
+# Run the migration to create the DB schema
 npx prisma migrate deploy
 npx prisma generate
 
-# Development (watch mode) — chạy ở http://localhost:3000
+# Development (watch mode) — runs at http://localhost:3000
 npm run start:dev
 ```
 
@@ -67,17 +67,17 @@ python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 
-# Tạo .env từ mẫu
+# Create .env from the template
 cp .env.example .env
 
-# Development — chạy ở http://localhost:8000
-# Lần đầu tiên sẽ tự tải model embedding (~26s), cache tại ~/.cache/huggingface
+# Development — runs at http://localhost:8000
+# The first run downloads the embedding model automatically (~26s), cached at ~/.cache/huggingface
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-**Yêu cầu quan trọng:** `INTERNAL_API_KEY` trong `ai-service/.env` và `backend/.env` **phải giống nhau** — ai-service gọi `POST /internal/*` về backend kèm header `x-internal-key`.
+**Important requirement:** `INTERNAL_API_KEY` in `ai-service/.env` and `backend/.env` **must be identical** — the ai-service calls `POST /internal/*` on the backend with the header `x-internal-key`.
 
-> Lưu ý: phần "đồng bộ `.env` ở trên" chỉ áp dụng khi chạy tay (ngoài docker compose). Dưới `docker compose`, `INTERNAL_API_KEY` của backend và worker được compose inject từ biến môi trường root (`${INTERNAL_API_KEY:-...}`), nên khai báo trong `backend/.env` sẽ bị ghi đè (no-op) — set `INTERNAL_API_KEY` trong file `.env` ở thư mục root để cả hai khớp.
+> Note: the "`.env` syncing above" only applies when running by hand (outside docker compose). Under `docker compose`, the backend's and worker's `INTERNAL_API_KEY` are injected by compose from the root environment variable (`${INTERNAL_API_KEY:-...}`), so declaring it in `backend/.env` gets overwritten (a no-op) — set `INTERNAL_API_KEY` in the `.env` file at the root directory so both match.
 
 ### 4. Extension
 
@@ -89,17 +89,17 @@ npm install
 npm run dev
 ```
 
-- Mở `chrome://extensions`
-- Bật **Developer mode**
+- Open `chrome://extensions`
+- Turn on **Developer mode**
 - Click **Load unpacked**
-- Chọn thư mục `extension/dist` (CRXjs viết manifest + code đã build vào đây khi chạy)
-- _Lưu ý:_ không load thư mục `extension/` — đó là source TS chưa được build
+- Select the `extension/dist` directory (CRXjs writes the manifest + the built code there when running)
+- _Note:_ do not load the `extension/` directory — that is the unbuilt TS source
 
-> Icon extension (16/48/128) đã có sẵn trong `extension/public/icons/`, không cần chạy thêm script.
+> The extension icons (16/48/128) already exist in `extension/public/icons/`, no extra script needed.
 
 ## Docker
 
-Chạy toàn bộ stack infra + 3 service (không gồm extension — nó chạy trong Chrome):
+Runs the whole infra stack + 3 services (the extension is not included — it runs in Chrome):
 
 ```bash
 docker compose up --build
@@ -113,7 +113,7 @@ docker compose up --build
 | AI Service   | `8000`   | FastAPI                         |
 | Worker       | —        | AI worker (consume embed queue) |
 
-> Worker không expose port — chạy ngầm consume queue embed. `INTERNAL_API_KEY` mặc định từ `${INTERNAL_API_KEY:-...}`; set env var này (root compose) để override. Dev tay (chạy ngoài compose) phải đảm bảo `backend/.env` và `ai-service/.env` có cùng `INTERNAL_API_KEY`.
+> The worker exposes no port — it runs in the background consuming the embed queue. `INTERNAL_API_KEY` defaults from `${INTERNAL_API_KEY:-...}`; set this env var (root compose) to override. Manual dev (running outside compose) must make sure `backend/.env` and `ai-service/.env` have the same `INTERNAL_API_KEY`.
 
 ## Testing
 
@@ -131,13 +131,13 @@ python -m pytest -q
 # Extension — jest unit + Playwright E2E
 cd extension
 npm run test          # jest
-npx playwright test    # E2E (cần backend + Redis chạy)
+npx playwright test    # E2E (needs backend + Redis running)
 npm run build          # build dist
 ```
 
 ## API Docs
 
-Backend tự sinh OpenAPI spec — truy cập `http://localhost:3000/docs` (Swagger UI).
+The backend generates its own OpenAPI spec — visit `http://localhost:3000/docs` (Swagger UI).
 
 ## License
 
