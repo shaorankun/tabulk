@@ -1,57 +1,57 @@
 # Tab Manager — System Design Spec
 
-**Ngày:** 2026-09-21  
-**Trạng thái:** Đã approved qua brainstorming session
+**Date:** 2026-09-21  
+**Status:** Approved via a brainstorming session
 
 ---
 
-## Mục tiêu
+## Goals
 
-Portfolio project: Chrome Extension quản lý tab thông minh, giải quyết 2 vấn đề thực tế:
-1. **Khôi phục tab/session** khi vô tình tắt trình duyệt mà chưa save — user có thể snapshot bất kỳ lúc nào, restore lại bất kỳ khi nào.
-2. **Phân nhóm tab thông minh** theo chủ đề bằng AI, không phải thủ công.
+Portfolio project: a Chrome Extension that manages tabs intelligently, solving 2 practical problems:
+1. **Restoring tabs/sessions** after accidentally closing the browser without saving — the user can snapshot at any moment and restore at any moment.
+2. **Smart tab grouping** by topic using AI, instead of doing it by hand.
 
-Mục tiêu kèm: showcase polyglot microservices trên CV với số liệu benchmark cụ thể.
+Secondary goal: showcase polyglot microservices on a CV with concrete benchmark numbers.
 
 ---
 
-## Hệ thống con (3 sub-projects độc lập)
+## Sub-systems (3 independent sub-projects)
 
-| Sub-project | Tech | Phụ thuộc |
+| Sub-project | Tech | Depends on |
 |-------------|------|-----------|
 | **Backend** | NestJS, Prisma, BullMQ, Redis | Postgres/Supabase, Redis |
-| **AI Service** | Python, FastAPI, sentence-transformers | Redis, gọi callback về Backend |
-| **Extension** | TypeScript, React, Vite, Manifest V3 | Backend REST API |
+| **AI Service** | Python, FastAPI, sentence-transformers | Redis, callback into the Backend |
+| **Extension** | TypeScript, React, Vite, Manifest V3 | The Backend REST API |
 
-Build theo thứ tự: **Backend → AI Service → Extension** (extension phụ thuộc backend API).
+Build order: **Backend → AI Service → Extension** (the extension depends on the backend API).
 
 ---
 
 ## Backend
 
-### Stack đã chốt
+### Decided stack
 - NestJS + TypeScript
 - Prisma ORM (Postgres/Supabase + pgvector)
-- BullMQ + Redis (async queue, không dùng Kafka)
+- BullMQ + Redis (async queue, Kafka is not used)
 - JWT + Passport.js
-- `@nestjs/swagger` (OpenAPI doc tự sinh)
+- `@nestjs/swagger` (auto-generated OpenAPI docs)
 
 ### Module structure (domain-based)
 ```
 backend/
 ├── src/
-│   ├── auth/          # đăng ký, đăng nhập, JWT guard
-│   ├── sessions/      # CRUD session (nhóm tab lớn)
-│   ├── groups/        # CRUD group nhỏ trong session
-│   ├── sync/          # đồng bộ session giữa thiết bị
-│   ├── ai-client/     # push job vào queue + nhận REST callback
+│   ├── auth/          # registration, login, JWT guard
+│   ├── sessions/      # session CRUD (the large group of tabs)
+│   ├── groups/        # CRUD for the small groups inside a session
+│   ├── sync/          # synchronise sessions between devices
+│   ├── ai-client/     # push jobs onto the queue + receive REST callbacks
 │   └── prisma/        # PrismaService (shared)
 ├── prisma/
 │   └── schema.prisma
 └── test/
 ```
 
-### Data model (Prisma schema — chính xác)
+### Data model (Prisma schema — exact)
 ```prisma
 model User {
   id        String    @id @default(cuid())
@@ -92,21 +92,21 @@ model Tab {
 ```
 
 ### Async queue flow
-1. POST `/sessions/:id/tabs` → backend lưu tab → push job `{jobId: tab.id, tabs: [{title, url}]}` vào BullMQ queue `embed-jobs`
-2. AI service consume job từ Redis bằng `redis-py`
-3. AI service embed xong → `POST /internal/vectors/{jobId}` với body `{vector: float[]}`
-4. Backend nhận callback → `prisma.tab.update({ embedding: vector })`
+1. POST `/sessions/:id/tabs` → the backend stores the tab → pushes the job `{jobId: tab.id, tabs: [{title, url}]}` onto the BullMQ queue `embed-jobs`
+2. The AI service consumes the job from Redis using `redis-py`
+3. The AI service finishes embedding → `POST /internal/vectors/{jobId}` with the body `{vector: float[]}`
+4. The backend receives the callback → `prisma.tab.update({ embedding: vector })`
 
-### API contract (endpoints cần có)
+### API contract (the endpoints that are needed)
 
 **Auth:**
 - `POST /auth/register` — `{email, password}` → `{accessToken}`
 - `POST /auth/login` — `{email, password}` → `{accessToken}`
 
 **Sessions:**
-- `GET /sessions` — list sessions của user (JWT required)
+- `GET /sessions` — list the user's sessions (JWT required)
 - `POST /sessions` — `{name}` → Session
-- `GET /sessions/:id` — Session với groups + tabs
+- `GET /sessions/:id` — Session with groups + tabs
 - `DELETE /sessions/:id`
 
 **Groups:**
@@ -115,54 +115,54 @@ model Tab {
 - `DELETE /groups/:id`
 
 **Tabs:**
-- `POST /groups/:groupId/tabs` — `{title, url}` → Tab + push embed job
+- `POST /groups/:groupId/tabs` — `{title, url}` → Tab + push an embed job
 - `DELETE /tabs/:id`
 
 **AI Client (internal):**
 - `POST /internal/vectors/:jobId` — `{vector: number[]}` → 200
 
 **Sync (manual):**
-- `POST /sessions/:id/sync` — body: `{tabs: [{title, url}]}` (danh sách tabs hiện tại của browser window) → overwrite tabs trong session, push embed jobs cho tabs mới
-- **Không auto sync** — user chủ động bấm "Sync" khi đang trong context của session đó
-- Flow: Extension bắt current window tabs → gọi endpoint này → backend overwrite → user có thể restore bất kỳ lúc
+- `POST /sessions/:id/sync` — body: `{tabs: [{title, url}]}` (the current list of tabs in the browser window) → overwrite the tabs in the session, push embed jobs for the new tabs
+- **No auto sync** — the user deliberately presses "Sync" while in the context of that session
+- Flow: the Extension captures the current window's tabs → calls this endpoint → the backend overwrites → the user can restore at any time
 
 **Restore:**
-- `GET /sessions/:id` đã có — extension đọc tab list rồi `chrome.tabs.create()` từng tab
+- `GET /sessions/:id` already exists — the extension reads the tab list and then calls `chrome.tabs.create()` for each tab
 
 **Vector Search:**
-- `GET /sessions/:id/search?q=text` — embed query → pgvector cosine search → trả tabs gần nhất
+- `GET /sessions/:id/search?q=text` — embed the query → pgvector cosine search → return the nearest tabs
 
 ### Testing
 - Unit: Jest + `@nestjs/testing`
 - E2E: supertest
-- Load: k6 (~1000 req/s vào queue endpoint)
-- Benchmark kết quả → `docs/benchmarks.md`
+- Load: k6 (~1000 req/s into the queue endpoint)
+- Benchmark results → `docs/benchmarks.md`
 
 ---
 
 ## AI Service
 
-### Stack đã chốt
+### Decided stack
 - FastAPI + Pydantic
-- `sentence-transformers` model: `all-MiniLM-L6-v2` (384 dims, nhẹ, phù hợp self-host)
-- `redis-py` để consume job từ BullMQ queue (đọc raw Redis list, không cần BullMQ Python package)
+- `sentence-transformers` model: `all-MiniLM-L6-v2` (384 dims, light, suitable for self-hosting)
+- `redis-py` to consume jobs from the BullMQ queue (reads the raw Redis list, no need for the BullMQ Python package)
 
 ### File structure
 ```
 ai-service/
 ├── main.py              # FastAPI app
-├── worker.py            # Redis consumer loop (chạy song song với FastAPI)
+├── worker.py            # Redis consumer loop (runs alongside FastAPI)
 ├── routers/
 │   └── health.py        # GET /health
 ├── services/
-│   ├── embedding.py     # load model, encode(texts) → vector[]
-│   └── clustering.py    # k-means từ tập vector → gợi ý group
+│   ├── embedding.py     # load the model, encode(texts) → vector[]
+│   └── clustering.py    # k-means over a set of vectors → group suggestions
 └── tests/
 ```
 
 ### Worker flow (redis-py)
 ```python
-# Pseudo-code — chi tiết trong implementation plan
+# Pseudo-code — details in the implementation plan
 while True:
     job = redis.blpop("bull:embed-jobs:wait")
     tabs = parse(job)
@@ -171,30 +171,30 @@ while True:
 ```
 
 ### Testing
-- pytest cho `services/`
-- `TestClient` cho FastAPI routes
+- pytest for `services/`
+- `TestClient` for the FastAPI routes
 - Benchmark embedding throughput → `docs/benchmarks.md`
 
 ---
 
 ## Extension
 
-### Stack đã chốt
+### Decided stack
 - TypeScript, Manifest V3, Vite + CRXjs
 - React (Manager UI)
-- `chrome.*` API chỉ gọi qua service layer
+- The `chrome.*` API is only called through the service layer
 
 ### Structure
 ```
 extension/
 ├── background/     # service worker: chrome.tabs, chrome.tabGroups, chrome.storage
-├── popup/          # UI popup nhỏ
-├── manager/        # React app (trang quản lý)
-└── shared/         # types dùng chung (phải khớp với backend DTO)
+├── popup/          # small popup UI
+├── manager/        # React app (the management page)
+└── shared/         # shared types (must match the backend DTO)
 ```
 
 ### Testing
-- Jest + `jest-chrome` (mock chrome.*)
+- Jest + `jest-chrome` (mocks chrome.*)
 - Playwright E2E (launch Chrome + `--load-extension`)
 
 ---
@@ -210,7 +210,7 @@ extension/
 
 ---
 
-## Deploy (định hướng)
+## Deploy (the direction)
 - Backend + AI: Railway/Render/Fly.io (free tier)
 - DB: Supabase Postgres (free tier, pgvector built-in)
-- Extension: Chrome Web Store (Unlisted trước khi public)
+- Extension: Chrome Web Store (Unlisted before going public)

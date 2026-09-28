@@ -1,69 +1,69 @@
-# Giai đoạn 2 — Phân biệt 2 luồng remove tab (close-clean vs close-restorable) — Design Spec
+# Phase 2 — Distinguishing the 2 tab-removal flows (close-clean vs close-restorable) — Design Spec
 
-**Ngày:** 2026-09-24
-**Tác giả:** agent (design chốt cùng user qua brainstorming)
+**Date:** 2026-09-24
+**Author:** agent (design settled together with the user via brainstorming)
 
-## Bối cảnh
+## Context
 
-Hiện tại khi tab đóng trên trình duyệt, merge chỉ upsert khong bao giờ xóa tab cũ → tab
-đó "sống mãi" trong session như ghost row. User chốt nguyên tắc: **mặc định close-clean**
-(tab tự bị xóa khỏi session khi đóng trên browser); **giữ-restorable là chủ động, từ
-manager** (tab đóng để tiết kiệm RAM nhưng còn lưu trong session để restore sau).
+Right now, when a tab is closed in the browser, the merge only upserts and never deletes old tabs → that
+tab "lives forever" in the session as a ghost row. The user settled on the principle: **close-clean by
+default** (the tab deletes itself from the session when closed in the browser); **keep-restorable is
+deliberate, from the manager** (closed to save RAM but still kept in the session for a later restore).
 
-Đã điều tra: restore `mode:'missing'` đã mở lại đúng tab đã đóng; UI đã có dot "đã đóng"
-+ nút Restore per-tab/per-group. Thiếu đúng 1 mắt xích: hành động chủ động "đóng nhưng giữ"
-+ cơ chế tự dọn ghost.
+Already investigated: restore `mode:'missing'` does reopen exactly the closed tabs; the UI already has a
+"closed" dot + a Restore button per tab/per group. Exactly one link is missing: the deliberate
+"close but keep" action + the automatic ghost cleanup.
 
-## Quyết định (đã approve)
+## Decisions (approved)
 
-| Quyết định | Chọn | Lý do |
+| Decision | Choice | Rationale |
 |---|---|---|
-| Lưu trạng thái restorable | **Chỉ client-side**, không đụng backend/schema | Restore vốn đã URL-based; no migration, thay đổi tối thiểu |
-| Cơ chế close-clean | **Tự dọn khi capture/refresh** — tab trong session không mở lại VÀ không keep → tự TAB_DELETE | Đúng "mặc định xóa", không cần nút remove thủ công |
-| Grace chống churn | **Cố định 120s** — chỉ xóa tab đã đóng liên tục ≥ 120s | Reload / mở lại nhanh không mất group placement |
-| Thao tác restorable | **Keep toggle** + nút **"Đóng & giữ"** per tab | Chủ động rõ ràng từ manager |
-| Keep persist | **Persist tới khi user tự tắt toggle** | Sau "Đóng & giữ" → restore → close vẫn restorable; UI hiện toggle nên không bất ngờ |
-| Nút Remove tab cũ | **Giữ nguyên** làm escape hatch | Close-clean không cần nút remove mới — không có nghĩa bỏ nút cũ |
-| Kiểm tra "đang mở" | **openUrls toàn bộ windows** | Tránh xóa nhầm tab đang mở ở cửa sổ khác khi capture window hiện tại |
+| Storing the restorable state | **Client-side only**, no backend/schema changes | Restore is URL-based anyway; no migration, minimal change |
+| Close-clean mechanism | **Self-cleaning on capture/refresh** — a tab in the session that is not open AND not kept → auto TAB_DELETE | Matches "delete by default", no need for a new manual remove button |
+| Grace against churn | **Fixed 120s** — only delete a tab that has been closed continuously for ≥ 120s | A quick reload / reopen does not lose the group placement |
+| Restorable action | **Keep toggle** + a per-tab **"Close & keep"** button | Deliberate and clear, from the manager |
+| Keep persistence | **Persists until the user turns the toggle off** | After "Close & keep" → restore → close it is still restorable; the UI shows the toggle, so it is no surprise |
+| The old Remove tab button | **Keep it** as an escape hatch | Close-clean does not need a new remove button — there is no reason to drop the old one |
+| The "is open" check | **openUrls across all windows** | Avoids deleting a tab that is open in another window by mistake when capturing the current window |
 
-## Luồng
+## Flow
 
-### Luồng A — close-clean (mặc định)
-1. User tắt tab trên trình duyệt.
-2. Lần sync/capture sau, background tính: tab trong session có URL **không** trong `openUrls`
-   toàn cửa sổ, **không** trong keep set, và đã đóng liên tục ≥ 120s (tính từ `closedSince`).
-3. → `client.deleteTab` cho từng tab đó → `sessionTouchedAt` → manager refetch, row biến mất.
+### Flow A — close-clean (the default)
+1. The user closes a tab in the browser.
+2. On the next sync/capture, the background computes: a tab in the session whose URL is **not** in `openUrls`
+   across all windows, **not** in the keep set, and that has been closed continuously for ≥ 120s (counted from `closedSince`).
+3. → `client.deleteTab` for each such tab → `sessionTouchedAt` → the manager refetches, the row disappears.
 
-### Luồng B — close-restorable (chủ động từ manager)
-1. User mở manager, bấm **Keep toggle** (giữ luôn) HOẶC **"Đóng & giữ"** (đóng browser tab +
-   đánh dấu keep) trên 1 tab.
-2. Bấm "Đóng & giữ": `chrome.tabs.remove` các tab đang mở đúng URL đó + keep=true →
-   `sessionTouchedAt` → UI refresh, tab hiện dot "đã đóng" (open=false).
-3. Tab giờ thuộc keep set → cleanup luôn bỏ qua.
-4. Restore (có sẵn): nút Restore tab / Restore group `mode:'missing'` → mở lại tab → dot live.
-5. Keep vẫn bật từ thời điểm đó (UI hiển thị) — user muốn về close-clean mặc định thì tắt toggle.
+### Flow B — close-restorable (deliberate, from the manager)
+1. The user opens the manager and presses the **Keep toggle** (keep forever) OR **"Close & keep"** (close the browser tab
+   + mark it kept) on a tab.
+2. Pressing "Close & keep": `chrome.tabs.remove` the open tabs with exactly that URL + keep=true →
+   `sessionTouchedAt` → the UI refreshes, the tab shows the "closed" dot (open=false).
+3. The tab now belongs to the keep set → cleanup always skips it.
+4. Restore (already there): the Restore tab / Restore group button with `mode:'missing'` → reopen the tab → the live dot.
+5. Keep stays on from that moment (the UI shows it) — if the user wants the close-clean default back, they turn the toggle off.
 
 ## Component
 
-### 1. `extension/src/shared/protocol.ts` — 2 msg mới
+### 1. `extension/src/shared/protocol.ts` — 2 new msgs
 
 ```ts
-| { type: 'TAB_KEEP'; url: string; keep: boolean }   // bật/tắt keep set
+| { type: 'TAB_KEEP'; url: string; keep: boolean }   // turn the keep set on/off
 | { type: 'TAB_CLOSE_KEEP'; url: string }            // chrome.tabs.remove(url) + keep=true
 ```
 
-`StatePayload` thêm `keepUrls: string[]` (sắp xếp ổn định để UI render toggle).
+`StatePayload` gains `keepUrls: string[]` (sorted stably so the UI renders the toggle).
 
-### 2. `extension/src/shared/storage.ts` — 2 key + helpers + default
+### 2. `extension/src/shared/storage.ts` — 2 keys + helpers + default
 
 ```ts
 // storage.local.get('keepTabUrls')  → string[]
 // storage.local.get('closedSince')  → Record<string, number>  (url → first-closed-ts)
 ```
 
-Key `keepTabUrls`/`closedSince` luôn được normalize khi đọc (coi null → default, filter dup/sort).
+The keys `keepTabUrls`/`closedSince` are always normalised on read (treat null → default, filter dupes/sort).
 
-### 3. `extension/src/shared/engine/cleanup.ts` (mới) — pure function
+### 3. `extension/src/shared/engine/cleanup.ts` (new) — pure function
 
 ```ts
 export interface CleanupInput {
@@ -75,34 +75,34 @@ export interface CleanupInput {
   graceMs?: number; // default 120_000
 }
 export interface CleanupResult {
-  toDelete: string[];                 // các tab id cần TAB_DELETE
-  closedSinceNext: Record<string, number>;  // state mới lưu lại
+  toDelete: string[];                 // the tab ids that need TAB_DELETE
+  closedSinceNext: Record<string, number>;  // the state to store back
 }
 export const GRACE_MS = 120_000;
 export function planCleanup(input: CleanupInput): CleanupResult;
 ```
 
-Quy tắc (cho từng tab đã lưu trong session):
-- URL **đang mở** → `toDelete: no`, `closedSinceNext[url]` **không có** (reset).
-- URL **closed + keep** → giữ, không ghi `closedSince` (không cần track).
-- URL **closed + không keep**, chưa có `closedSince[url]` → ghi `closedSinceNext[url] = now`, chưa xóa.
-- URL **closed + không keep**, đã có `closedSince[url]` và `now - closedSince[url] >= graceMs` → `toDelete` push id, `closedSinceNext` không còn entry.
-- URL **closed + không keep**, đã có `closedSince[url]` nhưng `now - closedSince[url] < graceMs` → giữ, giữ nguyên timestamp cũ.
+Rules (for every tab already saved in the session):
+- URL **open** → `toDelete: no`, `closedSinceNext[url]` **absent** (reset).
+- URL **closed + kept** → keep it, do not write `closedSince` (no need to track it).
+- URL **closed + not kept**, with no `closedSince[url]` yet → write `closedSinceNext[url] = now`, do not delete yet.
+- URL **closed + not kept**, with `closedSince[url]` present and `now - closedSince[url] >= graceMs` → push the id into `toDelete`, `closedSinceNext` no longer has the entry.
+- URL **closed + not kept**, with `closedSince[url]` present but `now - closedSince[url] < graceMs` → keep it, keep the old timestamp.
 
-Note: `closedSince` key theo URL (không theo tab id) vì merge/restore vốn URL-based; tab id
-thay đổi giữa các lần merge không ảnh hưởng.
+Note: the `closedSince` key is per URL (not per tab id) because merge/restore is URL-based anyway; a tab
+id changing between merges does not matter.
 
 ### 4. `extension/src/background/handlers.ts`
 
-- **case TAB_KEEP**: đọc list → thêm/bớt `url` → `setKeepTabUrls` → trả `{ok:true}`.
-  (Không set `sessionTouchedAt` — keepUrls đổi chỉ cần GET_STATE refresh, storage.onChanged lo.)
+- **case TAB_KEEP**: read the list → add/remove `url` → `setKeepTabUrls` → return `{ok:true}`.
+  (Do not set `sessionTouchedAt` — a change to keepUrls only needs a GET_STATE refresh, storage.onChanged handles it.)
 - **case TAB_CLOSE_KEEP**:
   1. `const keep = await getKeepTabUrls(); if (!keep.includes(url)) push; await setKeepTabUrls(keep)`
-  2. `chrome.tabs.query({})` → lọc tab `t.url === url && t.id != null` → `chrome.tabs.remove(ids)`
+  2. `chrome.tabs.query({})` → filter the tabs `t.url === url && t.id != null` → `chrome.tabs.remove(ids)`
   3. `chrome.storage.local.set({ sessionTouchedAt: Date.now() })`
-  4. trả `{ ok: true, data: { closed: ids.length } }`
-- **case CAPTURE_NOW**: sau khi `syncMerge` thành công (sau `setBindings` dirty=false, cùng `try`),
-  gọi cleanup:
+  4. return `{ ok: true, data: { closed: ids.length } }`
+- **case CAPTURE_NOW**: after `syncMerge` succeeds (after `setBindings` dirty=false, in the same `try`),
+  call cleanup:
   ```ts
   const open = await chrome.tabs.query({});
   const openUrls = [...new Set(open.map(t => t.url ?? '').filter(u => /^https?:\/\//.test(u)))];
@@ -116,82 +116,82 @@ thay đổi giữa các lần merge không ảnh hưởng.
   if (toDelete.length) { for (const id of toDelete) await client.deleteTab(token, id);
     await chrome.storage.local.set({ sessionTouchedAt: Date.now() }); }
   ```
-  (Dùng session vừa GET ở đầu case — không cần GET lại. Lỗi từng `deleteTab` catch không làm fail sync.)
-- **case GET_SESSION**: sau khi `client.getSession`, chạy cùng cleanup block trên → tab đã quá
-  grace bị xóa ngay khi user mở/refresh manager. (Vòng loop: xóa → sessionTouchedAt → refetch →
-  cleanup không còn gì xóa → dừng.)
-- **SYNC_FLUSH**: xác minh khi viết plan; nếu cùng path upsert session thì thêm cleanup tương tự
-  (hoặc bỏ qua nếu test chứng minh không thiếu — ghi rõ quyết định trong plan).
-- **GET_STATE**: thêm `keepUrls: await getKeepTabUrls()` vào `StatePayload`.
+  (Use the session fetched at the start of the case — no need to fetch it again. A failing `deleteTab` is caught and does not fail the sync.)
+- **case GET_SESSION**: after `client.getSession`, run the same cleanup block above → a tab past the
+  grace period is deleted as soon as the user opens/refreshes the manager. (Loop: delete → sessionTouchedAt → refetch →
+  cleanup has nothing left to delete → stop.)
+- **SYNC_FLUSH**: to be confirmed when writing the plan; if it upserts the session along the same path then add a similar cleanup
+  (or skip it if the tests prove nothing is missing — state the decision explicitly in the plan).
+- **GET_STATE**: add `keepUrls: await getKeepTabUrls()` to `StatePayload`.
 
 ### 5. `extension/src/manager/TabRow.tsx`
 
-- Props thêm: **chỉ `keep: boolean`** (trạng thái hiển thị, thread từ `keepUrls`). TabRow **tự
-  `send(TAB_KEEP)`** khi bấm toggle — giống `send(TAB_DELETE)` ở nút Remove hiện có, không thêm
-  callback prop.
-- Nút **Keep toggle** (icon 📌 / pin): `aria-pressed={keep}`; click → `send({type:'TAB_KEEP', url: tab.url, keep: !keep})`.
-- Nút **"Đóng & giữ"** (chỉ khi `open === true`): click → `send({type:'TAB_CLOSE_KEEP', url: tab.url})`.
-- Giữ nút Restore (khi `!open`, có sẵn) và nút Remove tab (có sẵn).
-- Class: `keep` → `.tab-row.keep` cho style active.
+- New props: **only `keep: boolean`** (display state, threaded from `keepUrls`). TabRow **sends
+  `send(TAB_KEEP)` itself** when the toggle is pressed — exactly like the existing `send(TAB_DELETE)` on the Remove button,
+  no new callback prop.
+- **Keep toggle** button (📌 / pin icon): `aria-pressed={keep}`; click → `send({type:'TAB_KEEP', url: tab.url, keep: !keep})`.
+- **"Close & keep"** button (only when `open === true`): click → `send({type:'TAB_CLOSE_KEEP', url: tab.url})`.
+- Keep the Restore button (when `!open`, already there) and the Remove tab button (already there).
+- Class: `keep` → `.tab-row.keep` for the active style.
 
 ### 6. Threading keepUrls (UI)
 
-`App` (GET_STATE có keepUrls) → `SessionDetail` → `GroupRow` → `TabRow`, theo đúng cách `openUrls`
-đang thread. Search bar hiển thị tab theo `session` — không cần keepUrls.
+`App` (GET_STATE carries keepUrls) → `SessionDetail` → `GroupRow` → `TabRow`, exactly the way `openUrls`
+is threaded today. The search bar displays tabs by `session` — it does not need keepUrls.
 
 ### 7. `extension/src/styles.css`
 
-- `.tab-row.keep` — làm nổi toggle đang bật (màu accent).
-- Nút "Đóng & giữ" icon-style dùng chung `.icon-btn`.
+- `.tab-row.keep` — make the enabled toggle stand out (accent colour).
+- The "Close & keep" icon-style button reuses `.icon-btn`.
 
 ## Contract
 
-### Extension protocol (không đổi backend)
-| Msg | Payload | Response | Tác dụng |
+### Extension protocol (no backend change)
+| Msg | Payload | Response | Effect |
 |---|---|---|---|
-| `TAB_KEEP` | `{url, keep}` | `{ok:true}` | Bật/tắt keep set trong storage.local |
-| `TAB_CLOSE_KEEP` | `{url}` | `{ok:true, data:{closed:number}}` | Keep URL + đóng mọi tab browser trùng URL |
+| `TAB_KEEP` | `{url, keep}` | `{ok:true}` | Turn the keep set in storage.local on/off |
+| `TAB_CLOSE_KEEP` | `{url}` | `{ok:true, data:{closed:number}}` | Keep the URL + close every browser tab with a matching URL |
 
-`StatePayload.keepUrls: string[]` — bổ sung field, các field khác bất biến.
+`StatePayload.keepUrls: string[]` — an added field, all other fields unchanged.
 
 ### Backend / ai-service
-**Không có thay đổi contract.**
+**No contract change.**
 
 ## Testing
 
 ### Unit — `extension/src/shared/engine/cleanup.test.ts`
-- Tab đang mở → không xóa, reset `closedSince`.
-- Tab đóng + keep → giữ, không ghi `closedSince`.
-- Tab đóng + không keep + mới đóng (< 120s) → giữ, ghi `closedSince[url]=now`.
-- Tab đóng + không keep + đã quá 120s → `toDelete` có id, xóa khỏi `closedSinceNext`.
-- Tab đóng + không keep + cũ nhưng chưa quá grace lần này → giữ, giữ nguyên timestamp.
-- Grace tùy chỉnh (test với `graceMs: 0` → xóa ngay) — kiểm tra tham số.
-- `closedSince` theo URL: cùng URL nhiều tab → chỉ 1 entry.
+- An open tab → not deleted, `closedSince` reset.
+- A closed + kept tab → kept, `closedSince` not written.
+- A closed + not-kept tab that just closed (< 120s) → kept, `closedSince[url]=now` written.
+- A closed + not-kept tab past 120s → `toDelete` has the id, removed from `closedSinceNext`.
+- A closed + not-kept tab that is old but not yet past the grace period this time → kept, timestamp unchanged.
+- Custom grace (test with `graceMs: 0` → delete immediately) — checks the parameter.
+- `closedSince` is per URL: the same URL with several tabs → only 1 entry.
 
 ### Handlers — `extension/src/background/handlers.test.ts`
-- TAB_KEEP: thêm/bớt url trong storage (set/get gọi đúng).
-- TAB_CLOSE_KEEP: thêm keep + gọi `chrome.tabs.remove` đúng ids + `sessionTouchedAt` set.
-  (mock `chrome.tabs.query` trả tab http + trùng url.)
-- CAPTURE_NOW: sau syncMerge gọi `client.deleteTab` cho tab quá grace, set `sessionTouchedAt`.
-- GET_SESSION: tab quá grace bị xóa + `sessionTouchedAt`.
-- GET_STATE: `keepUrls` nằm trong payload.
+- TAB_KEEP: add/remove a url in storage (set/get called correctly).
+- TAB_CLOSE_KEEP: adds keep + calls `chrome.tabs.remove` with the right ids + sets `sessionTouchedAt`.
+  (Mock `chrome.tabs.query` to return an http tab + a duplicate url.)
+- CAPTURE_NOW: after syncMerge, calls `client.deleteTab` for tabs past the grace period, sets `sessionTouchedAt`.
+- GET_SESSION: a tab past the grace period is deleted + `sessionTouchedAt`.
+- GET_STATE: `keepUrls` is in the payload.
 
 ### Component — `extension/src/manager/TabRow.test.tsx`
-- Toggle render theo prop `keep`; bấm gửi `TAB_KEEP {keep: !keep}`.
-- Nút "Đóng & giữ" chỉ hiện khi `open`; bấm gửi `TAB_CLOSE_KEEP {url}`.
-- open=false → có Restore; open=true → có "Đóng & giữ" + không Restore (giữ hành vi cũ).
+- The toggle renders from the `keep` prop; pressing it sends `TAB_KEEP {keep: !keep}`.
+- The "Close & keep" button only appears when `open`; pressing it sends `TAB_CLOSE_KEEP {url}`.
+- open=false → there is a Restore; open=true → there is "Close & keep" + no Restore (keeps the old behaviour).
 
-### E2E — `playwright` (chống backend local)
-- Sync window có tab → tắt tab → capture lại → tab biến mất khỏi session UI (grace: dùng
-  thời gian thật ≥120s không tiện trong test → test qua 2 lần capture với grace nhỏ; nếu khó,
-  ghi chú trong plan để bỏ bước này nếu E2E env không cho, vẫn đạt test unit + integration).
-- (Quyết định cuối khi viết plan — không làm kẹt vì grace 120s.)
+### E2E — `playwright` (against the local backend)
+- Sync a window that has tabs → close a tab → capture again → the tab disappears from the session UI (grace: real
+  time ≥120s is impractical in a test → test it via 2 captures with a small grace; if that turns out to be hard,
+  note it in the plan to skip this step if the E2E env does not allow it, the unit + integration tests still pass).
+- (Decide finally when writing the plan — do not get stuck because of the 120s grace.)
 
-### Báo xong khi
-`npx jest` (toàn bộ extension) + `npx playwright test` + `npm run build` + tsc — đủ 4 lệnh, đọc output.
+### Done when
+`npx jest` (the whole extension) + `npx playwright test` + `npm run build` + tsc — all 4 commands, read the output.
 
 ## Docs
 
-- `docs/decisions.md`: thêm mục Giai đoạn 2 (2 luồng remove, grace 120s, client-side, keep persist).
-- `AGENTS.md` root: dọn mục "Đang nợ" — đánh dấu Giai đoạn 2 xong, chỉ còn "đề lại AI split model";
-  thêm 1 dòng H1 token task.
+- `docs/decisions.md`: add a Phase 2 entry (2 removal flows, 120s grace, client-side, keep persistence).
+- Root `AGENTS.md`: tidy up the "Owed" section — mark Phase 2 as done, only "leave the AI split model for
+  later" remains; add a one-line H1 token for the task.

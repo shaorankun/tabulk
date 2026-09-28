@@ -1,148 +1,148 @@
 # Tabulk Extension — Sub-project Design Spec
 
-**Ngày:** 2026-09-22
-**Trạng thái:** Approved qua brainstorming (extension sub-project của `2026-09-21-tab-manager-design.md`)
-**Phụ thuộc:** Backend + AI Service đã deploy local chạy thật (merge/sync cần đổi contract — mục "Contract change" bên dưới)
+**Date:** 2026-09-22
+**Status:** Approved via brainstorming (the extension sub-project of `2026-09-21-tab-manager-design.md`)
+**Depends on:** Backend + AI Service deployed locally and really running (merge/sync needs a contract change — see the "Contract change" item below)
 
 ---
 
-## 1. Mục tiêu & nguyên tắc sản phẩm
+## 1. Goals & product principles
 
-Extension là **production-grade**, nhắm user thật (người có hàng chục tab, nhiều phiên làm việc). Hai job cốt lõi:
+The extension is **production-grade**, aimed at real users (people with dozens of tabs and many work sessions). Two core jobs:
 
-1. **Tiết kiệm RAM an toàn:** session = *kho lưu (inventory)*. User đóng tab thật trên browser để hạ RAM — tab KHÔNG mất. Khi cần, restore lại tab còn thiếu.
-2. **Tổ chức multi-session:** many context (dev / study / shopping...) mỗi cái 1 session; snapshot & restore workspace như cũ, map native Chrome tab group.
+1. **Safe RAM savings:** a session = an *inventory store*. The user closes real tabs in the browser to free RAM — the tabs are NOT lost. When needed, restore the tabs that are still missing.
+2. **Multi-session organisation:** many contexts (dev / study / shopping...) each get one session; snapshot & restore the workspace as before, mapping onto native Chrome tab groups.
 
-**USP:** *"Đóng tab không bao giờ mất"* — tất cả thiết kế được quyết bởi nguyên tắc này.
+**USP:** *"Closing tabs never loses anything"* — every design decision is settled by this principle.
 
-**Nguyên tắc bất biến:**
-- **Merge append-only** — sync/auto-snapshot KHÔNG BAO GIỜ xóa tab đã lưu. Xóa chỉ khi user chủ động (DELETE riêng). (Chống "bấm sync vô tình mất tab đã hạ".)
-- **Single-writer (SW)** — service worker là người duy nhất ghi state & gọi chrome.*/API. UI = view mỏng không ghi.
-- **Không mất việc khi SW trễ** — mọi long-op (restore) chạy state machine trong `chrome.storage.session`, resume được sau SW restart.
-- **A11y** — WCAG AA, `prefers-reduced-motion` đầy đủ, focus-visible.
+**Invariant principles:**
+- **Append-only merge** — sync/auto-snapshot NEVER deletes a saved tab. Deletion only happens when the user asks for it (a separate DELETE). (Guards against "hit sync by accident and lose the tabs I already closed".)
+- **Single-writer (SW)** — the service worker is the only thing that writes state and calls chrome.*/API. The UI is a thin view and does not write.
+- **No work lost when the SW is late** — every long op (restore) runs a state machine in `chrome.storage.session`, resumable after an SW restart.
+- **A11y** — WCAG AA, full `prefers-reduced-motion` support, focus-visible.
 
 ---
 
 ## 2. Surfaces
 
-| Surface | Vai trò |
+| Surface | Role |
 |---|---|
-| **Popup** (extension toolbar, ~360px) | Login/onboarding; action nhanh: Sync now · Restore missing · Close-to-save; list session gần nhất; shortcut mở Manager |
-| **Manager** (extension tab riêng, React) | Power tool: full CRUD session/group/tab, vector Search, drill-down Session→Group→Tab, bulk action |
+| **Popup** (extension toolbar, ~360px) | Login/onboarding; quick actions: Sync now · Restore missing · Close-to-save; list of recent sessions; shortcut to open the Manager |
+| **Manager** (a separate extension tab, React) | Power tool: full CRUD over session/group/tab, vector Search, drill-down Session→Group→Tab, bulk actions |
 | **Service worker** (MV3) | Capture, merge, restore, auth/API (offline buffer), alarms, badge — *single writer* |
 
 ---
 
-## 3. Kiến trúc (Approach A — SW single-writer)
+## 3. Architecture (Approach A — SW single-writer)
 
 ```
 extension/
-├── background/            # SW: writer duy nhất. Listeners đăng ký đồng bộ top-level.
-├── popup/                 # React mini (thao tác nhanh + auth)
+├── background/            # SW: the only writer. Listeners registered synchronously at top level.
+├── popup/                 # React mini (quick actions + auth)
 ├── manager/               # React tab (power UI)
 └── shared/
-    ├── types/             # Session/Group/TabDTO — KHỚP backend DTO (cùng nguồn contract)
+    ├── types/             # Session/Group/TabDTO — MATCHES the backend DTO (same contract source)
     ├── protocol.ts        # typed messages UI→SW + response types
-    ├── storage.ts         # schema + key các tầng storage
-    └── engine/            # TS THUẦN, inject ChromeAdapter — KHÔNG gọi chrome.* trực tiếp
-        ├── capture.ts     # window tabs → TabDTO[] thuần
-        ├── merge.ts       # union append-only (case chống-mất-tab là trọng tâm test)
+    ├── storage.ts         # schema + keys for each storage tier
+    └── engine/            # PURE TS, injects a ChromeAdapter — NEVER calls chrome.* directly
+        ├── capture.ts     # window tabs → pure TabDTO[]
+        ├── merge.ts       # append-only union (the no-lost-tab case is the focus of the tests)
         ├── restore.ts     # missing + chunk + native tab group mapping
         └── session.ts     # window↔session binding, dirty tracking
 ```
 
-- **UI→SW:** `chrome.runtime.sendMessage` theo `protocol.ts` (mỗi lệnh = 1 op; SW xử lý tuần tự). Listener async phải `return true`.
-- **SW→UI:** trạng thái trong `chrome.storage` + `chrome.storage.onChanged` → React (real-time, sống sót SW restart). Không port.
-- **MV3 bắt buộc (skill googlechrome chrome-extensions):** SW không lưu state trong biến toàn cục; dùng `chrome.alarms` (không setTimeout); `"tabs"` permission để đọc tab.title/url; `"action": {}` khai trong manifest; icon file thật đúng kích thước (16/48/128); async/await toàn bộ; không inline script/event handler.
-- **Thiết bị:** local `storage.local` chỉ giữ binding + buffer + settings (không mirror inventory — backend là nguồn sự thật).
+- **UI→SW:** `chrome.runtime.sendMessage` per `protocol.ts` (one command = one op; the SW handles them sequentially). An async listener must `return true`.
+- **SW→UI:** state in `chrome.storage` + `chrome.storage.onChanged` → React (real-time, survives an SW restart). No port.
+- **MV3 is mandatory (the googlechrome chrome-extensions skill):** the SW does not keep state in global variables; use `chrome.alarms` (no setTimeout); the `"tabs"` permission to read tab.title/url; `"action": {}` declared in the manifest; real icon files at the right sizes (16/48/128); async/await throughout; no inline script/event handler.
+- **Devices:** local `storage.local` only holds bindings + buffers + settings (it does not mirror the inventory — the backend is the source of truth).
 
 ---
 
 ## 4. Data & storage layout
 
-| Tầng | Nội dung | Cỡ |
+| Tier | Content | Size |
 |---|---|---|
-| `chrome.storage.local` | `windowBindings` (windowId→sessionId, dirty, lastSyncAt), `syncBuffer` (payload chờ đẩy FIFO), `token` | 10MB |
-| `chrome.storage.session` | `pendingOp` (op-lock), `restoreCursor` (state machine restore — resume sau SW restart) | 10MB (transient) |
-| `chrome.storage.sync` | `settings`: `captureMode` auto/manual, `restoreStyle` native/flat, `snapshotIntervalSec` (default 60), `apiBaseUrl`, `onboardingDone` | nhỏ |
+| `chrome.storage.local` | `windowBindings` (windowId→sessionId, dirty, lastSyncAt), `syncBuffer` (payloads queued to be pushed, FIFO), `token` | 10MB |
+| `chrome.storage.session` | `pendingOp` (op-lock), `restoreCursor` (restore state machine — resumes after an SW restart) | 10MB (transient) |
+| `chrome.storage.sync` | `settings`: `captureMode` auto/manual, `restoreStyle` native/flat, `snapshotIntervalSec` (default 60), `apiBaseUrl`, `onboardingDone` | small |
 
-- Trạng thái "tab đang mở / đã đóng" **không lưu** — tính live: `missing = saved(GET session) − open URLs (chrome.tabs.query)`.
+- The "tab is open / tab is closed" state is **not stored** — it is computed live: `missing = saved(GET session) − open URLs (chrome.tabs.query)`.
 
 ---
 
 ## 5. Flows
 
 ### 5.1 Capture (hybrid)
-- **Manual:** popup/manager "Sync now" → SW capture active window → merge upstream.
-- **Auto** (khi `captureMode=auto`): `tabs.onUpdated/onRemoved/onActivated` chỉ set `dirty` cho window + badge "chưa sync"; `chrome.alarms` flush định kỳ (60s mặc định, chỉ chạy khi dirty). Manual → tắt alarm.
-- Capture: `chrome.tabs.query({windowId})` → `{title, url, favIconUrl}` (permission `tabs` trả sẵn `favIconUrl` — tự track, không scrape). Lưu `favIconUrl` kèm tab để hiển thị cả khi tab đóng; site không có icon → fallback letter tile.
-- **Window↔session binding KHÔNG theo `windowId`** (reset sau browser restart): binding được đề xuất bằng **URL-structure match** — window có ≥3 tab trùng URL với collection của 1 session saved → đề xuất bind; user xác nhận (popup). Chưa rõ → không tự bind, chỉ nhắc. Trong cùng 1 phiên browser, đã bind rồi thì giữ (windowId tạm thời để theo dõi nhanh).
+- **Manual:** popup/manager "Sync now" → the SW captures the active window → merge upstream.
+- **Auto** (when `captureMode=auto`): `tabs.onUpdated/onRemoved/onActivated` only set `dirty` for the window + the "not synced" badge; `chrome.alarms` flushes periodically (60s by default, only runs when dirty). Manual → the alarm is off.
+- Capture: `chrome.tabs.query({windowId})` → `{title, url, favIconUrl}` (the `tabs` permission returns `favIconUrl` already — track it yourself, do not scrape). Store `favIconUrl` alongside the tab so it still displays while the tab is closed; a site with no icon → fall back to a letter tile.
+- **The window↔session binding is NOT keyed on `windowId`** (it resets after a browser restart): the binding is proposed by **URL-structure matching** — a window with ≥3 tabs whose URLs match those of one saved session's collection → propose the binding; the user confirms (popup). Unclear → do not bind automatically, only remind. Within one browser session, once bound, keep it (windowId is kept temporarily for fast tracking).
 
 ### 5.2 Merge (append-only — contract change)
-- Payload `{sessionId, tabs:[{title,url,favIconUrl?}]}` → **`POST /sessions/:id/sync` đổi ngữ nghĩa: merge upsert-light**.
-- Backend: dedupe theo URL trong session; URL mới → **thêm** vào group "Synced"; URL đã có → **update title/favIconUrl** (upsert-light, không tạo bản sao); **không xóa**; tab mới → push embed job; trả `{added:number, duplicates:number, total:number}` (total = số URL unique trong session sau sync).
-- Extension: offline/401 → append `syncBuffer` → replay FIFO khi online/token mới.
-- **Contract change cần làm BOTH phía** (theo AGENTS.md): backend `sync.service` + tests (đang test overwrite → merge), ai-client giữ nguyên. Extension là consumer đầu tiên của merge.
+- Payload `{sessionId, tabs:[{title,url,favIconUrl?}]}` → **`POST /sessions/:id/sync` changes meaning: a light merge upsert**.
+- Backend: dedupe by URL within the session; a new URL → **add** it to the "Synced" group; an existing URL → **update title/favIconUrl** (light upsert, no duplicate created); **never delete**; a new tab → push an embed job; return `{added:number, duplicates:number, total:number}` (total = the number of unique URLs in the session after the sync).
+- Extension: offline/401 → append to `syncBuffer` → replay FIFO when back online / with a new token.
+- **This contract change has to be made on BOTH sides** (per AGENTS.md): the backend `sync.service` + its tests (they currently test overwrite → merge), the ai-client stays as is. The extension is the first consumer of the merge.
 
 ### 5.3 Restore (native tab group)
 - Input: session + mode `missing`(default)/`all`.
-- `missing = saved − open URLs` (dedupe toàn browser — tránh lặp tab ở window khác).
-- Native: tạo window mới → `chrome.tabs.create` tuần tự theo group → `chrome.tabs.group` → `chrome.tabGroups.update` (title=group.name, màu = `groupColorPalette[stableHash(groupId) % 8]`). Màu chỉ lấy từ **8 màu Chrome cho phép**: `grey, blue, red, yellow, green, pink, purple, cyan`. `restoreStyle=flat` bỏ bước group.
-- Chunk 10 tab/tick, progress trong `storage.session`, Cancel, **resume** nếu SW restart.
+- `missing = saved − open URLs` (dedupe across the whole browser — avoids duplicating tabs in another window).
+- Native: create a new window → `chrome.tabs.create` sequentially per group → `chrome.tabs.group` → `chrome.tabGroups.update` (title=group.name, colour = `groupColorPalette[stableHash(groupId) % 8]`). The colour is taken only from the **8 colours Chrome allows**: `grey, blue, red, yellow, green, pink, purple, cyan`. `restoreStyle=flat` drops the grouping step.
+- Chunk 10 tabs per tick, progress in `storage.session`, Cancel, **resume** if the SW restarts.
 
 ### 5.4 Close-to-save (RAM enable)
-- Nút per session + per group trong manager/popup: đóng các tab **live đang mở** thuộc session đó. Inventory không đổi.
-- Tab bị đóng hiển thị trạng thái "đã đóng nhưng đã lưu" (○) trong manager.
+- A button per session and per group in the manager/popup: close the **live open** tabs belonging to that session. The inventory does not change.
+- A closed tab shows the state "closed but saved" (○) in the manager.
 
 ---
 
 ## 6. Auth & API layer
 
-- Đăng nhập/đăng ký trong **popup** (first-run) → `accessToken` lưu `storage.local` (không sync).
-- **Không refresh token, không lưu password** (JWT backend v1 không có refresh). 401/timeout/network fail → payload vào `syncBuffer`, UI chuyển logged-out, user đăng nhập lại → replay.
-- **Chỉ SW gọi API** (`shared/apiClient.ts`: fetch wrapper, `apiBaseUrl` từ settings).
-- `host_permissions`: chỉ backend URL (dev localhost:3000 + prod domain) — không `<all_urls>`.
+- Sign in / sign up in the **popup** (first run) → `accessToken` stored in `storage.local` (not synced).
+- **No refresh token, no password storage** (the backend v1 JWT has no refresh). 401/timeout/network failure → the payload goes into `syncBuffer`, the UI switches to logged-out, the user signs in again → replay.
+- **Only the SW calls the API** (`shared/apiClient.ts`: a fetch wrapper, `apiBaseUrl` from settings).
+- `host_permissions`: only the backend URL (dev localhost:3000 + the prod domain) — no `<all_urls>`.
 
 ---
 
 ## 7. UI — design direction (H1 + Chrome-native nuance)
 
-**Design Read:** power-tool browser UI, dense-but-calm, `app-component/dashboard` profile.
+**Design Read:** a power-tool browser UI, dense but calm, `app-component/dashboard` profile.
 
 **Tokens:**
-- Nền cold-paper `#fafaf9`/`#f5f5f4`; ink `#1c1917`; hairline `#e7e5e4` (dùng `divide-y` ngăn dòng — **không card, không shadow**).
-- Accent duy nhất vermilion `#e8590c` → chỉ cho "live/open" + primary action. Trạng thái đóng = text muted + glyph `○`.
-- Type: **Geist** (UI) + **Geist Mono** cho số đếm tab & URL.
-- Grid 8px; radius tối thiểu (button/input ~4-6px, phần còn lại 0) — mượt theo cảm giác Chrome-native (H3) nhưng giữ cá tính H1.
-- Motion: chỉ transition trạng thái (live-dot pulse chậm, chevron xoay, progress restore). `prefers-reduced-motion` → tắt.
-- Icons: 1 family duy nhất — **`@phosphor-icons/react`** (đứng đầu danh sách cho phép của design-taste skill). Lucide cấm. strokeWidth thống nhất toàn UI.
-- States: loading skeleton đúng layout; empty có onboarding; error/offline inline; logged-out màn hình auth.
+- Cold-paper background `#fafaf9`/`#f5f5f4`; ink `#1c1917`; hairline `#e7e5e4` (use `divide-y` to separate rows — **no cards, no shadows**).
+- A single accent, vermilion `#e8590c` → only for "live/open" + the primary action. Closed state = muted text + the glyph `○`.
+- Type: **Geist** (UI) + **Geist Mono** for tab counts & URLs.
+- 8px grid; minimal radius (button/input ~4-6px, everything else 0) — smooth in line with the Chrome-native feel (H3) while keeping the H1 character.
+- Motion: only state transitions (slow live-dot pulse, rotating chevron, restore progress). `prefers-reduced-motion` → off.
+- Icons: one single family — **`@phosphor-icons/react`** (top of the design-taste skill's allowed list). Lucide is forbidden. strokeWidth uniform across the whole UI.
+- States: loading skeleton matching the layout; empty with onboarding; error/offline inline; logged-out auth screen.
 
-**Manager drill-down (đã duyệt):** Session → bung Group → bung Tab; per-level action Close/Restore/Remove; top bar Search vector + bulk + sync indicator.
+**Manager drill-down (approved):** Session → expand Group → expand Tab; per-level actions Close/Restore/Remove; top bar with vector Search + bulk + sync indicator.
 
 ---
 
 ## 8. Testing
 
-| Tầng | Công cụ | Nội dung |
+| Tier | Tool | Content |
 |---|---|---|
-| Engine unit | Jest + fake ChromeAdapter | merge chống-mất-tab (closed+sync vẫn còn; dedupe URL), capture normalize, restore missing/chunk/map |
-| SW | jest-chrome | routing message, alarm flush chỉ khi dirty, buffer replay FIFO |
+| Engine unit | Jest + fake ChromeAdapter | merge that cannot lose a tab (closed+sync still present; URL dedupe), capture normalisation, restore missing/chunk/map |
+| SW | jest-chrome | message routing, alarm flush only when dirty, FIFO buffer replay |
 | API client | fetch mock | 401/offline → buffer, replay |
-| UI | Jest + Testing-Library | từng state (loading/empty/error/logged-out), drill-down |
-| E2E | Playwright `--load-extension` chống backend local | create/close tab thật, restore, **verify chrome.tabGroups map đúng** |
+| UI | Jest + Testing-Library | each state (loading/empty/error/logged-out), drill-down |
+| E2E | Playwright `--load-extension` against a local backend | real create/close of tabs, restore, **verify the chrome.tabGroups mapping is correct** |
 
 ---
 
 ## 9. v1 scope & defer
 
-**v1 (plan này):** auth, hybrid capture, merge sync (+backend merge), restore native+flat, close-to-save, popup quick actions, manager drill-down + search, settings (captureMode/restoreStyle/interval/apiBaseUrl).
+**v1 (this plan):** auth, hybrid capture, merge sync (+backend merge), restore native+flat, close-to-save, popup quick actions, manager drill-down + search, settings (captureMode/restoreStyle/interval/apiBaseUrl).
 
-**Defer v2:** AI group suggestion (cần clustering service — đang YAGNI ở ai-service), context menu/omnibox, side panel, multi-device conflict (last-write-wins), CWS listing polish. **UI mockup HTML sống** là task đầu tiên của plan (để user duyệt pixel trước khi implement).
+**Deferred to v2:** AI group suggestion (needs a clustering service — YAGNI for now in ai-service), context menu/omnibox, side panel, multi-device conflict (last-write-wins), CWS listing polish. **The live HTML UI mockup** is the plan's first task (so the user can approve the pixels before implementation).
 
 ---
 
-## 10. Constraint bonus — Chrome Web Store (chuẩn bị sớm)
+## 10. Constraint bonus — Chrome Web Store (prepare early)
 
-- `CHROMEWEBSTORE.md` tạo khi code (SKILL googlechrome) — permissions justification từng dòng, privacy disclosure, screenshot 1280×800.
-- ZIP publish loại `.git/ node_modules/ .env CHROMEWEBSTORE.md`.
+- `CHROMEWEBSTORE.md` created at coding time (SKILL googlechrome) — a line-by-line permissions justification, privacy disclosure, 1280×800 screenshots.
+- The publish ZIP excludes `.git/ node_modules/ .env CHROMEWEBSTORE.md`.
