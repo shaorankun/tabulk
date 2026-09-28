@@ -127,7 +127,7 @@ Response:
 - `tests/__init__.py` if it does not exist yet (check the current state).
 
 ### backend
-- `src/groups/groups.service.ts` — drop k, approve label>0 creating a group, `groupsCreated`.
+- `src/groups/groups.service.ts` — drop k, loop over label>0 creating a group, `groupsCreated`.
 - `src/groups/groups.service.spec.ts` — the K=3 + no-split cases.
 - `test/split.e2e-spec.ts` — hermetic, assert groupsCreated.
 

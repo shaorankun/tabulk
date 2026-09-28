@@ -11,8 +11,9 @@ default** (the tab deletes itself from the session when closed in the browser); 
 deliberate, from the manager** (closed to save RAM but still kept in the session for a later restore).
 
 Already investigated: restore `mode:'missing'` does reopen exactly the closed tabs; the UI already has a
-"closed" dot + a Restore button per tab/per group. Exactly one link is missing: the deliberate
-"close but keep" action + the automatic ghost cleanup.
+"closed" dot + a Restore button per tab/per group. Exactly one link is missing:
++ the deliberate "close but keep" action
++ the automatic ghost cleanup.
 
 ## Decisions (approved)
 
