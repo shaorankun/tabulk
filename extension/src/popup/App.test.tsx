@@ -31,7 +31,7 @@ beforeEach(() => {
   });
 });
 
-test('Sync Now có class primary (màu cam chủ đạo + cao hơn các nút khác — khớp mock)', async () => {
+test('Sync Now has the primary class (the leading orange + higher than the other buttons — matches the mock)', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
     cb?.({ ok: true, data: { ...state().data, tokenPresent: true } });
     return true;
@@ -43,7 +43,7 @@ test('Sync Now có class primary (màu cam chủ đạo + cao hơn các nút kh�
   expect(otherBtn.className).not.toContain('primary');
 });
 
-test('đã bind → section "Bound session" hiện tên + count + select đổi bound', async () => {
+test('already bound → the "Bound session" section shows the name + count + a select to change the binding', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
     cb?.({
       ok: true,
@@ -66,7 +66,7 @@ test('đã bind → section "Bound session" hiện tên + count + select đổi 
   expect(screen.getByLabelText(/change bound session/i)).toBeInTheDocument();
 });
 
-test('đổi bound session qua select → dispatch BIND_SESSION', async () => {
+test('changing the bound session via the select → dispatches BIND_SESSION', async () => {
   const calls: unknown[] = [];
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     calls.push(m);
@@ -90,7 +90,7 @@ test('đổi bound session qua select → dispatch BIND_SESSION', async () => {
   });
 });
 
-test('session-list: dot session đang bound (live) sáng, session khác muted', async () => {
+test('session-list: the live bound session dot is lit and the other sessions are muted', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
     cb?.({
       ok: true,
@@ -114,13 +114,13 @@ test('session-list: dot session đang bound (live) sáng, session khác muted', 
   expect(dot(1).className).not.toContain('live');
 });
 
-test('chưa login → chỉ thấy AuthForm', async () => {
+test('not logged in → only AuthForm is shown', async () => {
   render(<App />);
   expect(await screen.findByLabelText(/email/i)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /sync now/i })).not.toBeInTheDocument();
 });
 
-test('đã login + dirty → hiện badge + 4 nút quick', async () => {
+test('logged in + dirty → shows the badge + 4 quick buttons', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
     cb?.({ ok: true, data: { ...state().data, tokenPresent: true } });
     return true;
@@ -133,7 +133,7 @@ test('đã login + dirty → hiện badge + 4 nút quick', async () => {
   expect(screen.getByText(/chưa sync/i)).toBeInTheDocument();
 });
 
-test('bấm Sync Now → dispatch CAPTURE_NOW', async () => {
+test('clicking Sync Now → dispatches CAPTURE_NOW', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
     cb?.({ ok: true, data: { ...state().data, tokenPresent: true } });
     return true;
@@ -152,7 +152,7 @@ test('bấm Sync Now → dispatch CAPTURE_NOW', async () => {
   });
 });
 
-test('bấm Sync Now → hiệu ứng: nút disabled hiện Syncing trong lúc CAPTURE_NOW đang chạy', async () => {
+test('clicking Sync Now → effect: the disabled button shows Syncing while CAPTURE_NOW is running', async () => {
   let resolveCap: (r: unknown) => void = () => undefined;
   const cap = new Promise((r) => {
     resolveCap = r;
@@ -174,7 +174,7 @@ test('bấm Sync Now → hiệu ứng: nút disabled hiện Syncing trong lúc C
   expect(await screen.findByRole('button', { name: /sync now/i })).not.toBeDisabled();
 });
 
-test('bấm Sync Now thất bại (ok:false) → toast lỗi', async () => {
+test('clicking Sync Now fails (ok:false) → error toast', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     const typed = m as { type?: string };
     if (typed.type === 'CAPTURE_NOW') {
@@ -197,7 +197,7 @@ test('bấm Sync Now thất bại (ok:false) → toast lỗi', async () => {
   });
 });
 
-test('chưa binding + có session → Sync Now bind vào sessions[0] trước rồi CAPTURE_NOW', async () => {
+test('no binding + sessions exist → Sync Now binds to sessions[0] first, then CAPTURE_NOW', async () => {
   const calls: unknown[] = [];
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     calls.push(m);
@@ -216,7 +216,7 @@ test('chưa binding + có session → Sync Now bind vào sessions[0] trước r�
   });
 });
 
-test('chưa session nào → Sync Now tạo session rồi bind rồi CAPTURE_NOW', async () => {
+test('no sessions at all → Sync Now creates a session, binds, then CAPTURE_NOW', async () => {
   const calls: unknown[] = [];
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     calls.push(m);
@@ -236,7 +236,7 @@ test('chưa session nào → Sync Now tạo session rồi bind rồi CAPTURE_NOW
   });
 });
 
-test('settings.theme=dark → html[data-theme="dark"] (popup dùng chung theme)', async () => {
+test('settings.theme=dark → html[data-theme="dark"] (the popup shares the theme)', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
     cb?.({ ok: true, data: { ...state().data, settings: { ...state().data.settings, theme: 'dark' } } });
     return true;

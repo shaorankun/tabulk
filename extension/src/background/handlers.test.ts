@@ -56,12 +56,12 @@ beforeEach(() => {
   if (!(chrome as any).tabGroups) (chrome as any).tabGroups = { update: jest.fn().mockResolvedValue({}) };
 });
 
-test('CAPTURE_NOW: capture → mergeTabs → apiClient.syncMerge (không xóa gì cả)', async () => {
+test('CAPTURE_NOW: capture → mergeTabs → apiClient.syncMerge (deletes nothing)', async () => {
   const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
   expect(res).toEqual({ ok: true, data: { added: 3, duplicates: 0, total: 3 } });
 });
 
-test('GET_STATE nạp sessions thật từ apiClient.getSessions khi có token', async () => {
+test('GET_STATE loads the real sessions from apiClient.getSessions when a token is present', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSessions as jest.Mock).mockResolvedValueOnce([
@@ -74,7 +74,7 @@ test('GET_STATE nạp sessions thật từ apiClient.getSessions khi có token',
   ]);
 });
 
-test('GET_STATE groupCount = groupCount của session đang bind vào window hiện tại', async () => {
+test('GET_STATE groupCount = the groupCount of the session bound to the current window', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSessions as jest.Mock).mockResolvedValueOnce([
@@ -88,7 +88,7 @@ test('GET_STATE groupCount = groupCount của session đang bind vào window hi�
   expect((res as any).data.groupCount).toBe(1);
 });
 
-test('BIND_SESSION tạo binding cho window hiện tại khi chưa có', async () => {
+test('BIND_SESSION creates a binding for the current window when there is none', async () => {
   const { getBindings } = jest.requireMock('../shared/storage');
   (getBindings as jest.Mock).mockResolvedValueOnce([]);
   const res = await handleMessage({ type: 'BIND_SESSION', sessionId: 's1' });
@@ -100,7 +100,7 @@ test('BIND_SESSION tạo binding cho window hiện tại khi chưa có', async (
   ]);
 });
 
-test('BIND_SESSION re-bind cùng session → giữ nguyên dirty/lastSyncAt', async () => {
+test('BIND_SESSION re-binding the same session keeps dirty/lastSyncAt unchanged', async () => {
   const { getBindings } = jest.requireMock('../shared/storage');
   (getBindings as jest.Mock).mockResolvedValueOnce([
     { windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: 42 },
@@ -113,7 +113,7 @@ test('BIND_SESSION re-bind cùng session → giữ nguyên dirty/lastSyncAt', as
   ]);
 });
 
-test('BIND_SESSION cập nhật sessionId khi window đã có binding', async () => {
+test('BIND_SESSION updates the sessionId when the window already has a binding', async () => {
   const { getBindings } = jest.requireMock('../shared/storage');
   (getBindings as jest.Mock).mockResolvedValueOnce([
     { windowId: 1, sessionId: 'old', dirty: true, lastSyncAt: null },
@@ -126,7 +126,7 @@ test('BIND_SESSION cập nhật sessionId khi window đã có binding', async ()
   ]);
 });
 
-test('GET_STATE không fail khi getSessions lỗi mạng → sessions: []', async () => {
+test('GET_STATE does not fail when getSessions hits a network error → sessions: []', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSessions as jest.Mock).mockRejectedValueOnce({ kind: 'network' });
@@ -135,7 +135,7 @@ test('GET_STATE không fail khi getSessions lỗi mạng → sessions: []', asyn
   expect((res as any).data.sessions).toEqual([]);
 });
 
-test('GET_STATE khi getSessions trả lỗi auth → clear token, coi như logged-out', async () => {
+test('GET_STATE clears the token and treats it as logged-out when getSessions returns an auth error', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSessions as jest.Mock).mockRejectedValueOnce({ kind: 'auth' });
@@ -146,7 +146,7 @@ test('GET_STATE khi getSessions trả lỗi auth → clear token, coi như logge
   expect(clearToken).toHaveBeenCalled();
 });
 
-test('GET_STATE trả openUrls (dùng cho restore missing + TabRow status)', async () => {
+test('GET_STATE returns openUrls (used by restore missing + the TabRow status)', async () => {
   const res = await handleMessage({ type: 'GET_STATE' });
   expect(res.ok).toBe(true);
   expect((res as any).data.openUrls).toContain('https://a.com');
@@ -157,7 +157,7 @@ test('unknown type → {ok:false,error}', async () => {
   expect(res).toEqual({ ok: false, error: 'unknown message' });
 });
 
-test('AUTH_LOGOUT xoá token + buffer giữ nguyên', async () => {
+test('AUTH_LOGOUT deletes the token and leaves the buffer intact', async () => {
   const { pushBuffer, getBuffer, clearToken } = jest.requireMock('../shared/storage');
   await pushBuffer({ sessionId: 's1', tabs: [{ title: 'queued', url: 'https://q.com' }], queuedAt: 1 });
   const res = await handleMessage({ type: 'AUTH_LOGOUT' });
@@ -168,7 +168,7 @@ test('AUTH_LOGOUT xoá token + buffer giữ nguyên', async () => {
   expect(buf[0].sessionId).toBe('s1');
 });
 
-test('SET_SETTING snapshotIntervalSec → scheduleFlush tạo alarm mới', async () => {
+test('SET_SETTING snapshotIntervalSec → scheduleFlush creates a new alarm', async () => {
   (chrome.alarms.create as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'SET_SETTING', key: 'snapshotIntervalSec', value: 120 });
   expect(res.ok).toBe(true);
@@ -178,7 +178,7 @@ test('SET_SETTING snapshotIntervalSec → scheduleFlush tạo alarm mới', asyn
   );
 });
 
-test('RESTORE restore vào cửa sổ hiện tại, không tạo window mới', async () => {
+test('RESTORE restores into the current window without creating a new one', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue({
@@ -198,7 +198,7 @@ test('RESTORE restore vào cửa sổ hiện tại, không tạo window mới', 
   );
 });
 
-test('RESTORE_TABS: mở tab đang đóng → ghi sessionTouchedAt để manager refresh openUrls (dot sáng lại)', async () => {
+test('RESTORE_TABS: opening a closed tab → writes sessionTouchedAt so the manager refreshes openUrls (dot lights up again)', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, windowId: 5, url: 'https://a.com' }]);
   (chrome.tabs.create as jest.Mock).mockResolvedValue({ id: 200 });
@@ -212,7 +212,7 @@ test('RESTORE_TABS: mở tab đang đóng → ghi sessionTouchedAt để manager
   );
 });
 
-test('RESTORE resume cursor running còn sống → không tạo window mới', async () => {
+test('RESTORE resuming from a live running cursor does not create a new window', async () => {
   const { setRestoreCursor } = jest.requireMock('../shared/storage');
   const plan = {
     backendGroupId: 'g',
@@ -250,7 +250,7 @@ test('RESTORE resume cursor running còn sống → không tạo window mới', 
   );
 });
 
-test('TAB_MOVE gọi apiClient.moveTab(token, id, groupId)', async () => {
+test('TAB_MOVE calls apiClient.moveTab(token, id, groupId)', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   const res = await handleMessage({ type: 'TAB_MOVE', id: 't1', groupId: 'g2' });
@@ -258,7 +258,7 @@ test('TAB_MOVE gọi apiClient.moveTab(token, id, groupId)', async () => {
   expect(client.moveTab).toHaveBeenCalledWith('tok', 't1', 'g2');
 });
 
-test('TAB_DELETE gọi apiClient.deleteTab và ghi sessionTouchedAt (trigger manager re-fetch)', async () => {
+test('TAB_DELETE calls apiClient.deleteTab and writes sessionTouchedAt (triggers a manager re-fetch)', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (chrome.storage.local.set as jest.Mock).mockClear();
@@ -270,7 +270,7 @@ test('TAB_DELETE gọi apiClient.deleteTab và ghi sessionTouchedAt (trigger man
   );
 });
 
-test('TAB_MOVE gọi apiClient.moveTab(token, id, groupId) và ghi sessionTouchedAt', async () => {
+test('TAB_MOVE calls apiClient.moveTab(token, id, groupId) and writes sessionTouchedAt', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (chrome.storage.local.set as jest.Mock).mockClear();
@@ -282,7 +282,7 @@ test('TAB_MOVE gọi apiClient.moveTab(token, id, groupId) và ghi sessionTouche
   );
 });
 
-test('GROUP_SPLIT gọi apiClient.splitGroup và trả { session, mode }', async () => {
+test('GROUP_SPLIT calls apiClient.splitGroup and returns { session, mode }', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   const split: SplitResult = {
@@ -302,7 +302,7 @@ test('GROUP_SPLIT gọi apiClient.splitGroup và trả { session, mode }', async
   );
 });
 
-test('SESSION_RENAME gọi apiClient.renameSession(token, id, name) và ghi sessionTouchedAt', async () => {
+test('SESSION_RENAME calls apiClient.renameSession(token, id, name) and writes sessionTouchedAt', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (chrome.storage.local.set as jest.Mock).mockClear();
@@ -314,7 +314,7 @@ test('SESSION_RENAME gọi apiClient.renameSession(token, id, name) và ghi sess
   );
 });
 
-test('GROUP_CREATE/RENAME/DELETE ghi sessionTouchedAt để UI refresh', async () => {
+test('GROUP_CREATE/RENAME/DELETE write sessionTouchedAt so the UI refreshes', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (chrome.storage.local.set as jest.Mock).mockClear();
@@ -332,7 +332,7 @@ test('GROUP_CREATE/RENAME/DELETE ghi sessionTouchedAt để UI refresh', async (
   }
 });
 
-test('OPEN_MANAGER mở manager page trong tab mới', async () => {
+test('OPEN_MANAGER opens the manager page in a new tab', async () => {
   (chrome.tabs.create as jest.Mock).mockResolvedValue({ id: 200 });
   (chrome.runtime.getURL as jest.Mock).mockReturnValue('chrome-extension://abc/src/manager/index.html');
   const res = await handleMessage({ type: 'OPEN_MANAGER' });
@@ -342,7 +342,7 @@ test('OPEN_MANAGER mở manager page trong tab mới', async () => {
   });
 });
 
-test('TAB_KEEP keep=true thêm url vào keepTabUrls (storage.local)', async () => {
+test('TAB_KEEP keep=true adds the url to keepTabUrls (storage.local)', async () => {
   await chrome.storage.local.remove('keepTabUrls');
   const res = await handleMessage({ type: 'TAB_KEEP', url: 'https://x.com', keep: true });
   expect(res.ok).toBe(true);
@@ -350,7 +350,7 @@ test('TAB_KEEP keep=true thêm url vào keepTabUrls (storage.local)', async () =
   expect(stored).toContain('https://x.com');
 });
 
-test('TAB_KEEP keep=false bỏ url khỏi keepTabUrls', async () => {
+test('TAB_KEEP keep=false removes the url from keepTabUrls', async () => {
   await chrome.storage.local.set({ keepTabUrls: ['https://x.com'] });
   const res = await handleMessage({ type: 'TAB_KEEP', url: 'https://x.com', keep: false });
   expect(res.ok).toBe(true);
@@ -358,7 +358,7 @@ test('TAB_KEEP keep=false bỏ url khỏi keepTabUrls', async () => {
   expect(stored).toEqual([]);
 });
 
-test('TAB_CLOSE_KEEP: giữ url + đóng chrome.tabs trùng url + sessionTouchedAt', async () => {
+test('TAB_CLOSE_KEEP: keeps the url + closes the matching chrome.tabs + writes sessionTouchedAt', async () => {
   await chrome.storage.local.remove('keepTabUrls');
   (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
     { id: 1, url: 'https://target.com' },
@@ -375,17 +375,17 @@ test('TAB_CLOSE_KEEP: giữ url + đóng chrome.tabs trùng url + sessionTouched
   );
 });
 
-test('TAB_CLOSE_KEEP không cần token (tab đã đóng thành công, only set keep)', async () => {
+test('TAB_CLOSE_KEEP needs no token (the tab closed successfully, it only sets keep)', async () => {
   (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([]);
   const res = await handleMessage({ type: 'TAB_CLOSE_KEEP', url: 'https://x.com' });
   expect(res).toEqual({ ok: true, data: { closed: 0 } });
 });
 
-test('TAB_CLOSE_KEEP: tabs.remove reject → vẫn ok:true, keep set + sessionTouchedAt được ghi', async () => {
+test('TAB_CLOSE_KEEP: tabs.remove rejects → still ok:true, keep set and sessionTouchedAt written', async () => {
   await chrome.storage.local.remove('keepTabUrls');
   (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([{ id: 1, url: 'https://target.com' }]);
   (chrome.tabs.remove as jest.Mock).mockClear();
-  (chrome.tabs.remove as jest.Mock).mockRejectedValueOnce(new Error('tab đã tự đóng'));
+  (chrome.tabs.remove as jest.Mock).mockRejectedValueOnce(new Error('tab closed itself'));
   (chrome.storage.local.set as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'TAB_CLOSE_KEEP', url: 'https://target.com' });
   expect(res.ok).toBe(true);
@@ -395,7 +395,7 @@ test('TAB_CLOSE_KEEP: tabs.remove reject → vẫn ok:true, keep set + sessionTo
   );
 });
 
-test('GET_STATE trả keepUrls từ storage', async () => {
+test('GET_STATE returns keepUrls from storage', async () => {
   await chrome.storage.local.set({ keepTabUrls: ['https://b.com', 'https://a.com'] });
   const res = await handleMessage({ type: 'GET_STATE' });
   expect(res.ok).toBe(true);
@@ -409,7 +409,7 @@ function sessionWithTabs(ids: string[]) {
   };
 }
 
-test('CAPTURE_NOW: sau sync, tab đóng quá grace bị deleteTab + sessionTouchedAt', async () => {
+test('CAPTURE_NOW: after sync, a tab closed past the grace period is deleted + sessionTouchedAt', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['open', 'old', 'new']));
@@ -432,7 +432,7 @@ test('CAPTURE_NOW: sau sync, tab đóng quá grace bị deleteTab + sessionTouch
   );
 });
 
-test('CAPTURE_NOW: tab mới đóng (< grace) không bị xóa, chỉ ghi closedSince', async () => {
+test('CAPTURE_NOW: a newly closed tab (< grace) is not deleted, only closedSince is written', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['open', 'new']));
@@ -446,7 +446,7 @@ test('CAPTURE_NOW: tab mới đóng (< grace) không bị xóa, chỉ ghi closed
   expect(cs['https://new.com']).toEqual(expect.any(Number));
 });
 
-test('CAPTURE_NOW: sync thêm tab mới nhưng không xóa tab nào → vẫn ghi sessionTouchedAt để manager refresh', async () => {
+test('CAPTURE_NOW: sync adds new tabs but deletes none → sessionTouchedAt is still written so the manager refreshes', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['open']));
@@ -462,7 +462,7 @@ test('CAPTURE_NOW: sync thêm tab mới nhưng không xóa tab nào → vẫn gh
   );
 });
 
-test('GET_SESSION: tab đóng quá grace bị xóa ngay khi mở manager', async () => {
+test('GET_SESSION: a tab closed past the grace period is deleted as soon as the manager opens', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['old']));
@@ -481,7 +481,7 @@ test('GET_SESSION: tab đóng quá grace bị xóa ngay khi mở manager', async
   );
 });
 
-test('getSession trả keep: tab có keep KHÔNG bị xóa dù quá grace', async () => {
+test('getSession with a kept tab returns keep: the tab is NOT deleted even past the grace period', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['keep']));
@@ -496,7 +496,7 @@ test('getSession trả keep: tab có keep KHÔNG bị xóa dù quá grace', asyn
   expect(client.deleteTab).not.toHaveBeenCalled();
 });
 
-test('deleteTab reject → CAPTURE_NOW vẫn ok (không fail sync), thử lại lần sau', async () => {
+test('deleteTab rejects → CAPTURE_NOW is still ok (sync does not fail), it retries next time', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['old']));

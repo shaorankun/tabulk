@@ -19,7 +19,7 @@ beforeEach(() => {
   sessionStorage.get.mockResolvedValue({ restoreCursor: cursor });
 });
 
-test('restoreCursor → hiện tabCursor/total "12 / 40"', async () => {
+test('restoreCursor → renders tabCursor/total as "12 / 40"', async () => {
   render(<RestoreProgress />);
   expect(await screen.findByText(/12 \/ 40/i)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /hủy/i })).toBeInTheDocument();
@@ -35,14 +35,14 @@ test('click Cancel → dispatch RESTORE_CANCEL', async () => {
   );
 });
 
-test('restoreCursor null → không render gì', async () => {
+test('restoreCursor null → renders nothing', async () => {
   sessionStorage.get.mockResolvedValue({ restoreCursor: null });
   const { container } = render(<RestoreProgress />);
   await Promise.resolve();
   expect(container).toBeEmptyDOMElement();
 });
 
-test('subscribe storage.onChanged → phản ứng khi cursor đổi', async () => {
+test('subscribes to storage.onChanged → reacts when the cursor changes', async () => {
   render(<RestoreProgress />);
   const calls = (chrome.storage.onChanged.addListener as jest.Mock).mock.calls;
   const listener = calls[calls.length - 1][0];

@@ -13,7 +13,7 @@ const sess = (id: string, urls: string[]) => ({
   ],
 });
 
-test('overlap ≥3 → suggest session đó (Task 4 / Review Focus #3)', () => {
+test('suggests the session when the overlap is ≥3 (Task 4 / Review Focus #3)', () => {
   const sessions = [
     sess('dev', ['https://a.com', 'https://b.com', 'https://c.com']),
     sess('shop', ['https://z.com']),
@@ -27,7 +27,7 @@ test('overlap ≥3 → suggest session đó (Task 4 / Review Focus #3)', () => {
   expect(suggestBinding(sessions, windowTabs)?.id).toBe('dev');
 });
 
-test('overlap <3 → null (không tự bind)', () => {
+test('returns null for an overlap <3 (never binds on its own)', () => {
   const sessions = [sess('dev', ['https://a.com', 'https://b.com'])];
   const windowTabs = [
     { title: 'a', url: 'https://a.com' },
@@ -36,7 +36,7 @@ test('overlap <3 → null (không tự bind)', () => {
   expect(suggestBinding(sessions, windowTabs)).toBeNull();
 });
 
-test('chọn session overlap cao nhất', () => {
+test('picks the session with the highest overlap', () => {
   const sessions = [
     sess('low', ['https://a.com']),
     sess('high', ['https://a.com', 'https://b.com', 'https://c.com']),

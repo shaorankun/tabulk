@@ -23,7 +23,7 @@ beforeEach(() => {
   document.body.querySelectorAll('[data-toast-root]').forEach((el) => el.remove());
 });
 
-test('Close nút → dialog custom hiện → xác nhận → CLOSE_TO_SAVE', async () => {
+test('Close button → the custom dialog appears → confirming → CLOSE_TO_SAVE', async () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /đóng tab đã sửa|close group|close/i }));
   expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -34,14 +34,14 @@ test('Close nút → dialog custom hiện → xác nhận → CLOSE_TO_SAVE', as
   );
 });
 
-test('Close → Hủy → KHÔNG dispatch', () => {
+test('Close → Cancel → does NOT dispatch', () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /close/i }));
   fireEvent.click(screen.getByRole('button', { name: /hủy|cancel/i }));
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });
 
-test('Split nút → dialog → xác nhận → GROUP_SPLIT + toast hiện mode', async () => {
+test('Split button → dialog → confirming → GROUP_SPLIT + a toast showing the mode', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     void m;
     cb?.({ ok: true, data: { session: {}, mode: 'ai', groupsCreated: 2 } });
@@ -62,7 +62,7 @@ test('Split nút → dialog → xác nhận → GROUP_SPLIT + toast hiện mode'
   expect(document.body.querySelector('[data-toast-root] .toast')).toHaveTextContent(/\(AI\)/i);
 });
 
-test('Split mode keyword → toast ghi "keyword" (không phải AI)', async () => {
+test('Split with keyword mode → the toast says "keyword" (not AI)', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     void m;
     cb?.({ ok: true, data: { session: {}, mode: 'keyword', groupsCreated: 1 } });
@@ -79,7 +79,7 @@ test('Split mode keyword → toast ghi "keyword" (không phải AI)', async () =
   expect(t).not.toHaveTextContent(/\(AI\)/);
 });
 
-test('Split response thiếu mode → toast KHÔNG ghi suffix mode (không đoán bừa keyword)', async () => {
+test('a Split response with no mode → the toast has NO mode suffix (never guesses keyword)', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     void m;
     cb?.({ ok: true, data: {} });
@@ -96,7 +96,7 @@ test('Split response thiếu mode → toast KHÔNG ghi suffix mode (không đoá
   expect(t).not.toHaveTextContent(/\(AI\)/);
 });
 
-test('Split thất bại (ok:false) → toast lỗi, KHÔNG window.alert', async () => {
+test('a failed Split (ok:false) → error toast and NO window.alert', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     if ((m as { type: string }).type === 'GROUP_SPLIT') {
       cb?.({ ok: false, error: 'http-409' });
@@ -158,7 +158,7 @@ test('split failure with no code falls back to the generic message', async () =>
   );
 });
 
-test('Split dialog hiện text "thành nhiều nhóm theo chủ đề"', async () => {
+test('the Split dialog shows the "into several topic-based groups" copy', async () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
   const dialog = screen.getByRole('dialog');
@@ -166,7 +166,7 @@ test('Split dialog hiện text "thành nhiều nhóm theo chủ đề"', async (
   expect(dialog).toHaveTextContent(/tách group "Backend"/i);
 });
 
-test('Delete group → dialog → xác nhận → GROUP_DELETE', () => {
+test('Delete group → dialog → confirming → GROUP_DELETE', () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /delete group/i }));
   expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -176,7 +176,7 @@ test('Delete group → dialog → xác nhận → GROUP_DELETE', () => {
   );
 });
 
-test('click tên group → inline input, Enter → GROUP_RENAME', () => {
+test('clicking the group name → inline input, Enter → GROUP_RENAME', () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
   fireEvent.click(screen.getByText('Backend'));
   const input = screen.getByRole('textbox');
@@ -185,7 +185,7 @@ test('click tên group → inline input, Enter → GROUP_RENAME', () => {
   expect(lastMsg()).toEqual(expect.objectContaining({ type: 'GROUP_RENAME', id: 'g1', name: 'Backend v2' }));
 });
 
-test('Esc khi rename → KHÔNG dispatch GROUP_RENAME', () => {
+test('Esc while renaming → does NOT dispatch GROUP_RENAME', () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
   fireEvent.click(screen.getByText('Backend'));
   const input = screen.getByRole('textbox');
@@ -194,7 +194,7 @@ test('Esc khi rename → KHÔNG dispatch GROUP_RENAME', () => {
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });
 
-test('Move to …. bật move mode → group tự mở + checkbox hiện trong từng TabRow → chọn 2 + group đích → TAB_MOVE', () => {
+test('Move to … turns on move mode → the group opens itself and a checkbox appears in each TabRow → picking 2 + a target group → TAB_MOVE', () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1, g2]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /move.*to|chuyển.*group/i }));
   expect(screen.getByLabelText('MDN')).toBeInTheDocument();
@@ -212,7 +212,7 @@ test('Move to …. bật move mode → group tự mở + checkbox hiện trong t
   ]);
 });
 
-test('Move off → bỏ check đã chọn', () => {
+test('Move off → the checked tabs are cleared', () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1, g2]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /move.*to|chuyển.*group/i }));
   fireEvent.click(screen.getByLabelText('MDN'));
@@ -221,7 +221,7 @@ test('Move off → bỏ check đã chọn', () => {
   expect(screen.getByRole('button', { name: /move 0 tab/i })).toBeDisabled();
 });
 
-test('revealTabId (tab thuộc group này) → auto-mở 2 danh sách + flash tab đó', async () => {
+test('a revealTabId belonging to this group → auto-opens 2 lists and flashes that tab', async () => {
   Element.prototype.scrollIntoView = jest.fn();
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} revealTabId="t1" revealNonce={1} />);
   await screen.findByText('MDN');
@@ -230,7 +230,7 @@ test('revealTabId (tab thuộc group này) → auto-mở 2 danh sách + flash ta
   expect(row.getAttribute('data-tab-id')).toBe('t1');
 });
 
-test('revealTabId không thuộc group → không mở nhầm', () => {
+test('a revealTabId outside this group → does not open the wrong one', () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} revealTabId="nope" revealNonce={1} />);
   expect(screen.queryByText('MDN')).not.toBeInTheDocument();
 });

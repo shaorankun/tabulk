@@ -11,7 +11,7 @@ function mockSend(impl: (m: unknown) => unknown) {
 
 beforeEach(() => jest.clearAllMocks());
 
-test('gõ nhanh → debounce chỉ gửi 1 SEARCH (không gửi từng ký tự)', async () => {
+test('typing fast → the debounce sends only 1 SEARCH (not one per keystroke)', async () => {
   const calls: unknown[] = [];
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     calls.push(m);
@@ -30,7 +30,7 @@ test('gõ nhanh → debounce chỉ gửi 1 SEARCH (không gửi từng ký tự)
   });
 });
 
-test('có kết quả → hiện title + link icon mở tab mới (url dài giấu trong title/aria-label, không chiếm chỗ tên tab)', async () => {
+test('with results → shows the title + a link icon opening a new tab (the long url is hidden in the title/aria-label and does not take up tab-name space)', async () => {
   mockSend(() => [{ id: 't1', title: 'GitHub rất dài để kiểm tra tên tab không bị che', url: 'https://github.com/very/long/path/that/would/overflow/the/row' }]);
   render(<SearchBar sessionId="s1" />);
   const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
@@ -43,7 +43,7 @@ test('có kết quả → hiện title + link icon mở tab mới (url dài gi�
   expect(link).not.toHaveTextContent(/github\.com/);
 });
 
-test('bấm vào tên (không phải link) → onReveal(tabId)', async () => {
+test('clicking the name (not the link) → onReveal(tabId)', async () => {
   const onReveal = jest.fn();
   mockSend(() => [{ id: 't1', title: 'GitHub', url: 'https://github.com' }]);
   render(<SearchBar sessionId="s1" onReveal={onReveal} />);
@@ -53,7 +53,7 @@ test('bấm vào tên (không phải link) → onReveal(tabId)', async () => {
   expect(onReveal).toHaveBeenCalledWith('t1');
 });
 
-test('có favIconUrl trong session → img hiển thị cạnh title; thiếu → fallback letter', async () => {
+test('with favIconUrl in the session → the img renders next to the title; without it → fallback letter', async () => {
   mockSend(() => [
     { id: 't1', title: 'GitHub', url: 'https://github.com' },
     { id: 't2', title: 'Prisma', url: 'https://prisma.io' },
@@ -79,7 +79,7 @@ test('có favIconUrl trong session → img hiển thị cạnh title; thiếu �
   expect(screen.getAllByText('P')).not.toHaveLength(0);
 });
 
-test('trả [] → hiện "Không có kết quả"', async () => {
+test('returning [] → shows the no-results message', async () => {
   mockSend(() => []);
   render(<SearchBar sessionId="s1" />);
   const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
@@ -87,7 +87,7 @@ test('trả [] → hiện "Không có kết quả"', async () => {
   expect(await screen.findByText(/không có kết quả/i)).toBeInTheDocument();
 });
 
-test('search fail → hiện lỗi', async () => {
+test('search fail → shows the error', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     void m;
     cb?.({ ok: false, error: 'backend-down' } as unknown as unknown);
@@ -114,7 +114,7 @@ test('search failure with a code shows the translated cause, not the raw code', 
   expect(line).not.toHaveTextContent('not-authenticated');
 });
 
-test('rỗng query → không gửi SEARCH, không hiện dropdown', async () => {
+test('an empty query → sends no SEARCH and shows no dropdown', async () => {
   const send = jest.fn();
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation(send);
   render(<SearchBar sessionId="s1" />);

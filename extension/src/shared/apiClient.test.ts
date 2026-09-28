@@ -34,7 +34,7 @@ test('network reject → {kind:"network"}', async () => {
   await expect(client.getSessions('t')).rejects.toMatchObject({ kind: 'network' });
 });
 
-test('lỗi API ném Error instance có message + giữ .kind (tránh String(e) → "[object Object]")', async () => {
+test('an API error throws an Error carrying a message and keeping .kind (avoiding String(e) → "[object Object]")', async () => {
   const fetchMock = jest.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
   const client = createApiClient('http://x', fetchMock);
   const e = await client.getSessions('tok').catch((x) => x);
@@ -43,7 +43,7 @@ test('lỗi API ném Error instance có message + giữ .kind (tránh String(e) 
   expect((e as { kind?: string }).kind).toBe('server');
 });
 
-test('401 → Error instance có message + kind "auth"', async () => {
+test('401 → Error instance with a message and kind "auth"', async () => {
   const fetchMock = jest.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
   const client = createApiClient('http://x', fetchMock);
   const e = await client.getSessions('bad').catch((x) => x);
@@ -52,7 +52,7 @@ test('401 → Error instance có message + kind "auth"', async () => {
   expect((e as { kind?: string }).kind).toBe('auth');
 });
 
-test('400 → dùng message thân thiện từ backend body (array message: password too short)', async () => {
+test('400 → uses the friendly message from the backend body (array message: password too short)', async () => {
   const fetchMock = jest.fn().mockResolvedValue({
     ok: false,
     status: 400,
@@ -66,7 +66,7 @@ test('400 → dùng message thân thiện từ backend body (array message: pass
   expect((e as Error).message).toContain('password must be longer than or equal to 8');
 });
 
-test('401 → dùng message thân thiện từ backend body (string message)', async () => {
+test('401 → uses the friendly message from the backend body (string message)', async () => {
   const fetchMock = jest.fn().mockResolvedValue({
     ok: false,
     status: 401,
@@ -77,7 +77,7 @@ test('401 → dùng message thân thiện từ backend body (string message)', a
   expect((e as Error).message).toContain('Invalid credentials');
 });
 
-test('network reject → Error instance có message + kind "network"', async () => {
+test('network reject → Error instance with a message and kind "network"', async () => {
   const fetchMock = jest.fn().mockRejectedValue(new TypeError('fetch failed'));
   const client = createApiClient('http://x', fetchMock);
   const e = await client.getSessions('t').catch((x) => x);
@@ -86,7 +86,7 @@ test('network reject → Error instance có message + kind "network"', async () 
   expect((e as { kind?: string }).kind).toBe('network');
 });
 
-test('DELETE 204 No Content → resolve (không throw khi json rỗng)', async () => {
+test('DELETE 204 No Content → resolves (no throw when the json is empty)', async () => {
   const fetchMock = jest.fn().mockResolvedValue({
     ok: true,
     status: 204,
@@ -100,7 +100,7 @@ test('DELETE 204 No Content → resolve (không throw khi json rỗng)', async (
   await expect(client.deleteTab('tok', 't1')).resolves.toBeUndefined();
 });
 
-test('renameSession PATCH /sessions/:id body {name}, parse session trả về', async () => {
+test('renameSession PATCHes /sessions/:id with body {name} and parses the returned session', async () => {
   const fetchMock = jest.fn().mockResolvedValue({
     ok: true,
     status: 200,

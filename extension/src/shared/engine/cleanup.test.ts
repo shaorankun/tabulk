@@ -13,55 +13,55 @@ const base = (over?: Partial<Parameters<typeof planCleanup>[0]>) =>
     openUrls: ['https://open.com'],
     keepUrls: ['https://keep.com'],
     closedSince: {
-      'https://old-closed.com': 1700000000000, // đóng từ rất lâu
-      'https://dead.com': 1699999999000, // stale — URL không còn trong existing
+      'https://old-closed.com': 1700000000000, // closed a long time ago
+      'https://dead.com': 1699999999000, // stale — the URL is no longer in existing
     },
-    now: 1700000009000, // cách old-closed đúng 9000ms nhưng dang dùng graceMs=5000
+    now: 1700000009000, // exactly 9000ms after old-closed, but graceMs=5000 is in use
     graceMs: 5000,
     ...over,
   });
 
-test('GRACE_MS mặc định = 120s', () => {
+test('GRACE_MS defaults to 120s', () => {
   expect(GRACE_MS).toBe(120_000);
 });
 
-test('tab đang mở → không xóa, không track closedSince', () => {
+test('an open tab is neither deleted nor tracked in closedSince', () => {
   const r = base();
   expect(r.toDelete).not.toContain('t-open');
   expect('https://open.com' in r.closedSinceNext).toBe(false);
 });
 
-test('keep → giữ, không track closedSince', () => {
+test('a kept tab is kept and not tracked in closedSince', () => {
   const r = base();
   expect(r.toDelete).not.toContain('t-keep');
   expect('https://keep.com' in r.closedSinceNext).toBe(false);
 });
 
-test('tab đóng + chưa có closedSince (mới đóng) → giữ + ghi timestamp', () => {
+test('a closed tab with no closedSince yet (just closed) is kept and gets a timestamp', () => {
   const r = base();
   expect(r.toDelete).not.toContain('t-new');
   expect(r.closedSinceNext['https://new-closed.com']).toBe(1700000009000);
 });
 
-test('tab đóng + đã quá grace → xóa + drop entry', () => {
+test('a closed tab past the grace period is deleted and its entry dropped', () => {
   const r = base();
   expect(r.toDelete).toContain('t-old');
   expect('https://old-closed.com' in r.closedSinceNext).toBe(false);
 });
 
-test('tab đóng + có closedSince nhưng chưa quá grace → giữ + giữ nguyên timestamp cũ', () => {
-  const r = base({ closedSince: { 'https://old-closed.com': 1700000005000 } }); // 4000ms trước now → chưa đụng grace 5000
+test('a closed tab with closedSince but still inside the grace period is kept with its old timestamp', () => {
+  const r = base({ closedSince: { 'https://old-closed.com': 1700000005000 } }); // 4000ms before now → still under the 5000ms grace
   expect(r.toDelete).not.toContain('t-old');
   expect(r.closedSinceNext['https://old-closed.com']).toBe(1700000005000);
 });
 
-test('urL không còn trong existing → entry stale rơi khỏi closedSinceNext', () => {
+test('a URL no longer in existing drops its stale entry from closedSinceNext', () => {
   const r = base();
   expect('https://dead.com' in r.closedSinceNext).toBe(false);
   expect(r.toDelete).not.toContain('t-dead');
 });
 
-test('cùng URL có tab open lẫn tab đóng → không xóa bất kỳ (open wins)', () => {
+test('the same URL open and closed deletes nothing (open wins)', () => {
   const r = planCleanup({
     existing: [
       { id: 'a-open', url: 'https://same.com' },
@@ -77,7 +77,7 @@ test('cùng URL có tab open lẫn tab đóng → không xóa bất kỳ (open w
   expect('https://same.com' in r.closedSinceNext).toBe(false);
 });
 
-test('grace 0 = xóa ngay khi đã có timestamp (test override)', () => {
+test('grace 0 deletes as soon as a timestamp exists (test override)', () => {
   const r = base({ graceMs: 0 });
   expect(r.toDelete).toContain('t-old');
 });

@@ -15,7 +15,7 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-test('buffer có item (mọi mode) → SYNC_FLUSH drain, không cần dirty', async () => {
+test('drains SYNC_FLUSH without dirty when the buffer has an item (every mode)', async () => {
   getSettings.mockResolvedValue({ captureMode: 'manual' });
   getBuffer.mockResolvedValue([{ sessionId: 's1', tabs: [], queuedAt: 1 }]);
   await flushIfDirty();
@@ -23,7 +23,7 @@ test('buffer có item (mọi mode) → SYNC_FLUSH drain, không cần dirty', as
   expect(handleMessage).not.toHaveBeenCalledWith({ type: 'CAPTURE_NOW' });
 });
 
-test('auto + buffer rỗng + dirty → CAPTURE_NOW rồi SYNC_FLUSH', async () => {
+test('sends CAPTURE_NOW then SYNC_FLUSH in auto mode with an empty buffer and dirty', async () => {
   getSettings.mockResolvedValue({ captureMode: 'auto' });
   getBuffer.mockResolvedValue([]);
   handleMessage.mockResolvedValueOnce({ ok: true, data: { dirty: true } });
@@ -32,7 +32,7 @@ test('auto + buffer rỗng + dirty → CAPTURE_NOW rồi SYNC_FLUSH', async () =
   expect(handleMessage).toHaveBeenCalledWith({ type: 'SYNC_FLUSH' });
 });
 
-test('auto + không dirty → không làm gì', async () => {
+test('does nothing in auto mode when not dirty', async () => {
   getSettings.mockResolvedValue({ captureMode: 'auto' });
   getBuffer.mockResolvedValue([]);
   handleMessage.mockResolvedValueOnce({ ok: true, data: { dirty: false } });

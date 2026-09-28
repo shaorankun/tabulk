@@ -10,7 +10,7 @@ const spec = {
 
 beforeEach(() => jest.clearAllMocks());
 
-test('render dialog với title + message + 2 nút', () => {
+test('renders the dialog with title + message + 2 buttons', () => {
   render(<ConfirmDialog spec={spec} onCancel={jest.fn()} />);
   expect(screen.getByRole('dialog')).toHaveTextContent('Xóa session?');
   expect(screen.getByRole('dialog')).toHaveTextContent('Không thể hoàn tác.');
@@ -18,7 +18,7 @@ test('render dialog với title + message + 2 nút', () => {
   expect(screen.getByRole('button', { name: /hủy|cancel/i })).toBeInTheDocument();
 });
 
-test('click Confirm → onConfirm rồi TỰ ĐÓNG (onCancel)', () => {
+test('clicking Confirm → onConfirm then closes ITSELF (onCancel)', () => {
   const onCancel = jest.fn();
   render(<ConfirmDialog spec={spec} onCancel={onCancel} />);
   fireEvent.click(screen.getByRole('button', { name: 'Xóa' }));
@@ -26,7 +26,7 @@ test('click Confirm → onConfirm rồi TỰ ĐÓNG (onCancel)', () => {
   expect(onCancel).toHaveBeenCalledTimes(1);
 });
 
-test('click Cancel → onCancel, KHÔNG onConfirm', () => {
+test('clicking Cancel → onCancel, NOT onConfirm', () => {
   render(<ConfirmDialog spec={spec} onCancel={jest.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: /hủy|cancel/i }));
   expect(spec.onConfirm).not.toHaveBeenCalled();
@@ -39,7 +39,7 @@ test('Escape → onCancel', () => {
   expect(onCancel).toHaveBeenCalled();
 });
 
-test('click overlay ngoài → onCancel', () => {
+test('clicking the overlay → onCancel', () => {
   const onCancel = jest.fn();
   render(<ConfirmDialog spec={spec} onCancel={onCancel} />);
   fireEvent.click(document.querySelector('.dialog-overlay')!);

@@ -7,7 +7,7 @@ describe('toast', () => {
   });
   afterEach(() => jest.useRealTimers());
 
-  test('toast("msg") → hiện .toast trong body với nội dung', () => {
+  test('toast("msg") renders .toast in the body with that content', () => {
     toast('Đã đồng bộ');
     const t = document.body.querySelector('[data-toast-root] .toast') as HTMLElement;
     expect(t).not.toBeNull();
@@ -16,19 +16,19 @@ describe('toast', () => {
   });
 
   test('toast(m, "error") → class .toast--error', () => {
-    toast('Lỗi tách', 'error');
+    toast('Split failed', 'error');
     const t = document.body.querySelector('[data-toast-root] .toast') as HTMLElement;
     expect(t.className).toContain('toast--error');
   });
 
-  test('tự biến mất sau 2500ms (không cần click)', () => {
-    toast('Đã đồng bộ');
+  test('disappears on its own after 2500ms (no click needed)', () => {
+    toast('Synced');
     expect(document.body.querySelector('[data-toast-root] .toast')).not.toBeNull();
     jest.advanceTimersByTime(2600);
     expect(document.body.querySelector('[data-toast-root] .toast')).toBeNull();
   });
 
-  test('toast liên tiếp → xếp chồng nhiều .toast', () => {
+  test('consecutive toasts stack multiple .toast elements', () => {
     toast('a');
     toast('b');
     expect(document.body.querySelectorAll('[data-toast-root] .toast')).toHaveLength(2);

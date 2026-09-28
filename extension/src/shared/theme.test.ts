@@ -1,7 +1,7 @@
 import { resolveTheme, applyTheme } from './theme';
 
 describe('resolveTheme', () => {
-  test('dark/light trực tiếp (không phụ thuộc system)', () => {
+  test('returns dark/light directly (no system dependency)', () => {
     expect(resolveTheme('dark', false)).toBe('dark');
     expect(resolveTheme('dark', true)).toBe('dark');
     expect(resolveTheme('light', true)).toBe('light');

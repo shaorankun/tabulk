@@ -4,11 +4,11 @@ const existing = [
   { url: 'https://closed-but-saved.com', title: 'closed', favIconUrl: 'https://x/fav.ico' },
 ];
 const incoming = [
-  { title: 'closed', url: 'https://closed-but-saved.com', favIconUrl: 'https://x/fav.ico' }, // không đổi
-  { title: 'new', url: 'https://brand-new.com' }, // mới
+  { title: 'closed', url: 'https://closed-but-saved.com', favIconUrl: 'https://x/fav.ico' }, // unchanged
+  { title: 'new', url: 'https://brand-new.com' }, // new
 ];
 
-test('url đã lưu (tab đã đóng) KHÔNG bị xóa — chỉ bỏ qua thêm (Review Focus #1)', () => {
+test('an already-saved URL (a closed tab) is NOT deleted — it is only skipped when adding (Review Focus #1)', () => {
   const r = mergeTabs(existing, incoming);
   expect(r.toAdd.map((t) => t.url)).toEqual(['https://brand-new.com']);
   expect(r.toRefresh).toHaveLength(0);
@@ -17,7 +17,7 @@ test('url đã lưu (tab đã đóng) KHÔNG bị xóa — chỉ bỏ qua thêm 
   expect(r).not.toHaveProperty('deleted');
 });
 
-test('same url nhưng title/favIconUrl đổi → toRefresh, không tạo bản sao', () => {
+test('the same url with a changed title/favIconUrl goes to toRefresh without creating a duplicate', () => {
   const r = mergeTabs(existing, [
     { title: 'closed v2', url: 'https://closed-but-saved.com', favIconUrl: 'https://x/new.ico' },
   ]);
@@ -28,7 +28,7 @@ test('same url nhưng title/favIconUrl đổi → toRefresh, không tạo bản 
   expect(r.duplicates).toBe(0);
 });
 
-test('dedupe trong incoming: cùng url 2 lần → 1 add 1 duplicate', () => {
+test('dedupe within incoming: the same url twice gives 1 add and 1 duplicate', () => {
   const r = mergeTabs(
     [],
     [
@@ -41,7 +41,7 @@ test('dedupe trong incoming: cùng url 2 lần → 1 add 1 duplicate', () => {
   expect(r.toRefresh).toHaveLength(0);
 });
 
-test('tất cả mới → add hết, duplicate 0', () => {
+test('all-new urls are all added with 0 duplicates', () => {
   const r = mergeTabs(
     [],
     [

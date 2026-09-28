@@ -11,7 +11,7 @@ beforeEach(() => {
   (chrome.runtime.sendMessage as jest.Mock).mockClear();
 });
 
-test('click tên → input hiện, Enter → SESSION_RENAME {id, name}', () => {
+test('clicking the name → input appears, Enter → SESSION_RENAME {id, name}', () => {
   render(
     <SessionRail
       sessions={sessions}
@@ -34,7 +34,7 @@ test('click tên → input hiện, Enter → SESSION_RENAME {id, name}', () => {
   );
 });
 
-test('Esc → hủy, KHÔNG dispatch', () => {
+test('Esc → cancels and does NOT dispatch', () => {
   render(
     <SessionRail
       sessions={sessions}
@@ -54,7 +54,7 @@ test('Esc → hủy, KHÔNG dispatch', () => {
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });
 
-test('name rỗng Enter → KHÔNG dispatch', () => {
+test('Enter on an empty name → does NOT dispatch', () => {
   render(
     <SessionRail
       sessions={sessions}

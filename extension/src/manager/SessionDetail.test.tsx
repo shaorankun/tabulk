@@ -13,7 +13,7 @@ beforeEach(() => {
   (chrome.runtime.sendMessage as jest.Mock).mockClear();
 });
 
-test('nút "+ Thêm group" → input → Enter → GROUP_CREATE {sessionId, name}', () => {
+test('the "+ Add group" button → input → Enter → GROUP_CREATE {sessionId, name}', () => {
   render(<SessionDetail session={session} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /thêm group|add group/i }));
   const input = screen.getByRole('textbox');
@@ -25,7 +25,7 @@ test('nút "+ Thêm group" → input → Enter → GROUP_CREATE {sessionId, name
   );
 });
 
-test('Esc → hủy, không dispatch', () => {
+test('Esc → cancels and does not dispatch', () => {
   render(<SessionDetail session={session} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /thêm group|add group/i }));
   const input = screen.getByRole('textbox');

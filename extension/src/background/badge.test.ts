@@ -19,7 +19,7 @@ beforeEach(() => {
   void g.chrome.storage.session.clear();
 });
 
-test('markDirty(windowId) có binding → đánh dấu dirty + badge ●', async () => {
+test('markDirty(windowId) marks dirty and sets the ● badge when a binding exists', async () => {
   void g.chrome.storage.local.set({
     windowBindings: [{ windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null }],
   });
@@ -31,13 +31,13 @@ test('markDirty(windowId) có binding → đánh dấu dirty + badge ●', async
   expect(setBadgeText).toHaveBeenCalledWith({ text: '●' });
 });
 
-test('markDirty(windowId) không có binding → KHÔNG đụng badge (window khác đang dirty)', async () => {
+test('markDirty(windowId) leaves the badge alone when there is no binding (another window is dirty)', async () => {
   await markDirty(2);
   expect(setBadgeText).not.toHaveBeenCalled();
   expect(g.chrome.tabs.get).not.toHaveBeenCalled();
 });
 
-test('cleanupWindow(windowId) xoá binding cho window đã đóng + sync badge', async () => {
+test('cleanupWindow(windowId) deletes the binding for a closed window and syncs the badge', async () => {
   void g.chrome.storage.local.set({
     windowBindings: [
       { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
@@ -52,7 +52,7 @@ test('cleanupWindow(windowId) xoá binding cho window đã đóng + sync badge',
   expect(setBadgeText).toHaveBeenCalledWith({ text: '' });
 });
 
-test('syncBadge ■ khi còn binding dirty', async () => {
+test('syncBadge sets ● while a dirty binding remains', async () => {
   void g.chrome.storage.local.set({
     windowBindings: [{ windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: null }],
   });

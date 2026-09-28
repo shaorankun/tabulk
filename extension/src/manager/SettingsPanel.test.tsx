@@ -18,7 +18,7 @@ beforeEach(() => {
   jest.mocked(managerService.send).mockClear();
 });
 
-test('đổi captureMode → dispatch SET_SETTING cách manual', async () => {
+test('changing captureMode → dispatches SET_SETTING with manual', async () => {
   render(<SettingsPanel settings={settings} />);
   const select = screen.getByRole('combobox', { name: /capture/i });
   fireEvent.change(select, { target: { value: 'manual' } });
@@ -27,7 +27,7 @@ test('đổi captureMode → dispatch SET_SETTING cách manual', async () => {
   );
 });
 
-test('đổi restoreStyle → dispatch SET_SETTING', async () => {
+test('changing restoreStyle → dispatches SET_SETTING', async () => {
   render(<SettingsPanel settings={settings} />);
   const select = screen.getByRole('combobox', { name: /restore|khôi phục/i });
   fireEvent.change(select, { target: { value: 'flat' } });
@@ -36,13 +36,13 @@ test('đổi restoreStyle → dispatch SET_SETTING', async () => {
   );
 });
 
-test('snapshotIntervalSec có min 30', async () => {
+test('snapshotIntervalSec has a min of 30', async () => {
   render(<SettingsPanel settings={settings} />);
   const input = screen.getByRole('spinbutton', { name: /interval|snapshot/i }) as HTMLInputElement;
   expect(input.min).toBe('30');
 });
 
-test('đổi theme → dispatch SET_SETTING', async () => {
+test('changing theme → dispatches SET_SETTING', async () => {
   render(<SettingsPanel settings={settings} />);
   const select = screen.getByRole('combobox', { name: /theme|giao diện/i });
   fireEvent.change(select, { target: { value: 'dark' } });

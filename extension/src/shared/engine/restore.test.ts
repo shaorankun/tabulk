@@ -25,18 +25,18 @@ const session: BackendSession = {
   ],
 };
 
-test('mode missing lọc url đang mở (tab nào cần restore)', () => {
+test('mode missing filters out urls that are still open (which tabs need restore)', () => {
   const plan = planRestore(session, ['https://a.com'], 'missing');
   const urls = plan.flatMap((g) => g.urls);
   expect(urls).toEqual(['https://b.com', 'https://d.com']);
 });
 
-test('mode all không lọc', () => {
+test('mode all does not filter', () => {
   const plan = planRestore(session, ['https://a.com'], 'all');
   expect(plan.flatMap((g) => g.urls).sort()).toEqual(['https://a.com', 'https://b.com', 'https://d.com']);
 });
 
-test('colorIndex luôn thuộc 8 màu Chrome (Review Focus #4)', () => {
+test('colorIndex always falls inside the 8 Chrome colors (Review Focus #4)', () => {
   const plan = planRestore(session, [], 'missing');
   for (const g of plan) {
     expect(g.colorIndex).toBeGreaterThanOrEqual(0);
@@ -45,7 +45,7 @@ test('colorIndex luôn thuộc 8 màu Chrome (Review Focus #4)', () => {
   }
 });
 
-test('group hết tab missing → vắng mặt; dedupe cross-group ưu tiên group đầu (Review Focus #4 phụ)', () => {
+test('a group with no missing tabs is absent; cross-group dedupe prefers the first group (Review Focus #4 secondary)', () => {
   const plan = planRestore(session, ['https://b.com'], 'missing');
   expect(plan.flatMap((g) => g.urls).sort()).toEqual(['https://a.com', 'https://d.com']);
   const g1 = plan.find((g) => g.backendGroupId === 'g1')!;
@@ -54,7 +54,7 @@ test('group hết tab missing → vắng mặt; dedupe cross-group ưu tiên gro
   expect(g2.urls).toEqual(['https://d.com']);
 });
 
-test('group không có tab nào missing → group đó không xuất hiện trong plan', () => {
+test('a group with no missing tabs at all does not appear in the plan', () => {
   const plan = planRestore(session, ['https://b.com', 'https://d.com'], 'missing');
   expect(plan.map((g) => g.backendGroupId)).toEqual(['g1']);
   expect(plan[0].urls).toEqual(['https://a.com']);
@@ -101,7 +101,7 @@ const cursorOf = (urls: string[]): RestoreCursor => ({
   status: 'running',
 });
 
-test('chunk 10/tick + cursor tăng sau mỗi chunk', async () => {
+test('chunks 10 per tick and the cursor advances after each chunk', async () => {
   const { adapter, created } = mkAdapter();
   const urls = Array.from({ length: 25 }, (_, i) => `https://x${i}.com`);
   const final = await executeRestore(adapter, cursorOf(urls), {});
@@ -110,7 +110,7 @@ test('chunk 10/tick + cursor tăng sau mỗi chunk', async () => {
   expect(final.status).toBe('done');
 });
 
-test('resume từ cursor giữa chừng → không re-create chunk đã xong', async () => {
+test('resuming from a mid-way cursor does not re-create finished chunks', async () => {
   const { adapter, created } = mkAdapter();
   const urls = Array.from({ length: 25 }, (_, i) => `https://x${i}.com`);
   const mid: RestoreCursor = { ...cursorOf(urls), windowId: 77, tabCursor: 10 };
@@ -119,7 +119,7 @@ test('resume từ cursor giữa chừng → không re-create chunk đã xong', a
   expect(final.tabCursor).toBe(25);
 });
 
-test('cancel giữa chừng dừng, cursor giữ trạng thái cancelled', async () => {
+test('cancelling mid-way stops and the cursor keeps the cancelled status', async () => {
   const { adapter } = mkAdapter();
   const urls = Array.from({ length: 30 }, (_, i) => `https://x${i}.com`);
   const c = cursorOf(urls);
@@ -133,7 +133,7 @@ test('cancel giữa chừng dừng, cursor giữ trạng thái cancelled', async
   expect(final.tabCursor).toBe(10);
 });
 
-test('2 group × 15 tab → tabGroups.update gọi đúng 2 lần, mỗi group nguyên vẹn (Step 4b boundary)', async () => {
+test('2 groups × 15 tabs → tabGroups.update is called exactly twice, each group intact (Step 4b boundary)', async () => {
   const { adapter, created, groupCalls } = mkAdapter();
   const g1 = Array.from({ length: 15 }, (_, i) => `https://a${i}.com`);
   const g2 = Array.from({ length: 15 }, (_, i) => `https://b${i}.com`);
@@ -171,7 +171,7 @@ test('2 group × 15 tab → tabGroups.update gọi đúng 2 lần, mỗi group n
   expect(groupCalls[1].title).toBe('Research');
 });
 
-test('flat style không group', async () => {
+test('flat style creates no groups', async () => {
   const { adapter, created, groupCalls } = mkAdapter();
   const urls = Array.from({ length: 5 }, (_, i) => `https://x${i}.com`);
   const flat: RestoreCursor = { ...cursorOf(urls), style: 'flat' };

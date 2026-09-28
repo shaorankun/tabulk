@@ -63,7 +63,7 @@ beforeEach(() => {
   });
 });
 
-test('drill-down: click group → tab list hiện (aria-expanded)', async () => {
+test('drill-down: clicking a group → the tab list appears (aria-expanded)', async () => {
   render(<App />);
   await screen.findByText('Backend');
   const btn = screen.getByRole('button', { name: /backend/i, expanded: false });
@@ -73,7 +73,7 @@ test('drill-down: click group → tab list hiện (aria-expanded)', async () => 
   expect(await screen.findByText('MDN docs')).toBeInTheDocument();
 });
 
-test('bấm Sync now → dispatch CAPTURE_NOW (không phải SYNC_FLUSH), trong lúc chạy nút disabled hiện Syncing', async () => {
+test('clicking Sync now → dispatches CAPTURE_NOW (not SYNC_FLUSH), and the disabled button shows Syncing while it runs', async () => {
   let resolveCap: (r: unknown) => void = () => undefined;
   const cap = new Promise((r) => {
     resolveCap = r;
@@ -101,14 +101,14 @@ test('bấm Sync now → dispatch CAPTURE_NOW (không phải SYNC_FLUSH), trong 
   expect(document.body.querySelector('[data-toast-root] .toast')).toHaveTextContent(/đã đồng bộ/i);
 });
 
-test('meta line không hiện "undefined" khi session thiếu tabCount/groupCount', async () => {
+test('the meta line never shows "undefined" when the session lacks tabCount/groupCount', async () => {
   render(<App />);
   await screen.findByText('Backend');
   const meta = document.querySelector('.meta') as HTMLElement;
   expect(meta.textContent).not.toMatch(/undefined/i);
 });
 
-test('tab có favIconUrl → img hiển thị; thiếu → fallback letter (chữ cái đầu title)', async () => {
+test('a tab with favIconUrl → the img renders; without one → fallback letter (first letter of the title)', async () => {
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     if (msg.type === 'GET_STATE') cb?.({ ok: true, data: mockState().data });
     else if (msg.type === 'GET_SESSION')
@@ -143,14 +143,14 @@ test('tab có favIconUrl → img hiển thị; thiếu → fallback letter (ch�
   expect(screen.getByText('C')).toBeInTheDocument();
 });
 
-test('tab đang mở → ●, tab đã đóng-nhưng-lưu → ○ + aria-label', async () => {
+test('an open tab → ●, a closed-but-saved tab → ○ + aria-label', async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /backend/i, expanded: false }));
   expect(await screen.findByLabelText(/đang mở/i)).toBeInTheDocument();
   expect(screen.getByLabelText(/đã đóng.*đã lưu/i)).toBeInTheDocument();
 });
 
-test('logged-out → màn LoggedOut', async () => {
+test('logged-out → the LoggedOut screen', async () => {
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     if (msg.type === 'GET_STATE')
       cb?.({ ok: true, data: { ...mockState().data, tokenPresent: false } });
@@ -160,7 +160,7 @@ test('logged-out → màn LoggedOut', async () => {
   expect(await screen.findByText(/đăng nhập/i)).toBeInTheDocument();
 });
 
-test('đóng tab → storage.onChanged fire → manager gửi lại GET_STATE (không cần reload)', async () => {
+test('closing a tab → storage.onChanged fires → the manager sends GET_STATE again (no reload needed)', async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /backend/i, expanded: false }));
   expect(await screen.findByLabelText(/đang mở/i)).toBeInTheDocument();
@@ -178,7 +178,7 @@ test('đóng tab → storage.onChanged fire → manager gửi lại GET_STATE (k
   expect((await screen.findAllByLabelText(/đã đóng.*đã lưu/i)).length).toBe(2);
 });
 
-test('sessionTouchedAt storage change → re-fetch GET_SESSION (refresh sau split/sửa tab/delete)', async () => {
+test('a sessionTouchedAt storage change → re-fetches GET_SESSION (refresh after split/tab edit/delete)', async () => {
   render(<App />);
   await screen.findByText('Backend');
   (gChrome.runtime.sendMessage as jest.Mock).mockClear();
@@ -192,7 +192,7 @@ test('sessionTouchedAt storage change → re-fetch GET_SESSION (refresh sau spli
   expect(getSessionCalls.length).toBeGreaterThan(0);
 });
 
-test('sessionTouchedAt không phải source của GET_SESSION (chang xảy ra từ setting khác)', async () => {
+test('a non-sessionTouchedAt change is not a GET_SESSION trigger (e.g. a setting change)', async () => {
   render(<App />);
   await screen.findByText('Backend');
   (gChrome.runtime.sendMessage as jest.Mock).mockClear();
@@ -206,7 +206,7 @@ test('sessionTouchedAt không phải source của GET_SESSION (chang xảy ra t�
   expect(getSessionCalls.length).toBe(0);
 });
 
-test('unmount → removeListener được gọi (không rò rỉ listener)', async () => {
+test('unmount → removeListener is called (no listener leak)', async () => {
   const { unmount } = render(<App />);
   await screen.findByText('Backend');
   const removes = (gChrome.storage.onChanged as any).removeListener.mock.calls.length;
@@ -216,7 +216,7 @@ test('unmount → removeListener được gọi (không rò rỉ listener)', asy
   );
 });
 
-test('rail head chỉ có logo, KHÔNG còn icon "+" New session (chỉ giữ row text — khớp mock)', async () => {
+test('the rail head has only the logo, with NO "+" New session icon (row text only — matches the mock)', async () => {
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
     else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
@@ -229,7 +229,7 @@ test('rail head chỉ có logo, KHÔNG còn icon "+" New session (chỉ giữ ro
   expect(screen.getByRole('button', { name: /\+ new session/i })).toBeInTheDocument();
 });
 
-test('bấm Settings (gear) → mở SettingsPanel (Cài đặt)', async () => {
+test('clicking the Settings gear → opens the SettingsPanel', async () => {
   render(<App />);
   await screen.findByText('Backend');
   expect(screen.queryByText(/cài đặt/i)).not.toBeInTheDocument();
@@ -237,7 +237,7 @@ test('bấm Settings (gear) → mở SettingsPanel (Cài đặt)', async () => {
   expect(await screen.findByText(/cài đặt/i)).toBeInTheDocument();
 });
 
-test('xóa session → dialog custom hiện → Xóa → dispatch SESSION_DELETE rồi chuyển active sang session khác', async () => {
+test('deleting a session → the custom dialog appears → Delete → dispatches SESSION_DELETE then moves active to another session', async () => {
   const calls: unknown[] = [];
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     calls.push(msg);
@@ -254,7 +254,7 @@ test('xóa session → dialog custom hiện → Xóa → dispatch SESSION_DELETE
   expect(calls.some((m) => (m as any)?.type === 'SESSION_DELETE' && (m as any)?.id === 's2')).toBe(true);
 });
 
-test('xóa session → Hủy → không gửi SESSION_DELETE', async () => {
+test('deleting a session → Cancel → sends no SESSION_DELETE', async () => {
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
     else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
@@ -314,7 +314,7 @@ test('open delete dialog, then switch language → title, message AND confirm la
   expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
 });
 
-test('đổi bound của window sang session khác → dispatch BIND_SESSION', async () => {
+test('switching the window binding to another session → dispatches BIND_SESSION', async () => {
   const calls: unknown[] = [];
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     calls.push(msg);
@@ -329,7 +329,7 @@ test('đổi bound của window sang session khác → dispatch BIND_SESSION', a
   expect(calls.some((m) => (m as any)?.type === 'BIND_SESSION' && (m as any)?.sessionId === 's2')).toBe(true);
 });
 
-test('chưa có session → bấm tạo → SESSION_CREATE + GET_STATE lại (không fire-and-forget)', async () => {
+test('no sessions yet → clicking create → SESSION_CREATE + GET_STATE again (not fire-and-forget)', async () => {
   const calls: any[] = [];
   const emptyState = () => ({
     ...mockState().data,
@@ -351,7 +351,7 @@ test('chưa có session → bấm tạo → SESSION_CREATE + GET_STATE lại (kh
   await screen.findByText('Dev Task');
 });
 
-test('bấm nút Help (?) → hiện panel hướng dẫn; bấm lại → ẩn', async () => {
+test('clicking the Help (?) button → shows the help panel; clicking again → hides it', async () => {
   render(<App />);
   await screen.findByText('Backend');
   const helpBtn = screen.getByRole('button', { name: /help/i });
@@ -374,7 +374,7 @@ test('settings.theme=dark → html[data-theme="dark"]', async () => {
   expect(document.documentElement.dataset.theme).toBe('dark');
 });
 
-test('tab có url trong keepUrls → hiện toggle đang bật (aria-pressed)', async () => {
+test('a tab whose url is in keepUrls → the toggle renders already on (aria-pressed)', async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /backend/i, expanded: false }));
   const btn = await screen.findByRole('button', { name: /bỏ giữ lại khi đóng/i });
