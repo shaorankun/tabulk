@@ -12,7 +12,7 @@ import type { Params } from './translate';
  * reaches `error.splitFailed` directly as its fallback. The row is kept so a producer can be
  * added without touching this map.
  */
-const ERROR_KEYS: Record<string, MessageKey> = {
+const ERROR_KEYS: Record<string, MessageKey | undefined> = {
   'not-authenticated': 'error.notAuthenticated',
   'no-session-binding': 'error.noSessionBinding',
   'session-expired': 'error.sessionExpired',
@@ -24,7 +24,13 @@ const ERROR_KEYS: Record<string, MessageKey> = {
 };
 
 export function errorKeyFor(code: string): MessageKey | undefined {
-  return ERROR_KEYS[code];
+  const key = ERROR_KEYS[code];
+  // ERROR_KEYS is a plain object literal, so indexing it with `code` also reaches
+  // Object.prototype: 'constructor' would yield a function and '__proto__' would yield
+  // Object.prototype, both of which `errorMessage` would then pass to `t` and get handed back
+  // verbatim, breaking the string this module promises to return. Codes arrive from the backend,
+  // so only an own string entry counts as a match and anything else falls through to the raw code.
+  return typeof key === 'string' ? key : undefined;
 }
 
 export function errorMessage(

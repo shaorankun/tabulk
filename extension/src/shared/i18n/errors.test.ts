@@ -22,6 +22,19 @@ describe('errorMessage', () => {
     expect(errorMessage('some-future-code', t)).toBe('some-future-code');
   });
 
+  // A plain object literal inherits from Object.prototype, so a code that happens to name one of
+  // its members used to look up successfully and hand a function (or Object.prototype itself)
+  // back to the translator, which returned it verbatim — breaking the declared `string` return.
+  // The codes are backend-controlled: apiClient builds a thrown Error's message from the
+  // response body's `message` field, handlers.ts:450 forwards it as `res.error`, and App.tsx:65
+  // hands it straight to ErrorState.
+  it.each(['toString', 'constructor', 'valueOf', 'hasOwnProperty', '__proto__'])(
+    'returns the raw code for %s, an inherited Object.prototype member',
+    (code) => {
+      expect(errorMessage(code, t)).toBe(code);
+    },
+  );
+
   it('returns undefined from errorKeyFor for an unmapped code', () => {
     expect(errorKeyFor('some-future-code')).toBeUndefined();
   });

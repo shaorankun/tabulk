@@ -118,7 +118,7 @@ test('Split thất bại (ok:false) → toast lỗi, KHÔNG window.alert', async
   alertSpy.mockRestore();
 });
 
-test('Split lỗi có mã → toast hiện nguyên nhân đã dịch, KHÔNG lộ mã thô', async () => {
+test('split failure with a code shows the translated cause, not the raw code', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     if ((m as { type: string }).type === 'GROUP_SPLIT') {
       cb?.({ ok: false, error: 'not-authenticated' });
@@ -139,7 +139,7 @@ test('Split lỗi có mã → toast hiện nguyên nhân đã dịch, KHÔNG l�
   expect(t).not.toHaveTextContent(translate('vi', 'error.splitFailed'));
 });
 
-test('Split lỗi không kèm mã → toast rơi về thông báo chung', async () => {
+test('split failure with no code falls back to the generic message', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     if ((m as { type: string }).type === 'GROUP_SPLIT') {
       cb?.({ ok: false });

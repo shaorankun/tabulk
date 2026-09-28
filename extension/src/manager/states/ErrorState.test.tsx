@@ -29,6 +29,16 @@ test("a thrown Error's message is not a code, so it passes through raw", () => {
   expect(screen.getByText(errorLine('Failed to fetch'))).toBeInTheDocument();
 });
 
+test('a code that names an Object.prototype member renders, rather than leaking a function', () => {
+  // End-to-end version of the prototype-chain hole: a backend 500 whose body is
+  // {"message":"constructor"} reaches here as a code, and the catalog lookup must miss it so
+  // the page shows the code back instead of the inherited function.
+  render(<ErrorState code="constructor" onRetry={() => {}} />);
+  const line = screen.getByText(errorLine('constructor'));
+  expect(line).toBeInTheDocument();
+  expect(line.textContent).not.toMatch(/native code|object Object/);
+});
+
 test('the retry button still calls back', () => {
   const onRetry = jest.fn();
   render(<ErrorState code="session-load-failed" onRetry={onRetry} />);

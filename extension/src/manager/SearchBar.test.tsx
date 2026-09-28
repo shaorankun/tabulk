@@ -99,14 +99,14 @@ test('search fail → hiện lỗi', async () => {
   expect(await screen.findByText(/lỗi/i)).toBeInTheDocument();
 });
 
-test('search lỗi có mã → hiện nguyên nhân đã dịch, KHÔNG lộ mã thô', async () => {
+test('search failure with a code shows the translated cause, not the raw code', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     void m;
     cb?.({ ok: false, error: 'not-authenticated' } as unknown as unknown);
     return true;
   });
   render(<SearchBar sessionId="s1" />);
-  const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
+  const input = screen.getByRole('searchbox', { name: translate('vi', 'search.aria') });
   fireEvent.change(input, { target: { value: 'git' } });
   const line = await screen.findByText(
     translate('vi', 'search.failed', { error: translate('vi', 'error.notAuthenticated') }),
