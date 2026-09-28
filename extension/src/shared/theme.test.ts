@@ -8,7 +8,7 @@ describe('resolveTheme', () => {
     expect(resolveTheme('light', false)).toBe('light');
   });
 
-  test('system → theo prefers-color-scheme', () => {
+  test('system follows prefers-color-scheme', () => {
     expect(resolveTheme('system', true)).toBe('dark');
     expect(resolveTheme('system', false)).toBe('light');
   });
@@ -17,12 +17,12 @@ describe('resolveTheme', () => {
 describe('applyTheme', () => {
   beforeEach(() => delete document.documentElement.dataset.theme);
 
-  test('set data-theme="dark" khi dark', () => {
+  test('sets data-theme="dark" when the resolved theme is dark', () => {
     applyTheme('dark', false);
     expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
-  test('set data-theme="light" khi light', () => {
+  test('sets data-theme="light" when the resolved theme is light', () => {
     applyTheme('light', true);
     expect(document.documentElement.dataset.theme).toBe('light');
   });
