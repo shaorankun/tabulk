@@ -21,8 +21,8 @@ Already investigated: restore `mode:'missing'` does reopen exactly the closed ta
 | Storing the restorable state | **Client-side only**, no backend/schema changes | Restore is URL-based anyway; no migration, minimal change |
 | Close-clean mechanism | **Self-cleaning on capture/refresh** — a tab in the session that is not open AND not kept → auto TAB_DELETE | Matches "delete by default", no need for a new manual remove button |
 | Grace against churn | **Fixed 120s** — only delete a tab that has been closed continuously for ≥ 120s | A quick reload / reopen does not lose the group placement |
-| Restorable action | **Keep toggle** + a per-tab **"Close & keep"** button | Deliberate and clear, from the manager |
-| Keep persistence | **Persists until the user turns the toggle off** | After "Close & keep" → restore → close it is still restorable; the UI shows the toggle, so it is no surprise |
+| Restorable action | **Keep toggle** + a per-tab **"Đóng & giữ"** button | Deliberate and clear, from the manager |
+| Keep persistence | **Persists until the user turns the toggle off** | After "Đóng & giữ" → restore → close it is still restorable; the UI shows the toggle, so it is no surprise |
 | The old Remove tab button | **Keep it** as an escape hatch | Close-clean does not need a new remove button — there is no reason to drop the old one |
 | The "is open" check | **openUrls across all windows** | Avoids deleting a tab that is open in another window by mistake when capturing the current window |
 
@@ -35,9 +35,9 @@ Already investigated: restore `mode:'missing'` does reopen exactly the closed ta
 3. → `client.deleteTab` for each such tab → `sessionTouchedAt` → the manager refetches, the row disappears.
 
 ### Flow B — close-restorable (deliberate, from the manager)
-1. The user opens the manager and presses the **Keep toggle** (keep forever) OR **"Close & keep"** (close the browser tab
+1. The user opens the manager and presses the **Keep toggle** (keep forever) OR **"Đóng & giữ"** (close the browser tab
    + mark it kept) on a tab.
-2. Pressing "Close & keep": `chrome.tabs.remove` the open tabs with exactly that URL + keep=true →
+2. Pressing "Đóng & giữ": `chrome.tabs.remove` the open tabs with exactly that URL + keep=true →
    `sessionTouchedAt` → the UI refreshes, the tab shows the "closed" dot (open=false).
 3. The tab now belongs to the keep set → cleanup always skips it.
 4. Restore (already there): the Restore tab / Restore group button with `mode:'missing'` → reopen the tab → the live dot.
@@ -130,7 +130,7 @@ id changing between merges does not matter.
   `send(TAB_KEEP)` itself** when the toggle is pressed — exactly like the existing `send(TAB_DELETE)` on the Remove button,
   no new callback prop.
 - **Keep toggle** button (📌 / pin icon): `aria-pressed={keep}`; click → `send({type:'TAB_KEEP', url: tab.url, keep: !keep})`.
-- **"Close & keep"** button (only when `open === true`): click → `send({type:'TAB_CLOSE_KEEP', url: tab.url})`.
+- **"Đóng & giữ"** button (only when `open === true`): click → `send({type:'TAB_CLOSE_KEEP', url: tab.url})`.
 - Keep the Restore button (when `!open`, already there) and the Remove tab button (already there).
 - Class: `keep` → `.tab-row.keep` for the active style.
 
@@ -142,7 +142,7 @@ is threaded today. The search bar displays tabs by `session` — it does not nee
 ### 7. `extension/src/styles.css`
 
 - `.tab-row.keep` — make the enabled toggle stand out (accent colour).
-- The "Close & keep" icon-style button reuses `.icon-btn`.
+- The "Đóng & giữ" icon-style button reuses `.icon-btn`.
 
 ## Contract
 
@@ -178,8 +178,8 @@ is threaded today. The search bar displays tabs by `session` — it does not nee
 
 ### Component — `extension/src/manager/TabRow.test.tsx`
 - The toggle renders from the `keep` prop; pressing it sends `TAB_KEEP {keep: !keep}`.
-- The "Close & keep" button only appears when `open`; pressing it sends `TAB_CLOSE_KEEP {url}`.
-- open=false → there is a Restore; open=true → there is "Close & keep" + no Restore (keeps the old behaviour).
+- The "Đóng & giữ" button only appears when `open`; pressing it sends `TAB_CLOSE_KEEP {url}`.
+- open=false → there is a Restore; open=true → there is "Đóng & giữ" + no Restore (keeps the old behaviour).
 
 ### E2E — `playwright` (against the local backend)
 - Sync a window that has tabs → close a tab → capture again → the tab disappears from the session UI (grace: real
