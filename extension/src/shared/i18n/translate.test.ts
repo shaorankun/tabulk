@@ -44,6 +44,12 @@ describe('translate', () => {
     expect(resolve('en', 'nope.missing')).toBe('nope.missing');
   });
 
+  it('does not resolve keys named after Object.prototype members', () => {
+    for (const key of ['toString', 'constructor', 'valueOf', 'hasOwnProperty', '__proto__']) {
+      expect(resolve('en', key)).toBe(key);
+    }
+  });
+
   it('leaves an unmatched placeholder in place', () => {
     expect(interpolate('Delete "{name}"', {})).toBe('Delete "{name}"');
   });

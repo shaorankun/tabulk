@@ -1,4 +1,4 @@
-import { en, vi, type Lang, type MessageValue } from './messages';
+﻿import { en, vi, type Lang, type MessageValue } from './messages';
 
 export type Params = Record<string, string | number>;
 
@@ -13,7 +13,7 @@ export function lookup(
   catalog: Record<string, MessageValue>,
   key: string,
 ): MessageValue | undefined {
-  return catalog[key];
+  return Object.prototype.hasOwnProperty.call(catalog, key) ? catalog[key] : undefined;
 }
 
 function pick(value: MessageValue, params?: Params): string {
