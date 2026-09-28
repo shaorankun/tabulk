@@ -1,5 +1,6 @@
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { GroupRow } from './GroupRow';
+import { translate } from '../shared/i18n/translate';
 import { chrome } from 'jest-chrome';
 
 const g1 = {
@@ -115,6 +116,46 @@ test('Split thất bại (ok:false) → toast lỗi, KHÔNG window.alert', async
   expect(t.className).toContain('toast--error');
   expect(t).toHaveTextContent(/http-409|không thể/i);
   alertSpy.mockRestore();
+});
+
+test('Split lỗi có mã → toast hiện nguyên nhân đã dịch, KHÔNG lộ mã thô', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    if ((m as { type: string }).type === 'GROUP_SPLIT') {
+      cb?.({ ok: false, error: 'not-authenticated' });
+    } else {
+      cb?.({ ok: true });
+    }
+    return true;
+  });
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /tách/i }));
+  });
+  const t = document.body.querySelector('[data-toast-root] .toast') as HTMLElement;
+  expect(t).toHaveTextContent(translate('vi', 'error.notAuthenticated'));
+  // The specific cause is the whole value here: the generic split message would hide it.
+  expect(t).not.toHaveTextContent('not-authenticated');
+  expect(t).not.toHaveTextContent(translate('vi', 'error.splitFailed'));
+});
+
+test('Split lỗi không kèm mã → toast rơi về thông báo chung', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    if ((m as { type: string }).type === 'GROUP_SPLIT') {
+      cb?.({ ok: false });
+    } else {
+      cb?.({ ok: true });
+    }
+    return true;
+  });
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /tách/i }));
+  });
+  expect(document.body.querySelector('[data-toast-root] .toast')).toHaveTextContent(
+    translate('vi', 'error.splitFailed'),
+  );
 });
 
 test('Split dialog hiện text "thành nhiều nhóm theo chủ đề"', async () => {

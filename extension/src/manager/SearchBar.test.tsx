@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SearchBar } from './SearchBar';
+import { translate } from '../shared/i18n/translate';
 
 function mockSend(impl: (m: unknown) => unknown) {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
@@ -96,6 +97,21 @@ test('search fail → hiện lỗi', async () => {
   const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
   fireEvent.change(input, { target: { value: 'git' } });
   expect(await screen.findByText(/lỗi/i)).toBeInTheDocument();
+});
+
+test('search lỗi có mã → hiện nguyên nhân đã dịch, KHÔNG lộ mã thô', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    void m;
+    cb?.({ ok: false, error: 'not-authenticated' } as unknown as unknown);
+    return true;
+  });
+  render(<SearchBar sessionId="s1" />);
+  const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'git' } });
+  const line = await screen.findByText(
+    translate('vi', 'search.failed', { error: translate('vi', 'error.notAuthenticated') }),
+  );
+  expect(line).not.toHaveTextContent('not-authenticated');
 });
 
 test('rỗng query → không gửi SEARCH, không hiện dropdown', async () => {

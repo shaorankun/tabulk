@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { BackendGroup } from '../shared/types';
 import type { SplitResult } from '../shared/apiClient';
 import { useI18n } from '../shared/i18n/I18nProvider';
+import { errorMessage } from '../shared/i18n/errors';
 import { TabRow } from './TabRow';
 import { send } from './service';
 import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
@@ -94,7 +95,12 @@ export function GroupRow({
             const count = data?.groupsCreated ?? 1;
             const base = t('group.splitDone', { count });
             toast(modeLabel ? `${base} (${modeLabel})` : base, 'success');
-          } else toast(res.error ?? 'Split failed', 'error');
+          } else {
+            // res.error is the whole point: it says *why* the split failed (a background code,
+            // or the message of whatever the request threw), which the generic wording would
+            // throw away. Generic only when the response carries no reason at all.
+            toast(res.error ? errorMessage(res.error, t) : t('error.splitFailed'), 'error');
+          }
         }),
     };
   } else if (pending === 'delete') {

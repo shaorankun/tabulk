@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BackendSession } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
+import { errorMessage } from '../shared/i18n/errors';
 import { send } from './service';
 
 type Status = 'idle' | 'searching' | 'done' | 'error';
@@ -80,7 +81,9 @@ export function SearchBar({
           {status === 'done' && results.length === 0 && (
             <span className="muted">{t('search.noResults', { query: q.trim() })}</span>
           )}
-          {status === 'error' && <span className="search-error">{t('search.failed', { error })}</span>}
+          {status === 'error' && (
+            <span className="search-error">{t('search.failed', { error: errorMessage(error, t) })}</span>
+          )}
         </div>
       )}
       {status === 'done' && results.length > 0 && (

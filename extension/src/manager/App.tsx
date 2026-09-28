@@ -76,7 +76,7 @@ export function App() {
   if (error)
     return (
       <ErrorState
-        message={error}
+        code={error}
         onRetry={() => {
           setError('');
           void refreshState();
