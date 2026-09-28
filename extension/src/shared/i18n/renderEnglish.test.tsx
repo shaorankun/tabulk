@@ -9,9 +9,10 @@ import { ErrorState } from '../../manager/states/ErrorState';
 import { DEFAULT_SETTINGS } from '../storage';
 
 // Every codepoint Vietnamese needs, Latin-1 Supplement through Latin Extended Additional.
-// Asserted against a whole surface's text, so one untranslated literal anywhere in the panel
-// is enough to fail, not just the strings named below. The range also covers × and ÷, so
-// English copy that legitimately uses them (a "1280 × 720" dimension, say) trips this too.
+// Asserted against a whole surface's textContent, so one untranslated literal anywhere in the
+// rendered text is enough to fail, not just the strings named below. Attribute values are not
+// covered — textContent does not include aria-label or placeholder. The range also covers × and
+// ÷, so English copy that legitimately uses them (a "1280 × 720" dimension, say) trips this too.
 const VI_RE = /[\u00C0-\u1EF9]/;
 
 async function renderInEnglish(ui: ReactElement) {
