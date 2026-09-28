@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Xây dựng NestJS REST API hoàn chỉnh cho Tab Manager, bao gồm Auth, CRUD, async embed queue (BullMQ), vector search và sync endpoint.
+**Goal:** Build a complete NestJS REST API for Tab Manager, covering Auth, CRUD, an async embed queue (BullMQ), vector search and a sync endpoint.
 
-**Architecture:** Domain-based modules (auth, sessions, groups, tabs, ai-client, sync). Prisma ORM + pgvector. Async embed flow qua BullMQ → Redis → AI service callback.
+**Architecture:** Domain-based modules (auth, sessions, groups, tabs, ai-client, sync). Prisma ORM + pgvector. Async embed flow through BullMQ → Redis → AI service callback.
 
 **Tech Stack:** NestJS, TypeScript, Prisma, PostgreSQL + pgvector, BullMQ, Redis, JWT (HS256), bcryptjs, @nestjs/swagger, Jest, supertest, k6
 
@@ -13,20 +13,20 @@
 ## Global Constraints
 
 - Node.js ≥ 20, NestJS ≥ 10
-- Prisma ≥ 5 (pgvector dùng `Unsupported("vector(384)")`)
-- Tất cả endpoints (trừ `/internal/*`) phải có JWT guard
-- Mỗi module chỉ truy cập DB qua PrismaService — không dùng raw SQL trừ migration và vector search
-- Commit riêng từng task — không commit file của task khác cùng lúc
+- Prisma ≥ 5 (pgvector uses `Unsupported("vector(384)")`)
+- All endpoints (except `/internal/*`) must have a JWT guard
+- Every module reaches the DB only through PrismaService — no raw SQL except in migrations and vector search
+- Commit each task on its own — never commit another task's files at the same time
 - Conventional Commits: `feat:`, `test:`, `chore:`, `fix:`
-- Không commit file `.env` (chỉ `.env.example`)
+- Never commit `.env` files (only `.env.example`)
 
 ## Review Focus
 
-- **Ownership check:** GET /sessions/:id phải trả 403 nếu session không thuộc về user đang login
-- **BullMQ job mất:** Nếu AI service down, job phải còn trong queue (không mất) — Redis persist
-- **pgvector null:** Tab mới chưa embed xong → embedding = null → search endpoint phải skip null vectors
-- **Sync overwrite:** POST /sessions/:id/sync xóa tabs cũ trước khi insert mới → phải dùng transaction
-- **JWT expired:** Guard phải trả 401 rõ ràng, không crash
+- **Ownership check:** GET /sessions/:id must return 403 if the session does not belong to the currently logged-in user
+- **Lost BullMQ job:** If the AI service is down, the job must still be in the queue (not lost) — Redis persists
+- **pgvector null:** A new tab whose embed has not finished → embedding = null → the search endpoint must skip null vectors
+- **Sync overwrite:** POST /sessions/:id/sync deletes the old tabs before inserting the new ones → must use a transaction
+- **JWT expired:** The guard must return a clear 401, not crash
 
 ---
 
@@ -34,11 +34,11 @@
 
 **Files:**
 - Create: `backend/` (NestJS project init)
-- Modify: `docker-compose.yml` (thêm Redis service)
+- Modify: `docker-compose.yml` (add the Redis service)
 - Create: `backend/.env.example`
 
 **Interfaces:**
-- Produces: NestJS app chạy tại `localhost:3000`, Redis tại `localhost:6379`
+- Produces: a NestJS app running at `localhost:3000`, Redis at `localhost:6379`
 
 - [ ] **Step 1: Init NestJS project**
 
@@ -47,7 +47,7 @@ cd backend
 npx -y @nestjs/cli@latest new . --package-manager npm --skip-git
 ```
 
-- [ ] **Step 2: Cài dependencies**
+- [ ] **Step 2: Install dependencies**
 
 ```bash
 cd backend
@@ -59,9 +59,9 @@ npm install -D prisma @types/passport-jwt @types/bcryptjs @types/jest \
   jest ts-jest @nestjs/testing supertest @types/supertest
 ```
 
-- [ ] **Step 3: Thêm Redis vào docker-compose.yml**
+- [ ] **Step 3: Add Redis to docker-compose.yml**
 
-Thêm vào `docker-compose.yml` sau block `db:`:
+Add to `docker-compose.yml` after the `db:` block:
 
 ```yaml
   redis:
@@ -73,9 +73,9 @@ Thêm vào `docker-compose.yml` sau block `db:`:
       - redis_data:/data
 ```
 
-Thêm `redis_data:` vào section `volumes:` và thêm `redis` vào `depends_on` của backend service.
+Add `redis_data:` to the `volumes:` section and add `redis` to the `depends_on` of the backend service.
 
-- [ ] **Step 4: Tạo .env.example**
+- [ ] **Step 4: Create .env.example**
 
 ```
 # backend/.env.example
@@ -87,13 +87,13 @@ AI_SERVICE_URL="http://localhost:8000"
 PORT=3000
 ```
 
-- [ ] **Step 5: Copy .env (không commit)**
+- [ ] **Step 5: Copy .env (do not commit)**
 
 ```bash
 cp backend/.env.example backend/.env
 ```
 
-- [ ] **Step 6: Kiểm tra app khởi động**
+- [ ] **Step 6: Check that the app starts**
 
 ```bash
 cd backend && npm run start:dev
@@ -126,7 +126,7 @@ git commit -m "chore: scaffold NestJS backend + add Redis to docker-compose"
 cd backend && npx prisma init --datasource-provider postgresql
 ```
 
-- [ ] **Step 2: Viết schema.prisma**
+- [ ] **Step 2: Write schema.prisma**
 
 ```prisma
 generator client {
@@ -178,15 +178,15 @@ model Tab {
 }
 ```
 
-- [ ] **Step 3: Chạy migration**
+- [ ] **Step 3: Run the migration**
 
 ```bash
 cd backend && npx prisma migrate dev --name init
 ```
 
-- [ ] **Step 4: Thêm HNSW index vào migration file**
+- [ ] **Step 4: Add the HNSW index to the migration file**
 
-Mở file vừa tạo tại `prisma/migrations/*_init/migration.sql`, thêm vào cuối:
+Open the file that was just created at `prisma/migrations/*_init/migration.sql` and append to the end:
 
 ```sql
 CREATE INDEX IF NOT EXISTS tabs_embedding_hnsw_idx
@@ -194,12 +194,12 @@ ON "Tab" USING hnsw (embedding vector_cosine_ops)
 WITH (m = 16, ef_construction = 64);
 ```
 
-Sau đó:
+Then:
 ```bash
 npx prisma migrate deploy
 ```
 
-- [ ] **Step 5: Tạo PrismaService**
+- [ ] **Step 5: Create PrismaService**
 
 ```typescript
 // backend/src/prisma/prisma.service.ts
@@ -270,10 +270,10 @@ git commit -m "feat: Prisma schema with pgvector + HNSW index, PrismaService"
 - Produces:
   - `POST /auth/register` → `{ accessToken: string }`
   - `POST /auth/login` → `{ accessToken: string }`
-  - `JwtAuthGuard` — export để các module khác dùng
+  - `JwtAuthGuard` — exported for the other modules to use
   - `@CurrentUser()` decorator → `{ id: string, email: string }`
 
-- [ ] **Step 1: Viết test E2E**
+- [ ] **Step 1: Write the E2E test**
 
 ```typescript
 // backend/test/auth.e2e-spec.ts
@@ -312,7 +312,7 @@ describe('Auth (e2e)', () => {
 });
 ```
 
-- [ ] **Step 2: Chạy test, confirm fail**
+- [ ] **Step 2: Run the test, confirm it fails**
 
 ```bash
 cd backend && npm run test:e2e -- --testPathPattern=auth
@@ -447,13 +447,13 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 export class AuthModule {}
 ```
 
-- [ ] **Step 8: Thêm ValidationPipe global vào main.ts**
+- [ ] **Step 8: Add the global ValidationPipe to main.ts**
 
 ```typescript
 app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
 ```
 
-- [ ] **Step 9: Chạy test, confirm pass**
+- [ ] **Step 9: Run the test, confirm it passes**
 
 ```bash
 cd backend && npm run test:e2e -- --testPathPattern=auth
@@ -481,9 +481,9 @@ git commit -m "feat: auth module with register, login, JWT guard"
 
 **Interfaces:**
 - Consumes: `PrismaService`, `JwtAuthGuard`, `@CurrentUser()`
-- Produces: `SessionsService` (exported — dùng bởi GroupsModule, SyncModule, SearchModule)
+- Produces: `SessionsService` (exported — used by GroupsModule, SyncModule, SearchModule)
 
-- [ ] **Step 1: Viết test E2E**
+- [ ] **Step 1: Write the E2E test**
 
 ```typescript
 // backend/test/sessions.e2e-spec.ts
@@ -527,7 +527,7 @@ describe('Sessions (e2e)', () => {
 });
 ```
 
-- [ ] **Step 2: Chạy test, confirm fail**
+- [ ] **Step 2: Run the test, confirm it fails**
 
 ```bash
 cd backend && npm run test:e2e -- --testPathPattern=sessions
@@ -605,7 +605,7 @@ import { SessionsService } from './sessions.service';
 export class SessionsModule {}
 ```
 
-- [ ] **Step 6: Chạy test, confirm pass**
+- [ ] **Step 6: Run the test, confirm it passes**
 
 ```bash
 cd backend && npm run test:e2e -- --testPathPattern=sessions
@@ -632,25 +632,25 @@ git commit -m "feat: sessions module CRUD with ownership check"
 
 **Interfaces:**
 - Consumes: `PrismaService`, `SessionsService`
-- Produces: `GroupsService` (exported — dùng bởi TabsModule, SyncModule)
+- Produces: `GroupsService` (exported — used by TabsModule, SyncModule)
 
-- [ ] **Step 1: Viết test E2E**
+- [ ] **Step 1: Write the E2E test**
 
 ```typescript
 // backend/test/groups.e2e-spec.ts
 // Setup: register → create session → test groups CRUD
-// Pattern giống sessions.e2e-spec.ts — đăng ký user, lấy token, tạo session trước
+// Pattern identical to sessions.e2e-spec.ts — register a user, take a token, create a session first
 describe('Groups (e2e)', () => {
   // test: POST /sessions/:id/groups → 201
   // test: PUT /groups/:id → 200
   // test: DELETE /groups/:id → 204
-  // test: user khác không thể tạo group trong session của người khác → 403
+  // test: another user cannot create a group in someone else's session → 403
 });
 ```
 
-Chi tiết test code — pattern giống Task 4, setup thêm session trước mỗi test.
+Test code details — the pattern is identical to Task 4, with the extra session setup before each test.
 
-- [ ] **Step 2: Chạy test, confirm fail**
+- [ ] **Step 2: Run the test, confirm it fails**
 
 ```bash
 cd backend && npm run test:e2e -- --testPathPattern=groups
@@ -691,10 +691,10 @@ export class GroupsService {
 
 - [ ] **Step 4: GroupsController + GroupsModule**
 
-Controller expose: `POST /sessions/:sessionId/groups`, `PUT /groups/:id`, `DELETE /groups/:id`.
-Module imports SessionsModule, exports GroupsService.
+Controller exposes: `POST /sessions/:sessionId/groups`, `PUT /groups/:id`, `DELETE /groups/:id`.
+The module imports SessionsModule and exports GroupsService.
 
-- [ ] **Step 5: Chạy test, confirm pass**
+- [ ] **Step 5: Run the test, confirm it passes**
 
 ```bash
 cd backend && npm run test:e2e -- --testPathPattern=groups
@@ -722,9 +722,9 @@ git commit -m "feat: groups module CRUD"
 - Produces:
   - `POST /groups/:groupId/tabs` → `Tab`
   - `DELETE /tabs/:id` → 204
-  - Job pushed: `{ tabId: string, title: string, url: string }` vào queue `embed-jobs`
+  - Job pushed: `{ tabId: string, title: string, url: string }` into the `embed-jobs` queue
 
-- [ ] **Step 1: Viết test E2E**
+- [ ] **Step 1: Write the E2E test**
 
 ```typescript
 // backend/test/tabs.e2e-spec.ts
@@ -739,7 +739,7 @@ it('POST /groups/:id/tabs → 201, embedding = null ban đầu', async () => {
 });
 ```
 
-- [ ] **Step 2: Chạy test, confirm fail**
+- [ ] **Step 2: Run the test, confirm it fails**
 
 - [ ] **Step 3: Implement TabsService**
 
@@ -780,7 +780,7 @@ export class TabsService {
 }
 ```
 
-- [ ] **Step 4: TabsModule với BullMQ config**
+- [ ] **Step 4: TabsModule with the BullMQ config**
 
 ```typescript
 // backend/src/tabs/tabs.module.ts
@@ -798,15 +798,15 @@ import { TabsService } from './tabs.service';
 export class TabsModule {}
 ```
 
-Trong AppModule, thêm BullModule.forRootAsync với REDIS_URL từ config.
+In AppModule, add BullModule.forRootAsync with REDIS_URL from the config.
 
-- [ ] **Step 5: Redis phải chạy**
+- [ ] **Step 5: Redis must be running**
 
 ```bash
 docker compose up redis -d
 ```
 
-- [ ] **Step 6: Chạy test, confirm pass**
+- [ ] **Step 6: Run the test, confirm it passes**
 
 ```bash
 cd backend && npm run test:e2e -- --testPathPattern=tabs
@@ -884,18 +884,18 @@ export class AiClientController {
 ```typescript
 // backend/test/ai-client.e2e-spec.ts
 it('POST /internal/vectors/:tabId → 200, embedding được lưu', async () => {
-  // setup: tạo tab thật, lấy tabId
+  // setup: create a real tab, get the tabId
   const vector = Array.from({ length: 384 }, () => Math.random());
   await request(app.getHttpServer())
     .post(`/internal/vectors/${tabId}`)
     .send({ vector })
     .expect(200)
     .expect(r => expect(r.body.ok).toBe(true));
-  // verify: query DB trực tiếp qua PrismaService để confirm embedding != null
+  // verify: query the DB directly through PrismaService to confirm embedding != null
 });
 ```
 
-- [ ] **Step 4: Chạy test, confirm pass**
+- [ ] **Step 4: Run the test, confirm it passes**
 
 ```bash
 cd backend && npm run test:e2e -- --testPathPattern=ai-client
@@ -943,14 +943,14 @@ export class SyncService {
   async syncTabs(sessionId: string, userId: string, tabs: { title: string; url: string }[]) {
     await this.sessions.findOne(sessionId, userId); // 403 if not owner
 
-    // Trong transaction: xóa groups cũ → tạo group mới → insert tabs
+    // Inside the transaction: delete the old groups → create the new group → insert the tabs
     await this.prisma.$transaction(async (tx) => {
       await tx.group.deleteMany({ where: { sessionId } });
       const group = await tx.group.create({ data: { name: 'Synced', sessionId } });
       await tx.tab.createMany({ data: tabs.map(t => ({ ...t, groupId: group.id })) });
     });
 
-    // Sau transaction: lấy tabs mới, push embed jobs
+    // After the transaction: fetch the new tabs, push the embed jobs
     const sess = await this.prisma.session.findUnique({
       where: { id: sessionId }, include: { groups: { include: { tabs: true } } },
     });
@@ -969,7 +969,7 @@ export class SyncService {
 ```typescript
 // backend/test/sync.e2e-spec.ts
 it('POST /sessions/:id/sync → 200, { synced: 3 }, tabs cũ bị xóa', async () => {
-  // tạo session có 1 tab → sync 3 tabs mới → verify session chỉ còn 3 tabs
+  // create a session with 1 tab → sync 3 new tabs → verify the session only has 3 tabs
   const res = await request(app.getHttpServer())
     .post(`/sessions/${sessionId}/sync`)
     .set('Authorization', `Bearer ${token}`)
@@ -982,7 +982,7 @@ it('POST /sessions/:id/sync → 200, { synced: 3 }, tabs cũ bị xóa', async (
 });
 ```
 
-- [ ] **Step 3: Chạy test, confirm pass**
+- [ ] **Step 3: Run the test, confirm it passes**
 
 ```bash
 cd backend && npm run test:e2e -- --testPathPattern=sync
@@ -1006,10 +1006,10 @@ git commit -m "feat: sync endpoint POST /sessions/:id/sync with transaction"
 - Test: `backend/src/search/search.service.spec.ts` (unit, mock HTTP)
 
 **Interfaces:**
-- Consumes: `PrismaService`, `SessionsService`, `HttpService` (gọi AI service `POST /embed` sync)
+- Consumes: `PrismaService`, `SessionsService`, `HttpService` (calls the AI service `POST /embed` synchronously)
 - Produces: `GET /sessions/:id/search?q=text` → `{ id, title, url, distance }[]`
 
-> AI service cần có endpoint `POST /embed` body `{ text: string }` → `{ vector: number[384] }`. Implement trong Task AI Service.
+> The AI service needs an endpoint `POST /embed` body `{ text: string }` → `{ vector: number[384] }`. Implement it in the AI Service task.
 
 - [ ] **Step 1: Implement SearchService**
 
@@ -1054,7 +1054,7 @@ export class SearchService {
 }
 ```
 
-- [ ] **Step 2: Unit test với mock (không cần AI service chạy)**
+- [ ] **Step 2: Unit test with a mock (no running AI service needed)**
 
 ```typescript
 // backend/src/search/search.service.spec.ts
@@ -1092,7 +1092,7 @@ describe('SearchService', () => {
 });
 ```
 
-- [ ] **Step 3: Chạy unit test**
+- [ ] **Step 3: Run the unit test**
 
 ```bash
 cd backend && npm run test -- --testPathPattern=search
@@ -1124,17 +1124,17 @@ const config = new DocumentBuilder()
 SwaggerModule.setup('api', app, SwaggerModule.createDocument(app, config));
 ```
 
-- [ ] **Step 2: Chạy toàn bộ test**
+- [ ] **Step 2: Run the whole test suite**
 
 ```bash
 cd backend && npm run test && npm run test:e2e
 ```
 
-Expected: tất cả PASS.
+Expected: everything PASSES.
 
-- [ ] **Step 3: Verify Swagger UI tại http://localhost:3000/api**
+- [ ] **Step 3: Verify Swagger UI at http://localhost:3000/api**
 
-Confirm tất cả endpoints hiển thị.
+Confirm that all the endpoints are displayed.
 
 - [ ] **Step 4: Commit**
 
@@ -1147,7 +1147,7 @@ git commit -m "feat: Swagger OpenAPI docs at /api"
 
 ## Task 11: Load Test (k6) + pgvector Benchmark
 
-- [ ] **Step 1: Viết k6 script**
+- [ ] **Step 1: Write the k6 script**
 
 ```javascript
 // backend/test/load/queue-throughput.js
@@ -1180,27 +1180,27 @@ export default function () {
 }
 ```
 
-- [ ] **Step 2: Chạy load test**
+- [ ] **Step 2: Run the load test**
 
 ```bash
-# Cần TOKEN và GROUP_ID thật — lấy từ Swagger UI hoặc curl trước
+# You need a real TOKEN and GROUP_ID — take them from the Swagger UI or curl beforehand
 TOKEN=<jwt> GROUP_ID=<id> k6 run backend/test/load/queue-throughput.js
 ```
 
 - [ ] **Step 3: pgvector HNSW benchmark**
 
 ```sql
--- Bước 1: drop index
+-- Step 1: drop the index
 DROP INDEX tabs_embedding_hnsw_idx;
--- Bước 2: EXPLAIN ANALYZE không có index (ghi Execution Time)
+-- Step 2: EXPLAIN ANALYZE without the index (record the Execution Time)
 EXPLAIN ANALYZE SELECT id, (embedding <=> '[0.1,...]'::vector) dist FROM "Tab" ORDER BY dist LIMIT 10;
--- Bước 3: tạo lại HNSW index
+-- Step 3: recreate the HNSW index
 CREATE INDEX tabs_embedding_hnsw_idx ON "Tab" USING hnsw(embedding vector_cosine_ops);
--- Bước 4: EXPLAIN ANALYZE có index (ghi Execution Time)
+-- Step 4: EXPLAIN ANALYZE with the index (record the Execution Time)
 EXPLAIN ANALYZE SELECT id, (embedding <=> '[0.1,...]'::vector) dist FROM "Tab" ORDER BY dist LIMIT 10;
 ```
 
-- [ ] **Step 4: Điền kết quả vào docs/benchmarks.md**
+- [ ] **Step 4: Fill the results into docs/benchmarks.md**
 
 - [ ] **Step 5: Commit**
 

@@ -2,35 +2,35 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Chrome Extension (MV3) "Tabulk" — snapshot/restore session tab với merge append-only (đóng tab không mất), restore native Chrome tab group, 2 surface popup+manager theo hướng design H1.
+**Goal:** Chrome Extension (MV3) "Tabulk" — snapshot/restore session tabs with append-only merge (closing a tab does not lose it), native Chrome tab group restore, 2 surfaces popup+manager following the H1 design direction.
 
-**Architecture:** Service worker = single-writer (capture/merge/restore/API/alarm/badge); UI = React thin views đọc `chrome.storage` + `onChanged`, gửi lệnh qua typed `chrome.runtime.sendMessage`; engine là module TS thuần inject `ChromeAdapter` (unit-test được). Backend đổi contract `POST /sessions/:id/sync` overwrite → merge (append-only) trong cùng branch.
+**Architecture:** Service worker = single-writer (capture/merge/restore/API/alarm/badge); UI = thin React views that read `chrome.storage` + `onChanged` and send commands through a typed `chrome.runtime.sendMessage`; the engine is a pure TS module that injects a `ChromeAdapter` (unit-testable). The backend changes the `POST /sessions/:id/sync` contract from overwrite → merge (append-only) in the same branch.
 
-**Tech Stack:** TypeScript, Manifest V3, Vite + @crxjs/vite-plugin, React, @phosphor-icons/react, Jest + ts-jest + jest-chrome + Testing-Library, Playwright (`--load-extension`); backend: NestJS + Vitest (đã có).
+**Tech Stack:** TypeScript, Manifest V3, Vite + @crxjs/vite-plugin, React, @phosphor-icons/react, Jest + ts-jest + jest-chrome + Testing-Library, Playwright (`--load-extension`); backend: NestJS + Vitest (already in place).
 
-**Spec:** `docs/superpowers/specs/2026-09-22-extension-design.md` (đã approved — plan argument từ spec, executor đọc cả 2).
+**Spec:** `docs/superpowers/specs/2026-09-22-extension-design.md` (already approved — the plan argues from the spec, the executor reads both).
 
 ## Global Constraints
 
-- MV3 only; **SW không lưu state trong biến toàn cục** (dùng `chrome.storage`); timer phải là `chrome.alarms` (min 0.5 phút), không `setTimeout`.
-- **Merge append-only tuyệt đối:** sync/auto-snapshot KHÔNG BAO GIỜ xóa tab đã lưu. Xóa chỉ qua DELETE endpoint chủ động. Violation = bug mức P0.
-- **Single-writer:** chỉ `background/` được gọi mutation `chrome.*` + `apiClient`. UI không ghi storage trừ `settings`-read; mọi lệnh → message.
-- Permission: `"tabs"` (đọc title/url), `"storage"`, `"alarms"`; `host_permissions` scoped `http://localhost:3000/*` (prod thêm domain sau). Không `<all_urls>`.
-- Toàn bộ async/await (không `.then` chain); `onMessage` listener async phải `return true`.
-- Icons: **v1 OMITTED** (không reference file không tồn tại); Task 15 tạo PNG thật 16/48/128 rồi mới thêm vào manifest.
-- Design tokens (H1): bg `#fafaf9`/`#f5f5f4`, ink `#1c1917`, hairline `#e7e5e4`, accent DUY NHẤT `#e8590c`; Geist/Geist Mono nếu `npm view @fontsource/geist` tồn tại, fallback **Outfit + JetBrains Mono** (record trong tokens.css); Phosphor icons ONLY (Lucide cấm), strokeWidth thống nhất; **không card/shadow**, radius ≤6px control / 0 phần còn lại; WCAG AA + `prefers-reduced-motion`.
-- Contract `POST /sessions/:id/sync` → response `{added, duplicates, total}`; body `{tabs:[{title,url,favIconUrl?}]}`; **upsert-light**: URL đã có → update title/favIconUrl, không tạo bản sao, KHÔNG xóa. Backend + extension đổi đồng bộ, CẢ 2 suite xanh trước khi báo xong (backend dùng **Vitest**, extension dùng **Jest**). Favicon: lấy từ `tab.favIconUrl` (permission `tabs`) lúc capture — tự track, không scrape.
-- v1 scope freeze: không clustering/context-menu/omnibox/side-panel/publish store trong plan này.
+- MV3 only; **the SW must not keep state in global variables** (use `chrome.storage`); timers must be `chrome.alarms` (min 0.5 minutes), not `setTimeout`.
+- **Absolutely append-only merge:** sync/auto-snapshot must NEVER delete an already-saved tab. Deletion only happens through the DELETE endpoint, deliberately. A violation is a P0 bug.
+- **Single-writer:** only `background/` may call `chrome.*` mutations + `apiClient`. The UI does not write storage except to read `settings`; every command goes through a message.
+- Permissions: `"tabs"` (read title/url), `"storage"`, `"alarms"`; `host_permissions` scoped to `http://localhost:3000/*` (add the production domain later). No `<all_urls>`.
+- Everything is async/await (no `.then` chains); an async `onMessage` listener must `return true`.
+- Icons: **v1 OMITTED** (no referencing files that do not exist); Task 15 creates real 16/48/128 PNGs and only then adds them to the manifest.
+- Design tokens (H1): bg `#fafaf9`/`#f5f5f4`, ink `#1c1917`, hairline `#e7e5e4`, the SINGLE accent `#e8590c`; Geist/Geist Mono if `npm view @fontsource/geist` exists, otherwise the **Outfit + JetBrains Mono** fallback (record it in tokens.css); Phosphor icons ONLY (Lucide is forbidden), a consistent strokeWidth; **no cards/shadows**, radius ≤6px for controls / 0 everywhere else; WCAG AA + `prefers-reduced-motion`.
+- Contract `POST /sessions/:id/sync` → response `{added, duplicates, total}`; body `{tabs:[{title,url,favIconUrl?}]}`; **upsert-light**: a URL that already exists → update title/favIconUrl, do not create a copy, do NOT delete. The backend + the extension change in sync, BOTH suites green before reporting done (the backend uses **Vitest**, the extension uses **Jest**). Favicon: taken from `tab.favIconUrl` (permission `tabs`) at capture time — tracked on its own, not scraped.
+- v1 scope freeze: no clustering/context-menu/omnibox/side-panel/store publishing in this plan.
 
 ## Review Focus
 
-5 failure modes spec implied nhưng không task nào test trực tiếp — mỗi dòng có test ghim vào task sở hữu:
+5 failure modes the spec implies but that no task tests directly — every line has a test pinned to the owning task:
 
-1. **Merge regression về overwrite** (đóng tab đã lưu + sync → mất) → ghim Task 5 (`engine/merge` unit: `toAdd` chỉ chứa url mới) + Task 9 (e2e backend: tab cũ sống sót sau sync, re-sync không duplicate, upsert-light không tạo row mới).
-2. **SW restart giữa chừng restore** mất cursor / tạo trùng tab → ghim Task 6: test resume từ `RestoreCursor` (chunk 2 crash → chạy lại không re-create chunk 1).
-3. **Browser restart đổi windowId** → binding sai session → ghim Task 4: `suggestBinding` với window mới (không windowId cũ) ≥3 URL overlap → session đúng; overlap <3 → null (không tự bind).
-4. **Restore group sai window / color ngoài 8 màu Chrome** → ghim Task 6: `colorIndex ∈ 0..7` mọi input; mọi tab tạo về `windowId` từ `windows.create` (Task 6 fake-adapter assert), Task 7 handler assert target window.
-5. **Buffer replay mất/thứ tự sai/double-push** khi fail giữa chừng → ghim Task 8: item2 fail giữa replay → item2 còn nguyên đầu FIFO, item1 không bị push lại.
+1. **Merge regression back to overwrite** (closing a saved tab + sync → loss) → pinned in Task 5 (`engine/merge` unit: `toAdd` only contains new urls) + Task 9 (backend e2e: the old tab survives the sync, a re-sync does not duplicate, upsert-light does not create a new row).
+2. **SW restart in the middle of a restore** loses the cursor / creates duplicate tabs → pinned in Task 6: a test resuming from `RestoreCursor` (chunk 2 crashes → rerunning does not re-create chunk 1).
+3. **Browser restart changes windowId** → wrong session binding → pinned in Task 4: `suggestBinding` with a new window (no old windowId) and ≥3 URL overlap → the right session; overlap <3 → null (no automatic binding).
+4. **Restore group in the wrong window / a color outside the 8 Chrome colors** → pinned in Task 6: `colorIndex ∈ 0..7` for every input; every created tab goes to the `windowId` from `windows.create` (asserted by the Task 6 fake adapter), the Task 7 handler asserts the target window.
+5. **Buffer replay loses items / wrong order / double-push** when a failure happens midway → pinned in Task 8: item2 fails midway through the replay → item2 is still intact at the head of the FIFO, item1 is not pushed again.
 
 ---
 
@@ -43,9 +43,9 @@ extension/
 │   ├── tokens.css / manager.html / popup.html
 ├── src/
 │   ├── background/
-│   │   ├── index.ts                 # đăng ký listener top-level đồng bộ
+│   │   ├── index.ts                 # register the top-level synchronous listener
 │   │   ├── handlers.ts              # dispatch protocol → engine/apiClient
-│   │   ├── alarms.ts                # flush khi dirty + reschedule theo settings
+│   │   ├── alarms.ts                # flush when dirty + reschedule per the settings
 │   │   └── badge.ts                 # dirty badge
 │   ├── popup/  (index.html, main.tsx, App.tsx, AuthForm.tsx, QuickActions.tsx, SessionList.tsx)
 │   ├── manager/ (index.html, main.tsx, App.tsx, SessionRail.tsx, SessionDetail.tsx,
@@ -56,7 +56,7 @@ extension/
 │       └── engine/{capture.ts, merge.ts, restore.ts, session.ts}
 └── e2e/restore.spec.ts
 backend/src/sync/sync.service.ts      # Task 9: overwrite → merge
-backend/test/sync.e2e-spec.ts         # Task 9: test mới
+backend/test/sync.e2e-spec.ts         # Task 9: new test
 ```
 
 ---
@@ -67,13 +67,13 @@ backend/test/sync.e2e-spec.ts         # Task 9: test mới
 - Create: `extension/mockup/tokens.css`, `extension/mockup/manager.html`, `extension/mockup/popup.html`
 
 **Interfaces:**
-- Produces: CSS custom properties `--bg, --bg-2, --ink, --hairline, --accent, --muted, --font-ui, --font-mono` (Task 2+ import lại nguyên).
+- Produces: CSS custom properties `--bg, --bg-2, --ink, --hairline, --accent, --muted, --font-ui, --font-mono` (Task 2+ import them unchanged).
 
 - [ ] **Step 1: Verify font availability**
 
-Run: `npm view @fontsource/geist version` — nếu exit≠0 (không tồn tại) → dùng `@fontsource/outfit` + `@fontsource/jetbrains-mono` và ghi chú vào `tokens.css` (`/* Geist unavailable → Outfit fallback (design-taste sanctioned pair) */`).
+Run: `npm view @fontsource/geist version` — if exit≠0 (it does not exist) → use `@fontsource/outfit` + `@fontsource/jetbrains-mono` and note it in `tokens.css` (`/* Geist unavailable → Outfit fallback (design-taste sanctioned pair) */`).
 
-- [ ] **Step 2: Viết tokens.css (H1, kèm a11y)**
+- [ ] **Step 2: Write tokens.css (H1, with a11y)**
 
 ```css
 :root {
@@ -91,13 +91,13 @@ body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); }
 .count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 ```
 
-- [ ] **Step 3: mockup/manager.html** — fixture tĩnh: rail session + drill-down 2 group × 3 tab (1 group tab live ● / 1 tab closed ○), top bar Search, dùng class `.row` hairline (không card/shadow), count dùng `.count`.
+- [ ] **Step 3: mockup/manager.html** — static fixture: a session rail + a drill-down of 2 groups × 3 tabs (1 group tab live ● / 1 tab closed ○), Search in the top bar, using the `.row` hairline class (no card/shadow), counts use `.count`.
 
-- [ ] **Step 4: mockup/popup.html** — fixture: header binding + 3 nút primary (`Sync now`, `Restore missing`, `Close-to-save`) + 4 session row gần nhất.
+- [ ] **Step 4: mockup/popup.html** — fixture: a binding header + 3 primary buttons (`Sync now`, `Restore missing`, `Close-to-save`) + the 4 most recent session rows.
 
-- [ ] **Step 5: Visual gate — user duyệt pixel**
+- [ ] **Step 5: Visual gate — the user approves the pixels**
 
-Run: `npx vite --open extension/mockup/manager.html` (hoặc double-click file). Dừng, hỏi user: "tokens/layout OK chưa?" — **chỉ xong khi user nói OK** (đổi tokens tại đây rẻ hơn mọi task sau).
+Run: `npx vite --open extension/mockup/manager.html` (or double-click the file). Stop and ask the user: "are the tokens/layout OK?" — **done only once the user says OK** (changing the tokens here is cheaper than in every task afterwards).
 
 - [ ] **Step 6: Commit**
 
@@ -114,7 +114,7 @@ git commit -m "feat(extension): H1 design tokens + static UI mockup (pixel gate)
 - Create: `extension/package.json`, `tsconfig.json`, `vite.config.ts`, `jest.config.js`, `src/popup/{index.html,main.tsx}`, `src/manager/{index.html,main.tsx}`, `src/background/index.ts`
 
 **Interfaces:**
-- Produces: build output `extension/dist/` (manifest MV3 sinh từ vite.config), entry `background/index.ts` = SW.
+- Produces: build output `extension/dist/` (the MV3 manifest is generated from vite.config), entry `background/index.ts` = SW.
 
 - [ ] **Step 1: package.json deps**
 
@@ -135,9 +135,9 @@ git commit -m "feat(extension): H1 design tokens + static UI mockup (pixel gate)
 }
 ```
 
-- [ ] **Step 2: `npm install`** — chạy `npm install` trong `extension/`, kỳ vọng exit 0 (nếu version conflict → sửa version đã resolve, report lại).
+- [ ] **Step 2: `npm install`** — run `npm install` in `extension/`, expecting exit 0 (if there is a version conflict → fix the version it resolved to and report back).
 
-- [ ] **Step 3: vite.config.ts với manifest MV3**
+- [ ] **Step 3: vite.config.ts with the MV3 manifest**
 
 ```ts
 import { defineConfig } from 'vite';
@@ -147,7 +147,7 @@ import manifest from './manifest.config' with { type: 'json' };
 export default defineConfig({ plugins: [crx({ manifest })] });
 ```
 
-`manifest.config.json` (CRXjs v2 nhận object manifest):
+`manifest.config.json` (CRXjs v2 takes a manifest object):
 ```json
 {
   "manifest_version": 3,
@@ -163,18 +163,18 @@ export default defineConfig({ plugins: [crx({ manifest })] });
   "icons": null
 }
 ```
-Lưu ý: bỏ `icons`/`side_panel` (omitted theo Global Constraints). CRXjs sẽ thêm entry manager qua input config:
+Note: drop `icons`/`side_panel` (omitted per the Global Constraints). CRXjs will add the manager entry through the config input:
 
 ```ts
-// vite.config.ts thêm:
+// add to vite.config.ts:
 build: { rollupOptions: { input: { manager: 'src/manager/index.html' } } }
 ```
 
-- [ ] **Step 4: hello entries** — `src/background/index.ts`: `console.log('sw up')` + đăng ký `chrome.runtime.onMessage.addListener(() => { sendResponse({ ok: true }); return true; });` (đồng bộ top-level). Popup/manager `main.tsx` render 1 `<h1>Tabulk</h1>`.
+- [ ] **Step 4: hello entries** — `src/background/index.ts`: `console.log('sw up')` + register `chrome.runtime.onMessage.addListener(() => { sendResponse({ ok: true }); return true; });` (top-level, synchronous). The popup/manager `main.tsx` renders one `<h1>Tabulk</h1>`.
 
 - [ ] **Step 5: Build + load smoke**
 
-Run: `npm run build` → exit 0. Manual: `chrome://extensions` → Load unpacked `extension/dist` → không lỗi parse manifest (báo lại output).
+Run: `npm run build` → exit 0. Manually: `chrome://extensions` → Load unpacked `extension/dist` → no manifest parse errors (report the output).
 
 - [ ] **Step 6: Commit**
 
@@ -191,10 +191,10 @@ git add extension && git commit -m "feat(extension): scaffold Vite+CRXjs MV3 (po
 - Test: `extension/src/shared/storage.test.ts`
 
 **Interfaces:**
-- Produces (các task sau dùng đúng tên/signature):
+- Produces (the later tasks use exactly these names/signatures):
   - `types.ts`: `CapturedTab {title;url;favIconUrl?}`, `BackendTab {id;title;url;favIconUrl?;groupId}`, `BackendGroup {id;name;tabs:BackendTab[]}`, `BackendSession {id;name;updatedAt;groups:BackendGroup[]}`, `Settings {captureMode:'auto'|'manual'; restoreStyle:'native'|'flat'; snapshotIntervalSec:number; apiBaseUrl:string; onboardingDone:boolean}`, `WindowBinding {windowId;sessionId:string|null;dirty:boolean;lastSyncAt:number|null}`, `SyncBufferItem {sessionId;tabs:CapturedTab[];queuedAt:number}`, `RestoreCursor {sessionId;style;windowId;groups:RestoreGroupPlan[];tabCursor;total;status:'running'|'done'|'cancelled'}`, `RestoreGroupPlan {backendGroupId;name;colorIndex;urls:string[];titles:string[]}`
-  - `protocol.ts`: `UiToSw = {type:'CAPTURE_NOW';sessionId?}|{type:'RESTORE';sessionId;mode:'missing'|'all'}|{type:'RESTORE_TABS';urls:string[]}|{type:'RESTORE_CANCEL'}|{type:'CLOSE_TO_SAVE';sessionId;groupId?}|{type:'SYNC_FLUSH'}|{type:'AUTH_LOGIN';email;password}|{type:'AUTH_REGISTER';email;password}|{type:'AUTH_LOGOUT'}|{type:'GET_STATE'}|{type:'GET_SESSION';sessionId}|{type:'SET_SETTING';key:keyof Settings;value:Settings[keyof Settings]}|{type:'SESSION_CREATE';name:string}|{type:'SESSION_DELETE';id:string}|{type:'GROUP_CREATE';sessionId;name}|{type:'GROUP_RENAME';id;name}|{type:'GROUP_DELETE';id}|{type:'TAB_DELETE';id}|{type:'SEARCH';sessionId;q}` (CRUD + SEARCH + GET_SESSION khai báo ngay từ Task 3 — Task 11 chỉ implement UI gọi); `SwResponse<T> = {ok:true;data?:T}|{ok:false;error:string}`; `StatePayload {settings;bindings:WindowBinding[];openUrls:string[];tokenPresent:boolean;dirty:boolean;sessions:{id;name;updatedAt}[]}`
-  - `storage.ts`: `DEFAULT_SETTINGS`, `getSettings()`, `setSetting(k,v)`, `getToken()`, `setToken(t)`, `clearToken()`, `getBindings()`, `setBindings()`, `getBuffer()`, `pushBuffer(item)`, `shiftBuffer()`, `replaceBuffer(items)` (đặt lại toàn bộ FIFO — dùng khi flush thành công), `getRestoreCursor()`, `setRestoreCursor(c|null)`
+  - `protocol.ts`: `UiToSw = {type:'CAPTURE_NOW';sessionId?}|{type:'RESTORE';sessionId;mode:'missing'|'all'}|{type:'RESTORE_TABS';urls:string[]}|{type:'RESTORE_CANCEL'}|{type:'CLOSE_TO_SAVE';sessionId;groupId?}|{type:'SYNC_FLUSH'}|{type:'AUTH_LOGIN';email;password}|{type:'AUTH_REGISTER';email;password}|{type:'AUTH_LOGOUT'}|{type:'GET_STATE'}|{type:'GET_SESSION';sessionId}|{type:'SET_SETTING';key:keyof Settings;value:Settings[keyof Settings]}|{type:'SESSION_CREATE';name:string}|{type:'SESSION_DELETE';id:string}|{type:'GROUP_CREATE';sessionId;name}|{type:'GROUP_RENAME';id;name}|{type:'GROUP_DELETE';id}|{type:'TAB_DELETE';id}|{type:'SEARCH';sessionId;q}` (CRUD + SEARCH + GET_SESSION are declared right from Task 3 — Task 11 only implements the UI calls); `SwResponse<T> = {ok:true;data?:T}|{ok:false;error:string}`; `StatePayload {settings;bindings:WindowBinding[];openUrls:string[];tokenPresent:boolean;dirty:boolean;sessions:{id;name;updatedAt}[]}`
+  - `storage.ts`: `DEFAULT_SETTINGS`, `getSettings()`, `setSetting(k,v)`, `getToken()`, `setToken(t)`, `clearToken()`, `getBindings()`, `setBindings()`, `getBuffer()`, `pushBuffer(item)`, `shiftBuffer()`, `replaceBuffer(items)` (replaces the whole FIFO — used when a flush succeeds), `getRestoreCursor()`, `setRestoreCursor(c|null)`
 
 - [ ] **Step 1: RED — `storage.test.ts`**
 
@@ -225,7 +225,7 @@ test('buffer FIFO: shift trả item cũ nhất, không mất khi shift fail (cal
 
 - [ ] **Step 2: Run RED** — `npx jest src/shared/storage.test.ts` → FAIL (module not found).
 
-- [ ] **Step 3: Implement** — `types.ts`/`protocol.ts` đúng Interfaces; `storage.ts`:
+- [ ] **Step 3: Implement** — `types.ts`/`protocol.ts` exactly as in Interfaces; `storage.ts`:
 
 ```ts
 import { Settings, SyncBufferItem, WindowBinding, RestoreCursor } from './types';
@@ -276,12 +276,12 @@ export const setRestoreCursor = async (c: RestoreCursor | null) =>
 ### Task 4: engine/capture + engine/session binding (TDD)
 
 **Files:**
-- Create: `extension/src/shared/engine/capture.ts`, `session.ts`, `extension/src/shared/chromeAdapter.ts` (interface + fake cho test)
+- Create: `extension/src/shared/engine/capture.ts`, `session.ts`, `extension/src/shared/chromeAdapter.ts` (interface + fake for the tests)
 - Test: `extension/src/shared/engine/capture.test.ts`, `session.test.ts`
 
 **Interfaces:**
 - Consumes: `CapturedTab`, `BackendSession` (Task 3).
-- Produces: `captureWindow(adapter, windowId): Promise<CapturedTab[]>` (đọc `title, url, favIconUrl`); `suggestBinding(sessions: BackendSession[], windowTabs: CapturedTab[], threshold=3): BackendSession | null`; `ChromeAdapter` interface `queryWindowTabs(windowId): Promise<{title;url;favIconUrl?}[]>`.
+- Produces: `captureWindow(adapter, windowId): Promise<CapturedTab[]>` (reads `title, url, favIconUrl`); `suggestBinding(sessions: BackendSession[], windowTabs: CapturedTab[], threshold=3): BackendSession | null`; `ChromeAdapter` interface `queryWindowTabs(windowId): Promise<{title;url;favIconUrl?}[]>`.
 
 - [ ] **Step 1: RED — capture.test.ts**
 
@@ -398,7 +398,7 @@ export function suggestBinding(
 
 ---
 
-### Task 5: engine/merge append-only (TDD — chống mất tab)
+### Task 5: engine/merge append-only (TDD — anti-tab-loss)
 
 **Files:**
 - Create: `extension/src/shared/engine/merge.ts`
@@ -406,7 +406,7 @@ export function suggestBinding(
 
 **Interfaces:**
 - Consumes: `CapturedTab`.
-- Produces: `mergeTabs(existing: BackendTab-like (url,savedTitle,savedFav): {url;title;favIconUrl?}[], incoming: CapturedTab[]): { toAdd: CapturedTab[]; toRefresh: {url;title;favIconUrl?}[]; duplicates: number }` — pure, **không bao giờ trả về thao tác xóa**; URL đã lưu nhưng title/favIconUrl đổi → vào `toRefresh` (upsert-light), URL trùng và không đổi → `duplicates`.
+- Produces: `mergeTabs(existing: BackendTab-like (url,savedTitle,savedFav): {url;title;favIconUrl?}[], incoming: CapturedTab[]): { toAdd: CapturedTab[]; toRefresh: {url;title;favIconUrl?}[]; duplicates: number }` — pure, **never returns a delete operation**; a URL that is already saved but whose title/favIconUrl changed → goes into `toRefresh` (upsert-light), a duplicate URL with no change → `duplicates`.
 
 - [ ] **Step 1: RED**
 
@@ -417,8 +417,8 @@ const existing = [
   { url: 'https://closed-but-saved.com', title: 'closed', favIconUrl: 'https://x/fav.ico' },
 ];
 const incoming = [
-  { title: 'closed', url: 'https://closed-but-saved.com', favIconUrl: 'https://x/fav.ico' }, // không đổi
-  { title: 'new', url: 'https://brand-new.com' },                                           // mới
+  { title: 'closed', url: 'https://closed-but-saved.com', favIconUrl: 'https://x/fav.ico' }, // unchanged
+  { title: 'new', url: 'https://brand-new.com' },                                           // new
 ];
 
 test('url đã lưu (tab đã đóng) KHÔNG bị xóa — chỉ bỏ qua thêm (Review Focus #1)', () => {
@@ -426,7 +426,7 @@ test('url đã lưu (tab đã đóng) KHÔNG bị xóa — chỉ bỏ qua thêm 
   expect(r.toAdd.map((t) => t.url)).toEqual(['https://brand-new.com']);
   expect(r.toRefresh).toHaveLength(0);
   expect(r.duplicates).toBe(1);
-  // anti-overwrite: return shape không có field xóa
+  // anti-overwrite: the return shape has no delete field
   expect(r).not.toHaveProperty('remove');
   expect(r).not.toHaveProperty('deleted');
 });
@@ -496,9 +496,9 @@ export function mergeTabs(existing: ExistingTab[], incoming: CapturedTab[]): {
 **Interfaces:**
 - Consumes: `BackendSession`, `RestoreGroupPlan`, `RestoreCursor`.
 - Produces:
-  - `planRestore(session, openUrls, mode: 'missing'|'all'): RestoreGroupPlan[]` — mode missing lọc openUrls; mode all không lọc; dedupe url cross-group (url về group đầu tiên); `colorIndex = stableHash(backendGroupId) % 8`.
-  - `CHROME_GROUP_COLORS = ['grey','blue','red','yellow','green','pink','purple','cyan'] as const` (Task 7 dùng).
-  - `executeRestore(adapter, cursor, opts): Promise<RestoreCursor>` — chunk 10 tab/tick, ghi cursor sau mỗi chunk, cancel check.
+  - `planRestore(session, openUrls, mode: 'missing'|'all'): RestoreGroupPlan[]` — mode missing filters out openUrls; mode all does not filter; dedupe urls across groups (a url goes to the first group); `colorIndex = stableHash(backendGroupId) % 8`.
+  - `CHROME_GROUP_COLORS = ['grey','blue','red','yellow','green','pink','purple','cyan'] as const` (used by Task 7).
+  - `executeRestore(adapter, cursor, opts): Promise<RestoreCursor>` — 10 tabs per chunk/tick, writes the cursor after each chunk, cancel check.
 
 - [ ] **Step 1: RED — planRestore**
 
@@ -513,7 +513,7 @@ const session: BackendSession = {
       { id: '1', title: 'a', url: 'https://a.com', groupId: 'g1' },
       { id: '2', title: 'b', url: 'https://b.com', groupId: 'g1' }] },
     { id: 'g2', name: 'Research', tabs: [
-      { id: '3', title: 'c', url: 'https://a.com', groupId: 'g2' },   // trùng cross-group
+      { id: '3', title: 'c', url: 'https://a.com', groupId: 'g2' },   // duplicate across groups
       { id: '4', title: 'd', url: 'https://d.com', groupId: 'g2' }] },
   ],
 };
@@ -521,7 +521,7 @@ const session: BackendSession = {
 test('mode missing lọc url đang mở (tab nào cần restore)', () => {
   const plan = planRestore(session, ['https://a.com'], 'missing');
   const urls = plan.flatMap((g) => g.urls);
-  expect(urls).toEqual(['https://b.com', 'https://d.com']); // a.com đang mở; a.com ở g2 cũng out (dedupe)
+  expect(urls).toEqual(['https://b.com', 'https://d.com']); // a.com is open; a.com in g2 is also out (dedupe)
 });
 
 test('mode all không lọc', () => {
@@ -539,7 +539,7 @@ test('colorIndex luôn thuộc 8 màu Chrome (Review Focus #4)', () => {
 });
 
 test('group hết tab missing → vắng mặt; dedupe cross-group ưu tiên group đầu (Review Focus #4 phụ)', () => {
-  // open = b.com → missing = a.com, d.com; a.com xuất hiện ở cả g1 lẫn g2 → giữ g1 (group đầu)
+  // open = b.com → missing = a.com, d.com; a.com appears in both g1 and g2 → keep g1 (the first group)
   const plan = planRestore(session, ['https://b.com'], 'missing');
   expect(plan.flatMap((g) => g.urls).sort()).toEqual(['https://a.com', 'https://d.com']);
   const g1 = plan.find((g) => g.backendGroupId === 'g1')!;
@@ -550,7 +550,7 @@ test('group hết tab missing → vắng mặt; dedupe cross-group ưu tiên gro
 
 test('group không có tab nào missing → group đó không xuất hiện trong plan', () => {
   const plan = planRestore(session, ['https://b.com', 'https://d.com'], 'missing');
-  // missing duy nhất = a.com → chỉ group chứa a.com đầu tiên (g1) được giữ
+  // the only missing one = a.com → only the group that contains a.com first (g1) is kept
   expect(plan.map((g) => g.backendGroupId)).toEqual(['g1']);
   expect(plan[0].urls).toEqual(['https://a.com']);
 });
@@ -596,7 +596,7 @@ test('resume từ cursor giữa chừng → không re-create chunk đã xong', a
   const urls = Array.from({ length: 25 }, (_, i) => `https://x${i}.com`);
   const mid: RestoreCursor = { ...cursorOf(urls), windowId: 77, tabCursor: 10 };
   const final = await executeRestore(adapter, mid, {});
-  expect(created).toHaveLength(15); // chỉ 15 tab còn lại
+  expect(created).toHaveLength(15); // only the 15 remaining tabs
   expect(final.tabCursor).toBe(25);
 });
 
@@ -605,10 +605,10 @@ test('cancel giữa chừng dừng, cursor giữ trạng thái cancelled', async
   const urls = Array.from({ length: 30 }, (_, i) => `https://x${i}.com`);
   const c = cursorOf(urls);
   let calls = 0;
-  const cancel = () => { calls++; return calls >= 2; }; // cancel sau chunk 1
+  const cancel = () => { calls++; return calls >= 2; }; // cancel after chunk 1
   const final = await executeRestore(adapter, c, { shouldCancel: cancel });
   expect(final.status).toBe('cancelled');
-  expect(final.tabCursor).toBe(10); // cursor dừng ở ranh giới chunk
+  expect(final.tabCursor).toBe(10); // the cursor stops at the chunk boundary
 });
 ```
 
@@ -688,15 +688,15 @@ export async function executeRestore(
 }
 ```
 
-*Giả định cần kiểm khi implement:* chunk chứa tab **thuộc nhiều group** (boundary giữa 2 group) — sửa: group theo **từng group**, chunk **bên trong** group (không cắt ngang group). Step 4b: refactor vòng lặp theo group → chunk từng group riêng (test thêm case 2 group × 15 tab → tabGroups.update gọi đúng 2 lần, mỗi group 1 lần). Đây là điểm dễ sai nhất của restore — có test ghim.
+*An assumption that needs checking when implementing:* a chunk contains tabs **belonging to several groups** (the boundary between 2 groups) — the fix: group by group, chunk **inside** each group (never cut across a group). Step 4b: refactor the loop by group → chunk each group separately (add a test case: 2 groups × 15 tabs → tabGroups.update is called exactly twice, once per group). This is the most error-prone part of restore — a test pins it.
 
-- [ ] **Step 5: GREEN** — `npx jest src/shared/engine/restore.test.ts` → PASS (kèm test group-boundary Step 4b).
+- [ ] **Step 5: GREEN** — `npx jest src/shared/engine/restore.test.ts` → PASS (with the Step 4b group-boundary test).
 
 - [ ] **Step 6: Commit** — `git commit -am "feat(extension): restore planner + chunked executor with resume/cancel (TDD)"`
 
 ---
 
-### Task 7: chromeAdapter thật + SW routing + alarms + badge (jest-chrome)
+### Task 7: the real chromeAdapter + SW routing + alarms + badge (jest-chrome)
 
 **Files:**
 - Create: `extension/src/background/handlers.ts`, `alarms.ts`, `badge.ts`; Modify: `extension/src/background/index.ts`
@@ -704,7 +704,7 @@ export async function executeRestore(
 
 **Interfaces:**
 - Consumes: engine (Task 4-6), storage (Task 3), protocol (Task 3).
-- Produces: `handleMessage(msg: UiToSw): Promise<SwResponse>`; listener đăng ký top-level; `chromeAdapter` thật (`queryWindowTabs` dùng `chrome.tabs.query({windowId})`).
+- Produces: `handleMessage(msg: UiToSw): Promise<SwResponse>`; a listener registered at the top level; the real `chromeAdapter` (`queryWindowTabs` uses `chrome.tabs.query({windowId})`).
 
 - [ ] **Step 1: RED — handlers.test.ts**
 
@@ -821,7 +821,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         if (!token) return { ok: false, error: 'not-authenticated' };
         let flushed = 0;
         for (;;) {
-          const buf = await getBuffer();            // đọc đầu FIFO
+          const buf = await getBuffer();            // read the head of the FIFO
           if (!buf.length) break;
           const head = buf[0];
           try {
@@ -829,11 +829,11 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
             const existing = session.groups.flatMap((g) => g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl })));
             const { toAdd, toRefresh } = mergeTabs(existing, head.tabs);
             await apiClient.syncMerge(token, head.sessionId, [...toAdd, ...toRefresh]);
-            await replaceBuffer(buf.slice(1));      // chỉ xóa đầu SAU khi sync thành công
+            await replaceBuffer(buf.slice(1));      // only delete the head AFTER the sync succeeds
             flushed++;
           } catch (e: any) {
             if (e?.kind === 'auth') await clearToken();
-            break;                                 // giữ nguyên đầu FIFO → không loss/order (Review Focus #5)
+            break;                                 // keep the head of the FIFO → no loss/order (Review Focus #5)
           }
         }
         return { ok: true, data: { flushed } };
@@ -879,7 +879,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const toClose = open.filter((t) => t.url && targets.includes(t.url) && t.id != null)
                             .map((t) => t.id!);
         if (toClose.length) await chrome.tabs.remove(toClose);
-        return { ok: true, data: { closed: toClose.length } };  // inventory không đổi
+        return { ok: true, data: { closed: toClose.length } };  // the inventory is unchanged
       }
       case 'AUTH_LOGIN':
       case 'AUTH_REGISTER': {
@@ -907,10 +907,10 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
 }
 ```
 
-`restorationAdapter` = wrapper chrome thật `{ createTab, groupTabs, updateGroup }` (dùng `chrome.tabs.create({windowId,url})`, `chrome.tabs.group({tabIds})`, `chrome.tabGroups.update`). `replaceBuffer(items)` export sẵn từ `storage.ts` Task 3 (cùng `getBuffer`/`pushBuffer`/`shiftBuffer`).
+`restorationAdapter` = a wrapper over the real chrome `{ createTab, groupTabs, updateGroup }` (using `chrome.tabs.create({windowId,url})`, `chrome.tabs.group({tabIds})`, `chrome.tabGroups.update`). `replaceBuffer(items)` is already exported from `storage.ts` back in Task 3 (along with `getBuffer`/`pushBuffer`/`shiftBuffer`).
 
 ```ts
-// background/index.ts — listener top-level đồng bộ (theo skill googlechrome)
+// background/index.ts — synchronous top-level listener (per the googlechrome skill)
 import { handleMessage } from './handlers';
 import { flushIfDirty } from './alarms';
 import { markDirty } from './badge';
@@ -924,9 +924,9 @@ chrome.tabs.onUpdated.addListener((tabId, info) => { if (info.status === 'comple
 chrome.tabs.onRemoved.addListener((tabId) => { void markDirty(tabId); });
 ```
 
-`alarms.ts`: `scheduleFlush(sec)` → `chrome.alarms.create('capture-flush', { periodInMinutes: Math.max(0.5, sec / 60) })`; `flushIfDirty()` = GET_STATE → nếu dirty → handleMessage(CAPTURE_NOW) + SYNC_FLUSH. `badge.ts`: `markDirty(tabId)` → set `windowBindings[win].dirty=true` + `chrome.action.setBadgeText({text:'●', color})` (chỉ khi `captureMode=auto`).
+`alarms.ts`: `scheduleFlush(sec)` → `chrome.alarms.create('capture-flush', { periodInMinutes: Math.max(0.5, sec / 60) })`; `flushIfDirty()` = GET_STATE → if dirty → handleMessage(CAPTURE_NOW) + SYNC_FLUSH. `badge.ts`: `markDirty(tabId)` → set `windowBindings[win].dirty=true` + `chrome.action.setBadgeText({text:'●', color})` (only when `captureMode=auto`).
 
-- [ ] **Step 4: GREEN** — `npx jest src/background` → PASS. Manual: `npm run build` + load unpacked, console SW không lỗi.
+- [ ] **Step 4: GREEN** — `npx jest src/background` → PASS. Manually: `npm run build` + load unpacked, the SW console has no errors.
 
 - [ ] **Step 5: Commit** — `git commit -am "feat(extension): SW single-writer handlers, alarms, badge (jest-chrome)"`
 
@@ -939,7 +939,7 @@ chrome.tabs.onRemoved.addListener((tabId) => { void markDirty(tabId); });
 - Test: `extension/src/shared/apiClient.test.ts`
 
 **Interfaces:**
-- Produces: `apiClient { login(baseUrl,email,pw), register(...), getSessions(token), getSession(token,id), syncMerge(token,sessionId,tabs): Promise<{added;duplicates;total}>, search(token,sessionId,q) }`; body `{tabs:[{title,url,favIconUrl?}]}`; lỗi network/401 ném `{kind:'network'|'auth'|'server'}`.
+- Produces: `apiClient { login(baseUrl,email,pw), register(...), getSessions(token), getSession(token,id), syncMerge(token,sessionId,tabs): Promise<{added;duplicates;total}>, search(token,sessionId,q) }`; body `{tabs:[{title,url,favIconUrl?}]}`; a network/401 error throws `{kind:'network'|'auth'|'server'}`.
 
 - [ ] **Step 1: RED**
 
@@ -974,25 +974,25 @@ test('network reject → {kind:"network"}', async () => {
 
 - [ ] **Step 2: RED run** → `npx jest src/shared/apiClient.test.ts`.
 
-- [ ] **Step 3: Implement** — `createApiClient(baseUrl, fetchImpl)` với helper `req()` bọc fetch, map status→kind; export `apiClient = createApiClient('')` (baseUrl lấy động từ settings trong handler — adjust: handler truyền settings.apiBaseUrl, đơn giản hơn: `apiClient` là factory `{ withBaseUrl(b) }`; chọn cách handler luôn set base từ settings qua `apiClientFor(settings.apiBaseUrl)`).
+- [ ] **Step 3: Implement** — `createApiClient(baseUrl, fetchImpl)` with a `req()` helper that wraps fetch, mapping status→kind; export `apiClient = createApiClient('')` (baseUrl is taken dynamically from the settings in the handler — adjust: the handler passes settings.apiBaseUrl; simpler: `apiClient` is a factory `{ withBaseUrl(b) }`; choose the option where the handler always sets the base from the settings via `apiClientFor(settings.apiBaseUrl)`).
 
 - [ ] **Step 4: GREEN** → PASS. Commit: `git commit -am "feat(extension): apiClient with typed network/auth errors (TDD)"`
 
 ---
 
-### Task 9: Backend contract overwrite → merge (Vitest — RED trước)
+### Task 9: Backend contract overwrite → merge (Vitest — RED first)
 
 **Files:**
 - Modify: `backend/src/sync/sync.service.ts`, `backend/src/sync/sync.controller.ts` (Swagger summary)
 - Modify: `backend/test/sync.e2e-spec.ts`
 
 **Interfaces:**
-- Produces (extension Task 7 consume): `POST /sessions/:id/sync` body `{tabs:[{title,url,favIconUrl?}]}` → `200 {added:number, duplicates:number, total:number}`; **không xóa group/tab cũ**; tab mới vào group `"Synced"` (tạo nếu chưa có); tab đã có nhưng title/favIconUrl đổi → **update** (upsert-light, KHÔNG tạo bản sao); embed job chỉ cho tab mới.
-- Prisma: `model Tab` thêm cột `favIconUrl String?` (migration). Tab đã có URL → `updateMany({where:{url}})` title/favIconUrl, không thêm row mới.
+- Produces (consumed by extension Task 7): `POST /sessions/:id/sync` body `{tabs:[{title,url,favIconUrl?}]}` → `200 {added:number, duplicates:number, total:number}`; **does not delete the old groups/tabs**; a new tab goes into the group `"Synced"` (created if it does not exist yet); a tab that already exists but whose title/favIconUrl changed → **update** (upsert-light, does NOT create a copy); an embed job only for the new tabs.
+- Prisma: `model Tab` gains the column `favIconUrl String?` (migration). A tab that already has the URL → `updateMany({where:{url}})` on title/favIconUrl, do not add a new row.
 
-- [ ] **Step 1: RED — sửa e2e theo semantics merge**
+- [ ] **Step 1: RED — fix the e2e to the merge semantics**
 
-Sửa test `200 + ...` (sync.e2e-spec.ts) thành:
+Change the test `200 + ...` (sync.e2e-spec.ts) to:
 
 ```ts
 it('merge: tab cũ sống sót, thêm mới vào group Synced, không duplicate', async () => {
@@ -1006,21 +1006,21 @@ it('merge: tab cũ sống sót, thêm mới vào group Synced, không duplicate'
     ] })
     .expect(200);
 
-  expect(res.body).toEqual({ added: 3, duplicates: 0, total: 4 }); // total = 3 mới + Old tab
+  expect(res.body).toEqual({ added: 3, duplicates: 0, total: 4 }); // total = 3 new + Old tab
 
   const sess = await request(app.getHttpServer())
     .get(`/sessions/${sessionId}`).set('Authorization', `Bearer ${token}`).expect(200);
 
   const names = sess.body.groups.map((g: { name: string }) => g.name).sort();
-  expect(names).toEqual(['Old group', 'Synced']);                 // Old group KHÔNG bị xóa
+  expect(names).toEqual(['Old group', 'Synced']);                 // the Old group is NOT deleted
   const allTitles = sess.body.groups.flatMap((g: any) => g.tabs.map((t: any) => t.title));
   expect(allTitles).toContain('Old tab');                          // Review Focus #1
 
-  // favicon được lưu cho tab mới
+  // the favicon is stored for the new tab
   const gh = sess.body.groups.flatMap((g: any) => g.tabs).find((t: any) => t.url === 'https://github.com');
   expect(gh.favIconUrl).toBe('https://github.com/favicon.ico');
 
-  // re-sync cùng payload → duplicates, không thêm bản sao; title đổi → upsert-light KHÔNG tạo row mới
+  // re-sync with the same payload → duplicates, no copy is added; a changed title → upsert-light does NOT create a new row
   const res2 = await request(app.getHttpServer())
     .post(`/sessions/${sessionId}/sync`)
     .set('Authorization', `Bearer ${token}`)
@@ -1034,19 +1034,19 @@ it('merge: tab cũ sống sót, thêm mới vào group Synced, không duplicate'
   const sess2 = await request(app.getHttpServer())
     .get(`/sessions/${sessionId}`).set('Authorization', `Bearer ${token}`).expect(200);
   const syncedGroup = sess2.body.groups.find((g: any) => g.name === 'Synced');
-  expect(syncedGroup.tabs).toHaveLength(3);                        // không duplicate
+  expect(syncedGroup.tabs).toHaveLength(3);                        // no duplicate
   const gh2 = syncedGroup.tabs.find((t: any) => t.url === 'https://github.com');
-  expect(gh2.title).toBe('GitHub (updated)');                      // upsert-light: title cập nhật tại chỗ
+  expect(gh2.title).toBe('GitHub (updated)');                      // upsert-light: the title is updated in place
 });
 ```
 
-Giữ nguyên 3 test 403/404/400.
+Keep the 3 tests 403/404/400 as they are.
 
-- [ ] **Step 2: Run RED** — `npm run test:e2e -- sync` (backend) → FAIL (overwrite trả synced, xóa Old group).
+- [ ] **Step 2: Run RED** — `npm run test:e2e -- sync` (backend) → FAIL (overwrite returns synced, deletes the Old group).
 
 - [ ] **Step 3: Implement merge (upsert-light)**
 
-Env: thêm cột `favIconUrl` vào `model Tab` (migration `npx prisma migrate dev --name tab-favicon`). Cập nhật DTO `SyncTabsDto` (`{title;url;favIconUrl?}`).
+Env: add the column `favIconUrl` to `model Tab` (migration `npx prisma migrate dev --name tab-favicon`). Update the DTO `SyncTabsDto` (`{title;url;favIconUrl?}`).
 
 ```ts
 // backend/src/sync/sync.service.ts — syncTabs()
@@ -1072,7 +1072,7 @@ async syncTabs(sessionId: string, userId: string, tabs: { title: string; url: st
   const refreshed = tabs.filter((t) => existingByUrl.has(t.url));
 
   await this.prisma.$transaction(async (tx) => {
-    // upsert-light: URL đã có → update title/favIconUrl (không tạo row mới)
+    // upsert-light: the URL already exists → update title/favIconUrl (no new row)
     for (const t of refreshed) {
       const saved = existingByUrl.get(t.url)!;
       if (saved.title !== t.title || t.favIconUrl !== undefined) {
@@ -1098,9 +1098,9 @@ async syncTabs(sessionId: string, userId: string, tabs: { title: string; url: st
 }
 ```
 
-Cập nhật `@ApiOperation({ summary: 'Gộp (merge) tabs vào session — append-only, upsert title/favIconUrl, không xóa tab cũ' })`.
+Update `@ApiOperation({ summary: 'Gộp (merge) tabs vào session — append-only, upsert title/favIconUrl, không xóa tab cũ' })`.
 
-- [ ] **Step 4: GREEN** — `npm run test:e2e -- sync` → PASS; **full suite**: `npm run test` + `npm run test:e2e` + `npm run lint` + `npm run build` → toàn bộ exit 0 (backend).
+- [ ] **Step 4: GREEN** — `npm run test:e2e -- sync` → PASS; **full suite**: `npm run test` + `npm run test:e2e` + `npm run lint` + `npm run build` → everything exits 0 (backend).
 
 - [ ] **Step 5: Commit** — `git add backend && git commit -m "feat(api)!: sync endpoint overwrite -> merge append-only (contract change)"`
 
@@ -1166,7 +1166,7 @@ test('bấm Sync Now → dispatch CAPTURE_NOW', async () => {
 
 - [ ] **Step 2: RED** → `npx jest src/popup`.
 
-- [ ] **Step 3: Implement** — `App.tsx`: mount → `GET_STATE` (gửi message, setState từ response + subscribe `chrome.storage.onChanged` re-fetch); render `AuthForm` nếu `!tokenPresent`, ngược lại `QuickActions` + `SessionList` (list từ `apiClient.getSessions` qua message — dùng GET_STATE mở rộng data `sessions` nếu cần: **điều chỉnh**: thêm `sessions: {id,name,updatedAt}[]` vào `StatePayload`, Task 3/7 cập nhật). Dispatch helper `send(msg)` wrap `chrome.runtime.sendMessage` trả Promise.
+- [ ] **Step 3: Implement** — `App.tsx`: on mount → `GET_STATE` (send a message, setState from the response + subscribe to `chrome.storage.onChanged` to re-fetch); render `AuthForm` if `!tokenPresent`, otherwise `QuickActions` + `SessionList` (the list from `apiClient.getSessions` through a message — use GET_STATE extended with the data `sessions` if needed: **adjustment**: add `sessions: {id,name,updatedAt}[]` to `StatePayload`, Task 3/7 update it). The dispatch helper `send(msg)` wraps `chrome.runtime.sendMessage` and returns a Promise.
 
 - [ ] **Step 4: GREEN** → PASS. Commit: `git commit -am "feat(extension): popup quick actions + auth form (RTL)"`
 
@@ -1241,7 +1241,7 @@ test('tab có favIconUrl → img hiển thị; thiếu → fallback letter (ch�
   fireEvent.click(await screen.findByRole('button', { name: /backend/i }));
   const img = await screen.findByAltText('') as HTMLImageElement;
   expect(img.src).toContain('developer.mozilla.org/favicon.ico');
-  expect(screen.getByText('C')).toBeInTheDocument(); // fallback letter 'C' từ 'Closed tab'
+  expect(screen.getByText('C')).toBeInTheDocument(); // the fallback letter 'C' comes from 'Closed tab'
 });
 
 test('tab đang mở → ●, tab đã đóng-nhưng-lưu → ○ + aria-label', async () => {
@@ -1264,10 +1264,10 @@ test('logged-out → màn LoggedOut', async () => {
 - [ ] **Step 2: RED** → `npx jest src/manager`.
 
 - [ ] **Step 3: Implement**
-- SessionRail: list sessions + `+ New` (gửi `SESSION_CREATE` qua SW — UI không gọi API trực tiếp; DELETE/RENAME tương tự protocol Task 3).
-- `SessionDetail` → accordion `aria-expanded`; `GroupRow` nút Close/Restore (gửi `CLOSE_TO_SAVE`/`RESTORE`); `TabRow`: favicon 16px từ `tab.favIconUrl` (fallback letter tile — span chữ cái đầu title nếu thiếu/lỗi) + glyph ● `aria-label="đang mở"` / ○ `aria-label="đã đóng, đã lưu"` + nút Restore 1 tab (gửi `RESTORE_TABS {urls}` — protocol đã có từ Task 3), Xóa (`TAB_DELETE`). CRUD session/group (`SESSION_*`, `GROUP_*`) cũng đã khai trong protocol Task 3 — Task 7 thêm handler case gọi `apiClient`.
-- `SearchBar`: input → `{type:'SEARCH'; sessionId; q}` → render kết quả kèm `distance` mono.
-- `states/`: `LoadingSkeleton` (hairline rows + shimmer qua CSS, tôn trọng reduced-motion), `EmptyState` (hướng dẫn tạo session), `ErrorState`, `LoggedOut`.
+- SessionRail: lists the sessions + `+ New` (sends `SESSION_CREATE` through the SW — the UI does not call the API directly; DELETE/RENAME are similar, per the Task 3 protocol).
+- `SessionDetail` → accordion `aria-expanded`; `GroupRow` gets a Close/Restore button (sends `CLOSE_TO_SAVE`/`RESTORE`); `TabRow`: a 16px favicon from `tab.favIconUrl` (a fallback letter tile — a span with the first letter of the title if missing/erroring) + the glyph ● `aria-label="đang mở"` / ○ `aria-label="đã đóng, đã lưu"` + a Restore button for 1 tab (sends `RESTORE_TABS {urls}` — the protocol has had it since Task 3), Delete (`TAB_DELETE`). The session/group CRUD (`SESSION_*`, `GROUP_*`) is also declared in the Task 3 protocol — Task 7 adds the handler case that calls `apiClient`.
+- `SearchBar`: input → `{type:'SEARCH'; sessionId; q}` → render the results with a mono `distance`.
+- `states/`: `LoadingSkeleton` (hairline rows + a CSS shimmer, respecting reduced-motion), `EmptyState` (guidance for creating a session), `ErrorState`, `LoggedOut`.
 
 - [ ] **Step 4: GREEN** → PASS. Commit: `git commit -am "feat(extension): manager drill-down UI + states + search (RTL)"`
 
@@ -1278,10 +1278,10 @@ test('logged-out → màn LoggedOut', async () => {
 **Files:**
 - Create: `extension/src/manager/SettingsPanel.tsx`, Test: `.../SettingsPanel.test.tsx`
 
-- [ ] **Step 1: RED** — toggle `captureMode` auto/manual dispatch `SET_SETTING`; select `restoreStyle`; number `snapshotIntervalSec` (min 30); text `apiBaseUrl`. Test: đổi captureMode → `SET_SETTING {key:'captureMode',value:'manual'}`.
+- [ ] **Step 1: RED** — the `captureMode` auto/manual toggle dispatches `SET_SETTING`; a `restoreStyle` select; a number `snapshotIntervalSec` (min 30); a text `apiBaseUrl`. Test: change captureMode → `SET_SETTING {key:'captureMode',value:'manual'}`.
 - [ ] **Step 2: RED run.**
-- [ ] **Step 3: Implement** form controlled từ `GET_STATE.settings`, onChange → dispatch.
-- [ ] **Step 4: GREEN** + SW side: khi `snapshotIntervalSec` đổi → `scheduleFlush` gọi lại (test Task 7 bổ sung: `SET_SETTING` handler → alarm tạo mới — thêm case vào handlers.test nếu chưa).
+- [ ] **Step 3: Implement** a form controlled from `GET_STATE.settings`, onChange → dispatch.
+- [ ] **Step 4: GREEN** + the SW side: when `snapshotIntervalSec` changes → call `scheduleFlush` again (extend the Task 7 test: the `SET_SETTING` handler → a newly created alarm — add a case to handlers.test if it is not there yet).
 - [ ] **Step 5: Commit** — `git commit -am "feat(extension): settings panel (capture/restore/interval/apiBaseUrl)"`
 
 ---
@@ -1291,7 +1291,7 @@ test('logged-out → màn LoggedOut', async () => {
 **Files:**
 - Modify: `extension/src/popup/QuickActions.tsx`, `extension/src/manager/GroupRow.tsx`; Create: `extension/src/popup/RestoreProgress.tsx`
 
-- [ ] **Step 1: RED** — `RestoreProgress` đọc `restoreCursor` từ `chrome.storage.session.onChanged` → hiện `tabCursor/total` + Cancel; test fixture cursor → text `12 / 40`, click Cancel → dispatch `RESTORE_CANCEL`. Close-to-save button ở GroupRow confirm() trước → dispatch `CLOSE_TO_SAVE {sessionId, groupId}` (test: dispatch đúng payload).
+- [ ] **Step 1: RED** — `RestoreProgress` reads `restoreCursor` from `chrome.storage.session.onChanged` → shows `tabCursor/total` + Cancel; a test fixture cursor → the text `12 / 40`, clicking Cancel → dispatch `RESTORE_CANCEL`. The Close-to-save button in GroupRow calls confirm() first → dispatch `CLOSE_TO_SAVE {sessionId, groupId}` (test: dispatch the correct payload).
 - [ ] **Step 2: RED run.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: GREEN** — commit: `git commit -am "feat(extension): close-to-save confirm + restore progress/cancel UI"`
@@ -1304,7 +1304,7 @@ test('logged-out → màn LoggedOut', async () => {
 - Create: `extension/playwright.config.ts`, `extension/e2e/restore.spec.ts`
 
 **Interfaces:**
-- Consumes: backend local (Task 9 đã build), `extension/dist` (Task 2 build).
+- Consumes: the local backend (already built in Task 9), `extension/dist` (the Task 2 build).
 
 - [ ] **Step 1: config**
 
@@ -1319,9 +1319,9 @@ export default defineConfig({
 });
 ```
 
-- [ ] **Step 2: spec RED** — flow: đăng ký user qua API (email unique `Date.now()`), tạo session+group+3 tab qua API; `context.serviceWorkers()[0]` → SW context; mở 3 tab thật `context.newPage()` (URL match 3 tab fixture) → evaluate dispatch `CAPTURE_NOW` (qua `serviceWorker.evaluate` gọi `handleMessage`? CHỈ dispatch được qua UI; cách ổn định: mở popup extension page `chrome-extension://<id>/src/popup/index.html` → `page.evaluate` `chrome.runtime.sendMessage({type:'CAPTURE_NOW'})`) → assert backend `GET session` có tab; đóng 3 tab thật → dispatch `RESTORE missing` → assert `context.pages` tăng, URLs khớp.
+- [ ] **Step 2: spec RED** — flow: register a user through the API (a unique email via `Date.now()`), create a session+group+3 tabs through the API; `context.serviceWorkers()[0]` → the SW context; open 3 real tabs with `context.newPage()` (URLs matching the 3-tab fixture) → evaluate a `CAPTURE_NOW` dispatch (via `serviceWorker.evaluate` calling `handleMessage`? It can ONLY be dispatched through the UI; the stable way: open the extension popup page `chrome-extension://<id>/src/popup/index.html` → `page.evaluate` `chrome.runtime.sendMessage({type:'CAPTURE_NOW'})`) → assert the backend `GET session` has the tabs; close the 3 real tabs → dispatch `RESTORE missing` → assert that `context.pages` grows and the URLs match.
 
-- [ ] **Step 3: Chạy RED/GREEN** — `npm run build && npx playwright test` → PASS (nếu Playwright/Chrome path issue → report + fix config, không skip test).
+- [ ] **Step 3: Run RED/GREEN** — `npm run build && npx playwright test` → PASS (if there is a Playwright/Chrome path issue → report + fix the config, do not skip the test).
 
 - [ ] **Step 4: Commit** — `git commit -am "test(extension): Playwright E2E capture/close/restore missing"`
 
@@ -1330,20 +1330,20 @@ export default defineConfig({
 ### Task 15: Store prep + icons + docs + full suite
 
 **Files:**
-- Create: `extension/CHROMEWEBSTORE.md` (template `references/webstore/chromewebstore-template.md`), `extension/scripts/gen-icons.ps1` (System.Drawing tạo 16/48/128 PNG thật) → `extension/public/icons/`
-- Modify: `extension/manifest.config.json` (thêm `icons` CHỈ khi file tồn tại thật), `extension/AGENTS.md` (cấu trúc thật + quy ước H1 tokens), root `AGENTS.md` (skill log extension plan)
+- Create: `extension/CHROMEWEBSTORE.md` (template `references/webstore/chromewebstore-template.md`), `extension/scripts/gen-icons.ps1` (System.Drawing creates real 16/48/128 PNGs) → `extension/public/icons/`
+- Modify: `extension/manifest.config.json` (add `icons` ONLY once the files really exist), `extension/AGENTS.md` (the real structure + the H1 token conventions), the root `AGENTS.md` (the skill log for the extension plan)
 
-- [ ] **Step 1: gen-icons.ps1** — vẽ monogram "T" accent `#e8590c` trên nền `#fafaf9`, xuất 3 size; verify file tồn tại + đúng kích thước pixel trước khi khai manifest (rule skill: icon tham chiếu = file thật).
-- [ ] **Step 2: CHROMEWEBSTORE.md** — permissions justification từng dòng (`tabs` đọc title/url để snapshot & restore; `storage` lưu settings/binding cục bộ; `alarms` auto-snapshot; `host_permissions` localhost API) + privacy (chỉ gửi title/url tab về backend của user khi sync — không third-party).
-- [ ] **Step 3: Docs** — cập nhật `extension/AGENTS.md` (thực tế), `AGENTS.md` root: history + skill usage (`writing-plans`/`brainstorming`/`avoid-ai-design`/`design-taste-frontend`/`chrome-extensions` cho plan này).
-- [ ] **Step 4: FULL SUITE** — backend `npm run test && npm run test:e2e && npm run lint && npm run build`; extension `npx jest && npx playwright test && npm run build`; ghi kết quả vào AGENTS history (bắt buộc trước khi báo xong — theo quy tắc verification-before-completion).
+- [ ] **Step 1: gen-icons.ps1** — draw the monogram "T" in the accent `#e8590c` on the `#fafaf9` background, export 3 sizes; verify that the files exist + have the right pixel dimensions before declaring them in the manifest (skill rule: a referenced icon = a real file).
+- [ ] **Step 2: CHROMEWEBSTORE.md** — a line-by-line permissions justification (`tabs` reads title/url for snapshot & restore; `storage` stores the settings/binding locally; `alarms` for the auto-snapshot; `host_permissions` for the localhost API) + privacy (only the tab title/url is sent to the user's own backend when syncing — no third party).
+- [ ] **Step 3: Docs** — update `extension/AGENTS.md` (as it actually is), the root `AGENTS.md`: history + skill usage (`writing-plans`/`brainstorming`/`avoid-ai-design`/`design-taste-frontend`/`chrome-extensions` for this plan).
+- [ ] **Step 4: FULL SUITE** — backend `npm run test && npm run test:e2e && npm run lint && npm run build`; extension `npx jest && npx playwright test && npm run build`; record the results in the AGENTS history (mandatory before reporting done — per the verification-before-completion rule).
 - [ ] **Step 5: Commit** — `git add -A && git commit -m "feat(extension): store prep, real icons, AGENTS docs; full suite green"`
 
 ---
 
 ## Self-Review (plan × spec)
 
-1. **Spec coverage:** auth(Task 7/10) · hybrid capture(7) · merge(5+9) · restore native+flat(6+7) · close-to-save(7/13) · popup(10) · manager drill-down+search(11) · settings(12) · testing(8 layers→tasks) · mockup gate(1) · defer list(không task nào lỡ tay) · CHROMEWEBSTORE(15). Không có gap.
-2. **Placeholder scan:** mọi step có code/command; test có assertion cụ thể. Task 11/12 ghi rõ các protocol msg mở rộng (`SESSION_CREATE...`) thay vì "add needed messages".
-3. **Type consistency:** `StatePayload` (Task 3) ↔ Task 7/10/11 cùng field; `RestoreCursor`/`RestoreGroupPlan` Task 3 ↔ 6 ↔ 7; response `{added,duplicates,total}` Task 9 ↔ Task 8 test ↔ Task 7 handler.
-4. **Review Focus:** 5 dòng → 5 test ở Task 5, 6, 4, 6, 8. A11y test `aria-expanded`/`aria-label` nằm ở Task 11.
+1. **Spec coverage:** auth(Task 7/10) · hybrid capture(7) · merge(5+9) · restore native+flat(6+7) · close-to-save(7/13) · popup(10) · manager drill-down+search(11) · settings(12) · testing(8 layers→tasks) · mockup gate(1) · defer list(no task slips it up) · CHROMEWEBSTORE(15). There is no gap.
+2. **Placeholder scan:** every step has code/commands; the tests have concrete assertions. Task 11/12 spell out the extended protocol messages (`SESSION_CREATE...`) instead of "add needed messages".
+3. **Type consistency:** `StatePayload` (Task 3) ↔ Task 7/10/11 share the same field; `RestoreCursor`/`RestoreGroupPlan` Task 3 ↔ 6 ↔ 7; the response `{added,duplicates,total}` Task 9 ↔ the Task 8 test ↔ the Task 7 handler.
+4. **Review Focus:** 5 lines → 5 tests in Task 5, 6, 4, 6, 8. The a11y tests `aria-expanded`/`aria-label` are in Task 11.
