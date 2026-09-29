@@ -90,3 +90,19 @@ It is the reference source for agents/contributors before they change code.
 - openUrls is always all windows (avoid deleting a tab that was opened in another window by mistake).
 - Cleanup never fails the sync: each deleteTab has its own try/catch.
 - SYNC_FLUSH does not run cleanup — flushIfDirty runs CAPTURE_NOW first, and cleanup runs inside CAPTURE_NOW/GET_SESSION; the offline buffer only replays and never touches closedSince.
+
+## H — Bilingual UI + repository-wide English sync (2026-09-27)
+
+| # | Decision | Reason |
+|---|---|---|
+| H1 | **Hand-written TypeScript message catalog + React context, NOT `chrome.i18n`** | Verified against the official Chrome docs: the API is exactly `getMessage` / `getAcceptLanguages` / `getUILanguage` — **there is no setter**. The locale is the browser's UI language, so it cannot express "the user chose English on a Vietnamese browser". A library is also unjustified for ~110 strings |
+| H2 | **Vietnamese is the default locale, English is the switch** | The product is Vietnamese-first |
+| H3 | **The language control lives in Settings → Language only** (not in the popup) | Settings already live in one place; a second settings surface would be redundant |
+| H4 | **`en` is the source of truth, declared `as const`; `vi` is typed `Record<MessageKey, MessageValue>`** | A key present in one catalog and missing from the other becomes a **compile error** instead of a runtime blank |
+| H5 | **A missing key falls back to `en`, then to the key string itself** | A visible `group.split.done` beats an empty label when a bug ships |
+| H6 | **Minimal pluralisation `{ one, other }` selected by `count === 1`** | Only nine strings carry a count; an ICU engine is unjustified |
+| H7 | **The 8 machine error codes map to `error.*` keys, unknown codes fall back to the raw code** | Removes the raw-code leak *and* the defect where icon buttons had English `aria-label` next to Vietnamese visible text — a screen-reader user heard a different language from a sighted user |
+| H8 | **Test assertions: explicit literals for short labels, catalog lookup for long prose** | Copy edits should not break tests, but a test that reads its expectation out of the catalog it tests proves nothing about the wiring |
+| H9 | **All project-owned content is English; Vietnamese survives only in the catalog** and in deliberately exempted data files | Verified by a machine-checked guard, not an assertion |
+| H10 | **No API contract change** — backend/ai-service error strings stay Vietnamese and are allowlisted in the guard | Routing them through the catalog needs a contract change, which this work deliberately avoided. The `InternalKeyGuard` + JWT boundary stays as it was |
+| H11 | **The `.agents/skills/**` trees are never translated** | Vendored upstream packages; editing them would create merge conflicts against upstream and is not our content |

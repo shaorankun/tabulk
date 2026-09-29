@@ -31,6 +31,46 @@ flowchart TB
     EMB -->|vectors via REST| API
 ```
 
+## Internationalisation (vi / en)
+
+The UI is bilingual: **Vietnamese is the default**, English is a runtime switch in
+Settings → Language. Switching re-renders in place, with no page reload.
+
+```mermaid
+flowchart LR
+    SEL[Settings.lang] --> STORE[(chrome.storage.local)]
+    STORE --> PROVIDER[I18nProvider<br/>reads + subscribes]
+    PROVIDER --> CATALOG[shared/i18n/messages.ts]
+    CATALOG --> UI[Popup + Manager]
+```
+
+- **Hand-written TypeScript catalog + React context** (`extension/src/shared/i18n/`),
+  not `chrome.i18n`. The `chrome.i18n` API surface is exactly `getMessage`,
+  `getAcceptLanguages`, `getUILanguage` — **there is no setter**. The resolved locale
+  is the browser's UI language, so it cannot express "the user picked English on a
+  Vietnamese browser". A library is also unjustified for ~110 strings.
+- **The catalog is the single source of user-facing text.** It is the only project file
+  that is allowed to contain Vietnamese; `scripts/check-english.mjs` enforces that.
+- **`en` is the source of truth and is declared `as const`**, while `vi` is typed
+  `Record<MessageKey, MessageValue>`. A key present in one catalog and missing from the
+  other is therefore a **compile error**, not a runtime blank.
+- **A missing key at runtime falls back to `en`, then to the key string itself.** A
+  visible `group.split.done` beats an empty label when a bug ships.
+- **Minimal pluralisation**: a `{ one, other }` object selected by `count === 1`,
+  because only nine strings carry a count. No ICU engine.
+- **Machine error codes are mapped to `error.*` keys**, with an unknown-code fallback to
+  the raw code. This removes a real defect the migration fixed: icon buttons had English
+  `aria-label`/`title` next to Vietnamese visible text, so a screen-reader user heard a
+  different language from a sighted user.
+
+### Scope boundary
+
+The catalog covers the **extension UI only**. The backend and ai-service return some
+user-facing error text that is still hardcoded Vietnamese (`search.controller.ts`,
+`groups.service.ts`, `backfill.cli.ts`, `embed.py`, `worker.py`); those are allowlisted
+in the guard with a reason. Routing them through the catalog needs an API contract
+change, which this work deliberately did not make.
+
 ## Why this architecture
 
 - **The Extension must be TypeScript/JS** — a hard technical constraint of the browser, not a choice.
@@ -51,6 +91,11 @@ flowchart TB
 - **Internal auth `/internal/*`** — does not use the user JWT; `InternalKeyGuard` requires the header
   `x-internal-key` to match `INTERNAL_API_KEY` (env) → returns 403 if wrong. AI service callbacks must
   carry this header. This protects the internal endpoints from outside clients holding a valid JWT.
+- **All project-owned content is English** (comments, test names, docs); Vietnamese survives only in
+  the i18n catalog and in deliberately exempted data files. Enforced by
+  `node scripts/check-english.mjs` — the only thing that keeps the claim machine-checkable
+  instead of an assertion. Note there is no root `package.json`, so this is a direct `node`
+  command, not an npm script.
 
 ## Open decisions
 

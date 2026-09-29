@@ -97,6 +97,25 @@ npm run dev
 
 > The extension icons (16/48/128) already exist in `extension/public/icons/`, no extra script needed.
 
+## Language
+
+The UI is **bilingual**: Vietnamese is the default, and English is one click away in
+**Settings → Language** inside the manager (no reload, applies to the popup too). All
+user-facing text lives in one typed catalog at
+`extension/src/shared/i18n/messages.ts`; the English catalog is the source of truth, so a
+translation missing from the Vietnamese catalog is a **compile error**.
+
+All project-owned content is written in **English** (code comments, test names, docs).
+Vietnamese survives only in that catalog and in a few deliberately exempted data files.
+This is machine-checked:
+
+```bash
+node scripts/check-english.mjs          # fails if Vietnamese leaks outside the allowlist
+node scripts/check-english.test.mjs     # asserts the guard's rules can still fail
+```
+
+See `docs/architecture.md` for the i18n design and why `chrome.i18n` could not be used.
+
 ## Docker
 
 Runs the whole infra stack + 3 services (the extension is not included — it runs in Chrome):
@@ -133,11 +152,15 @@ cd extension
 npm run test          # jest
 npx playwright test    # E2E (needs backend + Redis running)
 npm run build          # build dist
+
+# Repo root — English-only guard (no root package.json, direct node command)
+node scripts/check-english.mjs
 ```
 
 ## API Docs
 
-The backend generates its own OpenAPI spec — visit `http://localhost:3000/docs` (Swagger UI).
+The backend generates its own OpenAPI spec — visit `http://localhost:3000/api` (Swagger UI),
+or `http://localhost:3000/api-json` for the raw document.
 
 ## License
 

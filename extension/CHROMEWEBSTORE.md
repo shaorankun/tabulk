@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Tabulk · Tab Session Manager
 
-> Last Updated: 2026-09-23
+> Last Updated: 2026-09-27
 
 ## Store Listing
 
@@ -24,7 +24,7 @@ Productivity
 Save and restore the browser's tab sessions to manage memory usage.
 
 **Primary Language** [REQUIRED]
-English (bilingual interface, Vietnamese supported)
+Vietnamese (bilingual interface, English supported) — Vietnamese is the default; switch to English in Settings → Language. The listing description below is in English for reviewers.
 
 ## Graphics & Assets
 
@@ -100,6 +100,7 @@ English (bilingual interface, Vietnamese supported)
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
 | 0.1.0 | 2026-09-23 | First release: snapshot/merge/restore, popup, manager, search, settings | Draft |
+| 0.2.0 | 2026-09-27 | Bilingual UI (Vietnamese default, English switchable in Settings); AI group split; tab move between groups | Draft |
 
 <!-- Status options: Draft | Submitted | In Review | Published | Rejected -->
 

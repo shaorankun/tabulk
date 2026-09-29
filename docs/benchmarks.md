@@ -74,6 +74,29 @@ Model `all-MiniLM-L6-v2`, Python 3.14 venv, CPU.
 
 > **Verified limitation**: vector search = **semantic**, NOT exact string matching — the query "topic 199" may return "topic 101" (distance 0.48) because MiniLM merges numeric tokens. To restore tabs by exact string, use GET session (match by title); vector search is meant for "grouping by topic".
 
+### Extension bundle — cost of the bilingual (vi/en) layer — measured 2026-09-27
+The i18n work (commit range `2e70f27` → `1bcc44c`) ships a second copy of every UI
+string, so the honest cost question is what that adds to the shipped extension. Measured
+by checking out the merge base in a scratch worktree, building both with the same Vite
+config, and summing `dist/assets/*.js`:
+
+| | base `2e70f27` | with i18n `1bcc44c` | delta |
+|---|---|---|---|
+| JS, raw | 186.57 kB | 200.17 kB | **+13.60 kB (+7.29%)** |
+| JS, gzip | 59.92 kB | 63.80 kB | **+3.88 kB (+6.48%)** |
+
+- The catalog source (`extension/src/shared/i18n/messages.ts`) is **13.53 kB raw**; the
+  whole `i18n/` directory is 32.59 kB including the provider, types, and English mirror.
+- **Caveat on attribution**: chunk boundaries moved, so this is not all catalog. The
+  build gained a `storage-*.js` chunk and the `styles-*.js` React vendor chunk grew
+  139.94 → 152.54 kB, so part of the delta is re-partitioning, not new strings. Treat
+  +3.88 kB gzip as the upper bound on the i18n feature's cost.
+- Runtime cost is a context read plus an object lookup per label — not measured, because
+  the bundle growth is the only number a reader can act on. The language switch itself is
+  a storage read + re-render, with no reload and no network call.
+- Backend, ai-service and database behaviour are **unchanged** by this work (comments,
+  docs, and test names only), so every benchmark above still stands unaltered.
+
 ---
 
 ## CV format (wording suggestions based on the numbers)
@@ -81,3 +104,5 @@ Model `all-MiniLM-L6-v2`, Python 3.14 venv, CPU.
 > "Implemented async job queue (BullMQ + Redis) reducing API response time by **X%** (___ms → ___ms) under 1000 concurrent users"
 
 > "Optimized vector similarity search with pgvector HNSW index, achieving **X%** query time reduction (___ms → ___ms) on 10k embeddings"
+
+> "Built a bilingual (vi/en) UI with a typed message catalog that makes a missing translation key a **compile error** rather than a runtime blank, at a cost of **+3.88 kB gzip (+6.5%)** bundle, enforced by a CI guard that fails the build on untranslated content"
