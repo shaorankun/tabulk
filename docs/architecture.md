@@ -56,8 +56,10 @@ flowchart LR
   other is therefore a **compile error**, not a runtime blank.
 - **A missing key at runtime falls back to `en`, then to the key string itself.** A
   visible `group.splitDone` beats an empty label when a bug ships.
-- **Minimal pluralisation**: a `{ one, other }` object selected by `count === 1`,
-  because only nine strings carry a count. No ICU engine.
+- **Minimal pluralisation**: a `{ one, other }` object selected by `count === 1`, applied to
+  the three of four count-carrying keys that need it (`popup.tabsCount`, `group.splitDone`,
+  `group.moveSubmit`; the fourth, `group.deleteConfirmMessage`, interpolates the number but
+  does not inflect). No ICU engine.
 - **Machine error codes are mapped to `error.*` keys**, with an unknown-code fallback to
   the raw code. This removes a real defect the migration fixed: icon buttons had English
   `aria-label`/`title` next to Vietnamese visible text, so a screen-reader user heard a

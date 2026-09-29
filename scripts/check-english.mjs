@@ -75,7 +75,23 @@ const ALLOW_LINES = new Map([
   ['ai-service/worker.py::Xử lý tối đa N job', 'CLI help text'],
   ['ai-service/tests/integration_smoke.py::search không trả tab', 'smoke-test failure output'],
   ['ai-service/tests/test_worker_callback.py::backend đang restart', 'test fixture string'],
-  ['ai-service/tests/test_clustering.py::', 'tokenizer test data — must be Vietnamese to be tokenized'],
+  // test_clustering.py is NOT recognised as a test file by isTestFile (that matches
+  // `.test.ts`/`.spec.ts` only), so it is scanned line by line. These are the
+  // tokenizer fixtures: the Vietnamese IS the input under test, since the point of
+  // these tests is accented-Vietnamese tokenization. One entry per line, deliberately
+  // - an empty or shared substring here would exempt the whole file, which is the bug
+  // the previous round of this file shipped.
+  ['ai-service/tests/test_clustering.py::tokenize("Hướng dẫn NestJS guard")', 'tokenizer fixture input'],
+  ['ai-service/tests/test_clustering.py::assert "hướng" in toks', 'tokenizer fixture assertion'],
+  ['ai-service/tests/test_clustering.py::assert "dẫn" in toks', 'tokenizer fixture assertion'],
+  ['ai-service/tests/test_clustering.py::tokenize("cách học NestJS cho người mới")', 'stopword tokenizer fixture input'],
+  ['ai-service/tests/test_clustering.py::assert "cách" not in toks', 'stopword fixture assertion'],
+  ['ai-service/tests/test_clustering.py::assert "người" not in toks', 'stopword fixture assertion'],
+  ['ai-service/tests/test_clustering.py::assert "mới" not in toks', 'stopword fixture assertion'],
+  ['ai-service/tests/test_clustering.py::assert "học" in toks', 'stopword fixture assertion'],
+  ['ai-service/tests/test_clustering.py::"Công nghệ mới", "Công nghệ AI"', 'suggest_names fixture titles'],
+  ['ai-service/tests/test_clustering.py::assert "hướng" in names[0]', 'suggest_names fixture assertion'],
+  ['ai-service/tests/test_clustering.py::assert "công" in names[1]', 'suggest_names fixture assertion'],
 
   // "Tach N" is the fallback group name the code actually emits (see the
   // messages.ts group.splitName fallback), quoted here as the expected value.
@@ -136,12 +152,31 @@ const TEST_NAME_RE = /\b(?:it|test|describe)(?:\.\w+)*\s*\(\s*(['"`])/;
 const COMMENT_RE = /^\s*(?:\/\/|\/\*|\*|#)/;
 
 // A line is a comment position if it opens a comment, or if it has a comment
-// marker after its last string literal — that is what catches a trailing comment
+// marker outside every string literal - that is what catches a trailing comment
 // on a line of code.
+//
+// The previous version searched after the LAST quote on the line, so any quote
+// character inside the comment defeated it: `// don't touch`, `// see 'x'`,
+// `// mark as "pending"` and backtick-quoted identifiers were all invisible. This
+// walks the line once tracking quote state instead, so the marker is only honoured
+// when it is genuinely outside a literal.
 const isComment = (line) => {
   if (COMMENT_RE.test(line)) return true;
-  const lastQuote = Math.max(line.lastIndexOf("'"), line.lastIndexOf('"'), line.lastIndexOf('`'));
-  return /(\/\/|#)/.test(lastQuote === -1 ? line : line.slice(lastQuote + 1));
+  let quote = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      quote = c;
+      continue;
+    }
+    if (c === '/' && line[i + 1] === '/') return true;
+    if (c === '#') return true;
+  }
+  return false;
 };
 
 // Romanized Vietnamese that no English test name is likely to contain.
@@ -165,41 +200,56 @@ const ROMANIZED_VI = [
 ];
 
 for (const file of files) {
-  let text;
+  let buf;
   try {
-    text = readFileSync(join(ROOT, file), 'utf8');
+    buf = readFileSync(join(ROOT, file));
   } catch {
     continue; // binary or unreadable
   }
+  // Decoding a binary file as UTF-8 never throws, it produces U+FFFD, and one of those
+  // can match VI_RE by chance. This matters now that untracked files are scanned: a
+  // local model file, .sqlite, or .zip that is not gitignored would be decoded and
+  // flagged. A NUL byte in the first 8 KiB is the cheapest reliable "not text" test.
+  const head = buf.subarray(0, 8192);
+  if (head.includes(0)) continue;
+  const text = buf.toString('utf8');
 
   const lines = text.split('\n');
   let hits;
 
-  // Which lines hold a test name. Most names sit on the line that opens the call,
-  // but a table-driven one does not:
-  //     it.each([...])(
-  //       'a name', ...)
-  // TEST_NAME_RE needs a quote right after `(`, so it cannot match that opener.
-  // Detect openers separately and walk the paren balance to find the name lines.
+  // Which lines hold a test name. Three shapes cover the real formats, and none of
+  // them needs paren counting:
+  //
+  //   1. `it('name', ...)` / `test('name'` / `describe('name'`  - a string right
+  //      after the opening paren. This is TEST_NAME_RE.
+  //   2. `it.each([...])(\n  'name', ...)` - the opener's paren is still open, so the
+  //      name starts one of the next few lines.
+  //   3. `])('name', ...)` - a table form whose closing bracket and the name share a
+  //      line. NOTE this line contains no `it`/`test`/`describe`, so TEST_NAME_RE
+  //      cannot match it; it is matched on shape alone.
+  //
+  // A paren-balance walk was tried for (2) and is wrong in both directions. Walking
+  // forward from `it.each([['a']])('name', () => {` never sees the closer on that
+  // line, so it marks the whole test body as name lines and a vi-locale it.each
+  // false-positives. Walking from a table line holding `)` - `['smile :)', 1]` - drives
+  // the depth to zero early and stops BEFORE the name, so the name is never checked.
+  // Both were reproduced. Matching by shape has no such failure mode.
   const OPENER_RE = /\b(?:it|test|describe)(?:\.\w+)*\s*\(/;
+  // A name that follows a call rather than an opener: `])(`, `)('`, the single-line
+  // `it.each([...])('name')` form, and the table form's own closing line.
+  const CALL_NAME_RE = /\)\s*\(\s*['"`]/;
   const nameLines = new Set();
   for (let i = 0; i < lines.length; i++) {
-    const m = OPENER_RE.exec(lines[i]);
-    if (!m) continue;
-    nameLines.add(i);
-    // The name is on this line when a string follows the paren. If none does
-    // (the table form `it.each([...])(`), walk the paren balance forward. Never walk
-    // otherwise: a plain `it('name', () => {` stays unbalanced until the end of the
-    // whole test body, and walking from it would mark every assertion as a name.
-    if (TEST_NAME_RE.test(lines[i])) continue;
-    // Count from the match START, not after it: `m[0]` already consumed the
-    // `it.each(` paren, and slicing past it loses the one bracket that decides
-    // whether the call is still open.
-    const rest = lines[i].slice(m.index);
-    let depth = (rest.match(/\(/g) || []).length - (rest.match(/\)/g) || []).length;
-    for (let j = i + 1; depth > 0 && j < lines.length; j++) {
-      nameLines.add(j);
-      depth += (lines[j].match(/\(/g) || []).length - (lines[j].match(/\)/g) || []).length;
+    const line = lines[i];
+    if (TEST_NAME_RE.test(line) || CALL_NAME_RE.test(line)) {
+      nameLines.add(i);
+      continue;
+    }
+    if (!OPENER_RE.test(line)) continue;
+    for (let j = i + 1; j < lines.length && j <= i + 6; j++) {
+      if (!lines[j].trim()) continue;
+      if (/^\s*['"`]/.test(lines[j]) || CALL_NAME_RE.test(lines[j])) nameLines.add(j);
+      break;
     }
   }
 

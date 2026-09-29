@@ -5,8 +5,10 @@
 //   - a rule must still PASS on clean English (a guard that over-fires trains people
 //     to reach for the allowlist, which is worse than missing a name)
 //
-// Each case mutates a tracked file, runs the guard, and restores in a `finally`, so
-// an interrupt cannot leave Vietnamese appended to the tree.
+// Each case mutates a tracked file, runs the guard, and restores in a `finally`, so a
+// THROWN error cannot leave Vietnamese appended to the tree. It is not a signal handler:
+// a real Ctrl-C will still leave the mutations behind (git checkout / `git clean -f` the
+// probe file to recover). The untracked probe is removed in the same finally.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -50,9 +52,40 @@ const cases = [
     expect: 1,
   },
   {
+    // Regression: the paren-balance walk this replaced counted the `)` in a table
+    // string, hit zero, and stopped before ever reaching the name line.
+    name: 'it.each NAME is caught even when the table holds a ")"',
+    file: 'extension/src/manager/App.test.tsx',
+    text: "it.each([\n  ['smile :)', 1],\n])('gửi CAPTURE_NOW', () => {});",
+    expect: 1,
+  },
+  {
+    // Regression: the same walk never closed on the opener line, so it marked the
+    // whole test body as name lines. A vi-locale it.each must NOT be flagged.
+    name: 'POSITIVE: an it.each body is not treated as a test name',
+    file: 'extension/src/manager/App.test.tsx',
+    text: "it.each([['a']])('clean english name', () => {\n  expect(1).toBe(1);\n  const done = 'nothing to see';\n});",
+    expect: 0,
+  },
+  {
     name: 'trailing comment on a code line in a test file fails',
     file: 'extension/src/manager/App.test.tsx',
     text: "  const x = 1; // hủy thao tác",
+    expect: 1,
+  },
+  {
+    // Regression: isComment used to look only AFTER the last quote on the line, so
+    // any quote character inside the comment hid it. All three of these were
+    // invisible before this fix.
+    name: 'a trailing comment containing an apostrophe still fails',
+    file: 'extension/src/manager/App.test.tsx',
+    text: "  const x = 1; // don't hủy this",
+    expect: 1,
+  },
+  {
+    name: 'a trailing comment containing quotes still fails',
+    file: 'extension/src/manager/App.test.tsx',
+    text: '  const x = 1; // see \'restoreStyle\' before hủy',
     expect: 1,
   },
   {
@@ -86,6 +119,24 @@ const cases = [
     expect: 1,
   },
   {
+    // Regression: this file's allowlist entry was `file::` with an EMPTY substring,
+    // and `'anything'.includes('')` is always true - so all 128 lines were exempt
+    // while the commit message claimed the whole-file hole had been closed.
+    name: 'a new comment cannot hide behind a tokenizer-fixture allowlist entry',
+    file: 'ai-service/tests/test_clustering.py',
+    text: '# chú thích tiếng Việt mới',
+    expect: 1,
+  },
+  {
+    // A .py test file is not matched by isTestFile (that covers .test.ts/.spec.ts),
+    // so it takes the non-test branch: full diacritic scan, no romanized net.
+    // Known limitation, asserted here so a future change to that is deliberate.
+    name: 'a new accented comment cannot hide behind a tokenizer-fixture entry',
+    file: 'ai-service/tests/test_clustering.py',
+    text: 'def test_huong_dan():\n    pass  # hướng dẫn tiếng Việt',
+    expect: 1,
+  },
+  {
     name: 'an UNTRACKED file with Vietnamese fails (blind without ls-files --others)',
     file: 'docs/guard-probe-untracked.md',
     text: 'Một dòng tiếng Việt trong file chưa git add.',
@@ -110,7 +161,8 @@ const cases = [
       "  it('keeps ten tabs after restore', () => {});",
       "  it('may restore a closed tab', () => {});",
       "  it('bridges the gap between sessions', () => {});",
-      "  it('caps the restore batch size', () => {});",
+      // `cap` is a word-boundary match, so "caps" never exercised the removal.
+      "  it('cap the restore batch size at ten', () => {});",
     ].join('\n'),
     expect: 0,
   },

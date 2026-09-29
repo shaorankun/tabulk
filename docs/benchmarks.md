@@ -85,13 +85,34 @@ config, and summing `dist/assets/*.js`:
 | JS, raw | 186.57 kB | 200.17 kB | **+13.60 kB (+7.29%)** |
 | JS, gzip | 59.92 kB | 63.80 kB | **+3.88 kB (+6.48%)** |
 
-- The catalog source (`extension/src/shared/i18n/messages.ts`) is **13.61 kB raw** and
-  holds 118 keys. The `i18n/` directory is **19.97 kB** excluding tests, **35.74 kB**
-  including them — quote the source figure, not the total.
-- **Caveat on attribution**: chunk boundaries moved, so this is not all catalog. The
-  build gained a `storage-*.js` chunk and the `styles-*.js` React vendor chunk grew
-  139.94 → 152.54 kB, so part of the delta is re-partitioning, not new strings. Treat
-  +3.88 kB gzip as the upper bound on the i18n feature's cost.
+**Read the second table before quoting the first.** Almost none of the +13.60 kB raw is
+the catalog. The React vendor chunk moved out of the entry chunk and re-partitioned:
+
+| chunk | base | with i18n | delta |
+|---|---|---|---|
+| `styles-*.js` (React vendor) | 139.94 kB | 152.54 kB | **+12.60 kB** |
+| everything else | 46.63 kB | 47.63 kB | **+1.00 kB** |
+
+So **~1 kB raw is attributable to i18n**; the remaining +12.60 kB is a code-split
+boundary that moved, not new strings. The gzip delta (+3.88 kB) is the number to quote,
+and even that is an upper bound. Headline the feature as **+3.88 kB gzip / ~1 kB raw**.
+
+Catalog size, on one consistent basis — **committed git blob bytes** (`git cat-file -s`),
+which does not shift with `core.autocrlf` the way on-disk sizes do:
+
+| | bytes | kB |
+|---|---|---|
+| `messages.ts` (both catalogs, 118 keys) | 13,655 | 13.33 |
+| `i18n/` source, excluding tests (4 files) | 20,040 | 19.57 |
+| `i18n/` including tests (9 files) | 36,107 | 35.26 |
+
+Quote the blob figures above. On-disk sizes under this repo's `autocrlf=true` come out
+~7% larger and will not match, which is exactly how the first draft of this section
+ended up quoting two numbers that were both wrong.
+
+- **Caveat on reproducibility**: the table is labelled at `1bcc44c` because that is what
+  was built. HEAD measures **204.47 kB raw / 65.36 kB gzip** — the ~4 kB difference comes
+  from the re-partitioning above, not from the ~90 bytes the catalog gained since.
 - Runtime cost is a context read plus an object lookup per label — not measured, because
   the bundle growth is the only number a reader can act on. The language switch itself is
   a storage read + re-render, with no reload and no network call.
