@@ -37,10 +37,10 @@ const SKIP_EXACT = new Set(['extension/src/shared/i18n/messages.ts']);
 SKIP_EXACT.add('scripts/check-english.mjs');
 SKIP_EXACT.add('scripts/check-english.test.mjs');
 
-// Vietnamese that is deliberate in EVERY line of the file. Only 3 files qualify;
-// everything else must use a line-scoped ALLOW_LINES entry below, because a
-// whole-file entry silences the file and lets a NEW untranslated comment hide
-// behind an old legitimate one.
+// Vietnamese that is deliberate in EVERY line of the file. Only 2 files qualify
+// (docs/superpowers/ and ai-service/services/clustering.py); everything else must use a
+// line-scoped ALLOW_LINES entry below, because a whole-file entry silences the file and
+// lets a NEW untranslated comment hide behind an old legitimate one.
 const ALLOWLIST = new Map([
   // Historical plan/spec archive. The Vietnamese that remains here is subject
   // matter, not missed prose: quoted UI strings under discussion, Vietnamese
@@ -209,10 +209,22 @@ const isComment = (line) => {
 // The positive-control cases in check-english.test.mjs keep this honest in the
 // other direction: they assert these must still be caught, and that clean English
 // must still pass.
+// Second net: the diacritic scan is blind to romanized Vietnamese ("tach ra 2 nhom"),
+// so standalone romanized Vietnamese words are matched on word boundaries in test
+// NAMES only. Comments and non-test files do not use this list - there it would false-
+// positive on ordinary prose.
+//
+// Every entry must be a word that is NOT also ordinary English. `them` and `hang` were
+// here and both were verified false positives ("it('removes them from the group')" was
+// flagged), so they are gone; the self-test pins them as passing names. The cost is
+// accepted knowingly: a test name using `them`/`hang` as Vietnamese slips through, and
+// that is strictly better than rejecting correct English, because the reviewer of a
+// false positive loses trust in the whole guard. The other 58 entries were checked
+// against English usage and still fire on real romanized Vietnamese.
 const ROMANIZED_VI = [
-  'theo', 'khi', 'khong', 'duoc', 'chua', 'nay', 'voi', 'vao', 'cua', 'them', 'xoa',
+  'theo', 'khi', 'khong', 'duoc', 'chua', 'nay', 'voi', 'vao', 'cua', 'xoa',
   'luu', 'mo', 'dong', 'giu', 'moi', 'chon', 'nhom', 'phien', 'nhat', 'tach',
-  'hoan', 'tat', 'hien', 'huong', 'dung', 'nhan', 'hang', 'muc', 'danh', 'sach',
+  'hoan', 'tat', 'hien', 'huong', 'dung', 'nhan', 'muc', 'danh', 'sach',
   'bam', 'thay', 'doi', 'chuyen', 'ghi', 'nho', 'phuc', 'hoi', 'ket', 'qua', 'canh',
   'bao', 'thanh', 'cong', 'xac', 'huy', 'giay', 'goi', 'tu', 'tim',
   'tien', 'hanh', 'chay', 'chinh', 'tao', 'ra', 'bi', 'loi', 'neu',
@@ -285,6 +297,20 @@ for (const file of files) {
     if (!/^\s*['"`]/.test(line)) continue;
     for (let p = i - 1; p >= 0; p--) {
       if (!lines[p].trim()) continue;
+      // Step over blank lines AND whole-line comments, but stop at the first real code
+      // line. A comment belongs to the construct it is attached to, so
+      //   it.each([...])(
+      //     // what this table covers
+      //     'name', ...)
+      // is still a test-name position. Skipping only blanks was round 4's hole: the
+      // comment broke the walk, the name was never added to nameLines, and BOTH nets
+      // (diacritic and ROMANIZED_VI) went blind at once.
+      //
+      // Only a comment that is the FIRST token on the line is skipped, not a trailing
+      // comment: `const x = 1; // note` is real code, and treating it as skippable
+      // would let the walk climb into the enclosing `it(` and mark the next bare string
+      // literal as a test name.
+      if (/^\s*(?:\/\/|\/\*|\*)/.test(lines[p])) continue;
       if (OPENER_RE.test(lines[p]) || TABLE_CLOSE_RE.test(lines[p])) nameLines.add(i);
       break;
     }

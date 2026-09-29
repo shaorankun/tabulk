@@ -24,7 +24,8 @@
 - **Icon paths in the manifest must point at real files** — only declare `icons` when the file already exists in `public/icons/`.
 - **All code, comments and test names are English.** Only the strings in
   `src/shared/i18n/messages.ts` are Vietnamese (the default locale); verify with
-  `node ../scripts/check-english.mjs` from the repo root.
+  `node scripts/check-english.mjs` from the repo root (or `node ../scripts/check-english.mjs`
+  from this directory — the path depends on the cwd, the script does not).
 
 ## Testing
 

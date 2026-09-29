@@ -70,9 +70,36 @@ const cases = [
     expect: 1,
   },
   {
-    name: 'POSITIVE: an it.each body is not treated as a test name',
+    // The other half of the same rule: assertion data that merely CONTINUES a call
+    // must not be marked, or legitimate vi-locale assertions in a test file fail.
+    name: 'POSITIVE: a multi-line assertion is not treated as a test name',
     file: 'extension/src/manager/App.test.tsx',
-    text: "it.each([['a']])('clean english name', () => {\n  expect(1).toBe(1);\n  const done = 'nothing to see';\n});",
+    text: "it('renders a label', () => {\n  expect(node.textContent).toBe(\n    'Chế độ capture (Capture mode)',\n  );\n});",
+    expect: 0,
+  },
+  {
+    // Regression: the backward walk used to stop at the first non-blank line, so a
+    // comment between the opener and the name broke the chain and the name was never
+    // scanned - defeating BOTH nets at once, diacritic and romanized.
+    name: 'it.each NAME is caught when a comment sits between the closer and the name',
+    file: 'extension/src/manager/App.test.tsx',
+    text: "it.each([\n  ['a', 1],\n])(\n  // every row is a sendable message\n  'gửi CAPTURE_NOW', () => {});",
+    expect: 1,
+  },
+  {
+    name: 'a plain it() NAME is caught when a comment sits between the opener and the name',
+    file: 'extension/src/manager/App.test.tsx',
+    text: "it(\n  // ten ten\n  'gửi CAPTURE_NOW', () => {});",
+    expect: 1,
+  },
+  {
+    // The mirror of the case above, and the reason the skip is restricted to a comment
+    // that is the FIRST token on its line. A trailing comment is real code, so the
+    // walk must stop there; if it climbed past, the next bare string literal in the
+    // body would be misread as a test name and this would fail.
+    name: 'POSITIVE: a bare string after a trailing comment is not a test name',
+    file: 'extension/src/manager/App.test.tsx',
+    text: "it('renders a label', () => {\n  const x = 1; // note\n  const label = 'not a test name';\n  expect(label).toBe('not a test name');\n});",
     expect: 0,
   },
   {
@@ -207,6 +234,9 @@ const cases = [
 
   // --- positive controls: ordinary English test names must NOT be rejected ---
   {
+    // Round 4: `them` and `hang` survived the round-1 sweep of this list and were
+    // still false-positiving on ordinary English. Both are pinned here so a future
+    // re-add is a deliberate, visible change.
     name: 'POSITIVE: English names using to-be-removed romanized words pass',
     file: 'extension/src/manager/App.test.tsx',
     text: [
@@ -216,8 +246,22 @@ const cases = [
       "  it('bridges the gap between sessions', () => {});",
       // `cap` is a word-boundary match, so "caps" never exercised the removal.
       "  it('cap the restore batch size at ten', () => {});",
+      "  it('removes them from the group', () => {});",
+      "  it('does not hang on an empty session', () => {});",
     ].join('\n'),
     expect: 0,
+  },
+  {
+    // The mirror of the case above, so removing the two words cannot be mistaken for
+    // disabling the net: the words that are NOT English must still be caught.
+    name: 'the romanized-Vietnamese net still fires after those removals',
+    file: 'extension/src/manager/App.test.tsx',
+    text: [
+      "  it('tach ra 2 nhom', () => {});",
+      "  it('xoa nhom sau khi dong', () => {});",
+      "  it('chua hien thi phan trang', () => {});",
+    ].join('\n'),
+    expect: 1,
   },
   {
     name: 'POSITIVE: assorted real English test names pass',

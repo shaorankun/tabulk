@@ -23,7 +23,8 @@ long-term (that is `backend/`'s job); there is no session/group business logic h
 
 ## Conventions
 - **All code, comments, docstrings and test names are English.** Verify with
-  `node ../scripts/check-english.mjs` from the repo root.
+  `node scripts/check-english.mjs` from the repo root (or `node ../scripts/check-english.mjs`
+  from this directory — the path depends on the cwd, the script does not).
 
 ## Testing
 - pytest for `services/` + `worker.parse_job`/`build_text` (business logic, mocked model) — run:

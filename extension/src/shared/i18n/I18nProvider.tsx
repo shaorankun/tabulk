@@ -44,8 +44,11 @@ export function I18nProvider({ children, fallback }: I18nProviderProps) {
     if (lang) document.documentElement.lang = lang;
   }, [lang]);
 
-  // Nothing localized may paint before the language is known, otherwise an English user
-  // sees one Vietnamese frame. The caller's own loading UI belongs in `fallback`.
+  // While the language is unknown, render `fallback` INSTEAD of the provider, so no
+  // localized subtree paints under a guessed locale. Be precise about what this does and
+  // does not achieve: `fallback` is still outside the provider, so a fallback that calls
+  // useI18n() reads the DEFAULT locale (vi). If the fallback must speak the user's real
+  // language, it has to wait for `lang` instead.
   if (lang === null) return <>{fallback ?? null}</>;
 
   const value: I18nValue = { lang, t: (key, params) => translate(lang, key, params) };

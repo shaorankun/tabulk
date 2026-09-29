@@ -38,7 +38,7 @@ Settings → Language. Switching re-renders in place, with no page reload.
 
 ```mermaid
 flowchart LR
-    SEL[Settings.lang] --> STORE[(chrome.storage.local)]
+    SEL[Settings.lang] --> STORE[(chrome.storage.sync)]
     STORE --> PROVIDER[I18nProvider<br/>reads + subscribes]
     PROVIDER --> CATALOG[shared/i18n/messages.ts]
     CATALOG --> UI[Popup + Manager]
@@ -94,10 +94,16 @@ change, which this work deliberately did not make.
   `x-internal-key` to match `INTERNAL_API_KEY` (env) → returns 403 if wrong. AI service callbacks must
   carry this header. This protects the internal endpoints from outside clients holding a valid JWT.
 - **All project-owned content is English** (comments, test names, docs); Vietnamese survives only in
-  the i18n catalog and in deliberately exempted data files. Enforced by
+  the i18n catalog and in deliberately exempted data files. Checked by
   `node scripts/check-english.mjs` — the only thing that keeps the claim machine-checkable
   instead of an assertion. Note there is no root `package.json`, so this is a direct `node`
   command, not an npm script.
+  **Its real scope, stated honestly:** a diacritic scan, plus a romanized-Vietnamese word net
+  in test *names* only. So it catches Vietnamese with diacritics everywhere (`.ts`, `.py`,
+  `.md`, tracked and untracked), and romanized Vietnamese in test names. It does **not** catch
+  romanized Vietnamese in a comment, in a non-test source file, or in a markdown doc — that
+  text has to stay honest by review. `scripts/check-english.test.mjs` asserts each rule can
+  still fail, because a guard that cannot fail is a no-op.
 
 ## Open decisions
 

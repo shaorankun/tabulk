@@ -20,7 +20,8 @@ Spring Boot equivalent: each module here is like a domain package (`@Module` ~ p
 
 ## Conventions
 - **All code, comments and test names are English.** Verify with
-  `node ../scripts/check-english.mjs` from the repo root.
+  `node scripts/check-english.mjs` from the repo root (or `node ../scripts/check-english.mjs`
+  from this directory — the path depends on the cwd, the script does not).
 
 ## Testing
 - Unit tests: **Vitest** (config `vitest.config.ts`, `*.spec.ts` files under `src/`),

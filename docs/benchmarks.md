@@ -121,16 +121,19 @@ growth that does not exist; both were measurement errors, and a character-count-
 confusion was the second of them.
 
 Catalog size, on one consistent basis — **committed git blob bytes** (`git cat-file -s`),
-which does not shift with `core.autocrlf` the way on-disk sizes do:
+which does not shift with `core.autocrlf` the way on-disk sizes do. Measured at `bc3f5e9`;
+re-measure rather than trusting a stale figure:
 
 | | bytes | kB |
 |---|---|---|
 | `messages.ts` (both catalogs, 118 keys) | 13,655 | 13.33 |
 | `i18n/` source, excluding tests (4 files) | 20,040 | 19.57 |
-| `i18n/` including tests (9 files) | 36,107 | 35.26 |
+| `i18n/` including tests (9 files) | 36,278 | 35.43 |
 
-Quote the blob figures above. On-disk sizes under this repo's `autocrlf=true` come out ~7%
-larger and will not match, which is the other way these numbers went wrong.
+Quote the blob figures above. On-disk sizes under this repo's `autocrlf=true` come out
+**2.2% larger** — CRLF adds one byte per line, so the overhead scales with line count and
+is nearly flat across these files. A "7% larger" claim in an earlier draft of this section
+was simply wrong.
 
 - Runtime cost is a context read plus an object lookup per label — not measured, because
   the bundle growth is the only number a reader can act on. The language switch itself is
@@ -146,4 +149,4 @@ larger and will not match, which is the other way these numbers went wrong.
 
 > "Optimized vector similarity search with pgvector HNSW index, achieving **X%** query time reduction (___ms → ___ms) on 10k embeddings"
 
-> "Built a bilingual (vi/en) UI with a typed message catalog that makes a missing translation key a **compile error** rather than a runtime blank, at a cost of **+3.88 kB gzip (+6.5%)** bundle, enforced by a CI guard that fails the build on untranslated content"
+> "Built a bilingual (vi/en) UI with a typed message catalog that makes a missing translation key a **compile error** rather than a runtime blank, at a cost of **+3.84 kB gzip (+6.40%)** bundle, enforced by a CI guard that fails the build on untranslated content"
