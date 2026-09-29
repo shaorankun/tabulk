@@ -5,7 +5,11 @@ export type Params = Record<string, string | number>;
 export function interpolate(template: string, params?: Params): string {
   if (!params) return template;
   return template.replace(/\{(\w+)\}/g, (match, token: string) =>
-    token in params ? String(params[token]) : match,
+    // hasOwnProperty, not `in`: `in` walks the prototype chain, so a template
+    // containing {toString} would render `function toString() { [native code] }`.
+    // The lookup paths below were hardened against this twice already
+    // (553bcd4, bcfcff4); this was the third instance left unfixed.
+    Object.prototype.hasOwnProperty.call(params, token) ? String(params[token]) : match,
   );
 }
 
@@ -21,7 +25,16 @@ function pick(value: MessageValue, params?: Params): string {
   return params?.count === 1 ? value.one : value.other;
 }
 
-/** Fourth argument exists so tests can inject a catalog that is missing a key. */
+/**
+ * Fourth argument exists so tests can inject a catalog that is missing a key.
+ *
+ * The `?? lookup(en, key)` fallthrough is defensive, not live: `vi` is statically
+ * complete (`Record<MessageKey, MessageValue>` makes a gap a compile error) and
+ * when `lang === 'en'` the catalog already IS `en`. It only executes via the test
+ * override. Kept because it is cheap insurance against a catalog being loaded at
+ * runtime later, and because the architecture doc advertises the en-then-key
+ * fallback — remove both together if you delete it.
+ */
 export function resolve(
   lang: Lang,
   key: string,

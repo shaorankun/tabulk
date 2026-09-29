@@ -71,9 +71,9 @@ export function QuickActions({ state }: { state: StatePayload }) {
     <div className="quick-actions">
       {lastSyncAt === null && <span className="badge bad">{t('popup.notSynced')}</span>}
       <button className="primary" disabled={syncing} onClick={() => void handleSyncNow()}>{syncing ? t('popup.syncing') : t('popup.syncNow')}</button>
-      <button onClick={() => void handleRestore()}>Restore missing</button>
-      <button onClick={() => void handleCloseToSave()}>Close-to-save</button>
-      <button onClick={() => send({ type: 'OPEN_MANAGER' })}>Open manager</button>
+      <button onClick={() => void handleRestore()}>{t('popup.restoreMissing')}</button>
+      <button onClick={() => void handleCloseToSave()}>{t('popup.closeToSave')}</button>
+      <button onClick={() => send({ type: 'OPEN_MANAGER' })}>{t('popup.openManager')}</button>
     </div>
   );
 }

@@ -77,3 +77,19 @@ describe('catalog parity', () => {
     }
   });
 });
+
+describe('interpolate does not read the prototype chain', () => {
+  // `token in params` would substitute Object.prototype members. The lookup paths
+  // were hardened against this twice; interpolate is the third place it can happen.
+  it('leaves an inherited property as an unreplaced token', () => {
+    expect(interpolate('Delete "{toString}"', {})).toBe('Delete "{toString}"');
+  });
+
+  it('leaves __proto__ and constructor unreplaced', () => {
+    expect(interpolate('x {__proto__} y {constructor}', {})).toBe('x {__proto__} y {constructor}');
+  });
+
+  it('still substitutes an own property of the same name', () => {
+    expect(interpolate('Deleted {toString}', { toString: 'the row' })).toBe('Deleted the row');
+  });
+});

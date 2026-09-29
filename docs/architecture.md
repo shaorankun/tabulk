@@ -48,14 +48,14 @@ flowchart LR
   not `chrome.i18n`. The `chrome.i18n` API surface is exactly `getMessage`,
   `getAcceptLanguages`, `getUILanguage` — **there is no setter**. The resolved locale
   is the browser's UI language, so it cannot express "the user picked English on a
-  Vietnamese browser". A library is also unjustified for ~110 strings.
+  Vietnamese browser". A library is also unjustified for 118 strings.
 - **The catalog is the single source of user-facing text.** It is the only project file
   that is allowed to contain Vietnamese; `scripts/check-english.mjs` enforces that.
 - **`en` is the source of truth and is declared `as const`**, while `vi` is typed
   `Record<MessageKey, MessageValue>`. A key present in one catalog and missing from the
   other is therefore a **compile error**, not a runtime blank.
 - **A missing key at runtime falls back to `en`, then to the key string itself.** A
-  visible `group.split.done` beats an empty label when a bug ships.
+  visible `group.splitDone` beats an empty label when a bug ships.
 - **Minimal pluralisation**: a `{ one, other }` object selected by `count === 1`,
   because only nine strings carry a count. No ICU engine.
 - **Machine error codes are mapped to `error.*` keys**, with an unknown-code fallback to

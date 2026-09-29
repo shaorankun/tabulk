@@ -27,10 +27,10 @@ export function AuthForm() {
       }}
     >
       <label>
-        Email
+        {t('auth.email')}
         <input
           type="email"
-          aria-label="Email"
+          aria-label={t('auth.email')}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required

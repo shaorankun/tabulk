@@ -10,8 +10,8 @@ export interface I18nValue {
 }
 
 // The default context is a working Vietnamese translator, so any component can call
-// useI18n() without a provider above it. That is what lets the 177 existing component
-// tests keep rendering components in isolation.
+// useI18n() without a provider above it. That is what lets the pre-existing
+// component tests keep rendering components in isolation, unmounted and unwrapped.
 const I18nContext = createContext<I18nValue>({
   lang: 'vi',
   t: (key, params) => translate('vi', key, params),

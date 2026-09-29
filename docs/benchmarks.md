@@ -85,8 +85,9 @@ config, and summing `dist/assets/*.js`:
 | JS, raw | 186.57 kB | 200.17 kB | **+13.60 kB (+7.29%)** |
 | JS, gzip | 59.92 kB | 63.80 kB | **+3.88 kB (+6.48%)** |
 
-- The catalog source (`extension/src/shared/i18n/messages.ts`) is **13.53 kB raw**; the
-  whole `i18n/` directory is 32.59 kB including the provider, types, and English mirror.
+- The catalog source (`extension/src/shared/i18n/messages.ts`) is **13.61 kB raw** and
+  holds 118 keys. The `i18n/` directory is **19.97 kB** excluding tests, **35.74 kB**
+  including them — quote the source figure, not the total.
 - **Caveat on attribution**: chunk boundaries moved, so this is not all catalog. The
   build gained a `storage-*.js` chunk and the `styles-*.js` React vendor chunk grew
   139.94 → 152.54 kB, so part of the delta is re-partitioning, not new strings. Treat
