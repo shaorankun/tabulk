@@ -15,7 +15,7 @@ describe('Search (e2e)', () => {
   let seededTabId: string;
   const uid = Date.now();
 
-  // Mock AI service /embed - không cần ai-service chạy
+  // Mock AI service /embed - no need for ai-service to be running
   const mockHttp = {
     post: () => of({ data: { vector: Array.from({ length: 384 }, () => Math.random()) } }),
   };
@@ -51,8 +51,8 @@ describe('Search (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ name: 'G' });
 
-    // Seed tab trực tiếp qua Prisma (KHÔNG qua POST /groups/:id/tabs) để không
-    // enqueue job embed — worker thật (docker compose) sẽ embed nếu dùng HTTP.
+    // Seed the tab directly through Prisma (NOT via POST /groups/:id/tabs) so that no
+    // embed job is enqueued — the real worker (docker compose) would embed it if we used HTTP.
     const t1 = await prisma.tab.create({
       data: { title: 'YouTube', url: 'https://youtube.com', groupId: grp.body.id },
       select: { id: true },
@@ -63,7 +63,8 @@ describe('Search (e2e)', () => {
       data: { title: 'Pending tab', url: 'https://pending.example.com', groupId: grp.body.id },
     });
 
-    // Tab có embedding (seed vector trực tiếp) + tab chưa embed (null -> phải bị skip)
+    // A tab with an embedding (vector seeded directly) + a tab not yet embedded
+    // (null -> must be skipped)
     await prisma.$executeRaw`
       UPDATE "Tab" SET embedding = ${`[${Array.from({ length: 384 }, () => 0.1).join(',')}]`}::vector
       WHERE id = ${seededTabId}
@@ -74,7 +75,7 @@ describe('Search (e2e)', () => {
     await app.close();
   });
 
-  it('200 + danh sách tab có distance, skip tab chưa embed', async () => {
+  it('200 + list of tabs with distance, skips tabs not yet embedded', async () => {
     const res = await request(app.getHttpServer())
       .get(`/sessions/${sessionId}/search`)
       .set('Authorization', `Bearer ${token}`)
@@ -87,7 +88,7 @@ describe('Search (e2e)', () => {
     expect(typeof res.body[0].distance).toBe('number');
   });
 
-  it('403 khi search session của user khác', () => {
+  it('403 when searching another user\'s session', () => {
     return request(app.getHttpServer())
       .get(`/sessions/${sessionId}/search`)
       .set('Authorization', `Bearer ${otherToken}`)
@@ -95,14 +96,14 @@ describe('Search (e2e)', () => {
       .expect(403);
   });
 
-  it('400 khi thiếu query q', () => {
+  it('400 when the q query param is missing', () => {
     return request(app.getHttpServer())
       .get(`/sessions/${sessionId}/search`)
       .set('Authorization', `Bearer ${token}`)
       .expect(400);
   });
 
-  it('404 khi session không tồn tại', () => {
+  it('404 when the session does not exist', () => {
     return request(app.getHttpServer())
       .get('/sessions/nonexistent-id/search')
       .set('Authorization', `Bearer ${token}`)

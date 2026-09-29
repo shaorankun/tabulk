@@ -47,7 +47,7 @@ describe('Tabs (e2e)', () => {
   });
 
   describe('POST /groups/:groupId/tabs', () => {
-    it('201 + tab mới, chưa có embedding (Prisma bỏ Unsupported vector field)', async () => {
+    it('201 + new tab, no embedding yet (Prisma omits the Unsupported vector field)', async () => {
       const res = await request(app.getHttpServer())
         .post(`/groups/${groupId}/tabs`)
         .set('Authorization', `Bearer ${token}`)
@@ -61,7 +61,7 @@ describe('Tabs (e2e)', () => {
       expect(res.body.embedding).toBeUndefined();
     });
 
-    it('400 khi thiếu title hoặc url', () => {
+    it('400 when title or url is missing', () => {
       return request(app.getHttpServer())
         .post(`/groups/${groupId}/tabs`)
         .set('Authorization', `Bearer ${token}`)
@@ -69,7 +69,7 @@ describe('Tabs (e2e)', () => {
         .expect(400);
     });
 
-    it('403 khi tạo tab trong group của user khác', () => {
+    it('403 when creating a tab inside another user\'s group', () => {
       return request(app.getHttpServer())
         .post(`/groups/${groupId}/tabs`)
         .set('Authorization', `Bearer ${otherToken}`)
@@ -77,7 +77,7 @@ describe('Tabs (e2e)', () => {
         .expect(403);
     });
 
-    it('404 khi group không tồn tại', () => {
+    it('404 when the group does not exist', () => {
       return request(app.getHttpServer())
         .post('/groups/nonexistent-id/tabs')
         .set('Authorization', `Bearer ${token}`)
@@ -86,7 +86,7 @@ describe('Tabs (e2e)', () => {
     });
   });
 
-  describe('PATCH /tabs/:id (move sang group khác, cùng session)', () => {
+  describe('PATCH /tabs/:id (move to another group, same session)', () => {
     let tab1: any;
     let group2Id: string;
 
@@ -102,7 +102,7 @@ describe('Tabs (e2e)', () => {
       group2Id = g2.body.id;
     });
 
-    it('200 + tab đổi groupId sang group cùng session', async () => {
+    it('200 + tab moved to a groupId in the same session', async () => {
       const res = await request(app.getHttpServer())
         .patch(`/tabs/${tab1.body.id}`)
         .set('Authorization', `Bearer ${token}`)
@@ -112,7 +112,7 @@ describe('Tabs (e2e)', () => {
       expect(res.body.groupId).toBe(group2Id);
     });
 
-    it('400 thiếu groupId', () => {
+    it('400 missing groupId', () => {
       return request(app.getHttpServer())
         .patch(`/tabs/${tab1.body.id}`)
         .set('Authorization', `Bearer ${token}`)
@@ -120,7 +120,7 @@ describe('Tabs (e2e)', () => {
         .expect(400);
     });
 
-    it('403 move tab của user khác', () => {
+    it('403 moving another user\'s tab', () => {
       return request(app.getHttpServer())
         .patch(`/tabs/${tab1.body.id}`)
         .set('Authorization', `Bearer ${otherToken}`)
@@ -128,7 +128,7 @@ describe('Tabs (e2e)', () => {
         .expect(403);
     });
 
-    it('400 move tới group thuộc session khác -> 403', async () => {
+    it('400 moving to a group in another session -> 403', async () => {
       const otherSess = await request(app.getHttpServer())
         .post('/sessions')
         .set('Authorization', `Bearer ${token}`)
@@ -146,7 +146,7 @@ describe('Tabs (e2e)', () => {
   });
 
   describe('DELETE /tabs/:id', () => {
-    it('204 + tab biến mất', async () => {
+    it('204 + tab disappears', async () => {
       const tab = await request(app.getHttpServer())
         .post(`/groups/${groupId}/tabs`)
         .set('Authorization', `Bearer ${token}`)
@@ -163,7 +163,7 @@ describe('Tabs (e2e)', () => {
         .expect(404);
     });
 
-    it('403 khi xóa tab của user khác', async () => {
+    it('403 when deleting another user\'s tab', async () => {
       const tab = await request(app.getHttpServer())
         .post(`/groups/${groupId}/tabs`)
         .set('Authorization', `Bearer ${token}`)

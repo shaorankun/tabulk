@@ -53,7 +53,7 @@ describe('Groups (e2e)', () => {
       expect(res.body.sessionId).toBe(sess.body.id);
     });
 
-    it('400 khi name rỗng', async () => {
+    it('400 when name is empty', async () => {
       const sess = await createSession(token);
       return request(app.getHttpServer())
         .post(`/sessions/${sess.body.id}/groups`)
@@ -62,7 +62,7 @@ describe('Groups (e2e)', () => {
         .expect(400);
     });
 
-    it('403 khi tạo group trong session của user khác', async () => {
+    it('403 when creating a group inside another user\'s session', async () => {
       const sess = await createSession(token);
       return request(app.getHttpServer())
         .post(`/sessions/${sess.body.id}/groups`)
@@ -71,7 +71,7 @@ describe('Groups (e2e)', () => {
         .expect(403);
     });
 
-    it('404 khi session không tồn tại', () =>
+    it('404 when the session does not exist', () =>
       request(app.getHttpServer())
         .post('/sessions/nonexistent-id/groups')
         .set('Authorization', `Bearer ${token}`)
@@ -80,7 +80,7 @@ describe('Groups (e2e)', () => {
   });
 
   describe('PUT /groups/:id', () => {
-    it('200 + group đã đổi tên', async () => {
+    it('200 + group renamed', async () => {
       const sess = await createSession(token);
       const grp = await request(app.getHttpServer())
         .post(`/sessions/${sess.body.id}/groups`)
@@ -96,7 +96,7 @@ describe('Groups (e2e)', () => {
       expect(res.body.name).toBe('New name');
     });
 
-    it('403 khi đổi tên group của user khác', async () => {
+    it('403 when renaming another user\'s group', async () => {
       const sess = await createSession(token);
       const grp = await request(app.getHttpServer())
         .post(`/sessions/${sess.body.id}/groups`)
@@ -112,7 +112,7 @@ describe('Groups (e2e)', () => {
   });
 
   describe('DELETE /groups/:id', () => {
-    it('204 + group biến mất', async () => {
+    it('204 + group disappears', async () => {
       const sess = await createSession(token);
       const grp = await request(app.getHttpServer())
         .post(`/sessions/${sess.body.id}/groups`)
@@ -131,7 +131,7 @@ describe('Groups (e2e)', () => {
         .expect(404);
     });
 
-    it('403 khi xóa group của user khác', async () => {
+    it('403 when deleting another user\'s group', async () => {
       const sess = await createSession(token);
       const grp = await request(app.getHttpServer())
         .post(`/sessions/${sess.body.id}/groups`)

@@ -49,7 +49,7 @@ describe('AI Client callback (e2e)', () => {
     await prisma.$disconnect();
   });
 
-  it('200 + ok:true, embedding được lưu vào pgvector', async () => {
+  it('200 + ok:true, embedding stored in pgvector', async () => {
     const vector = Array.from({ length: 384 }, (_, i) => i / 384);
 
     await request(app.getHttpServer())
@@ -65,14 +65,14 @@ describe('AI Client callback (e2e)', () => {
     expect(rows[0]?.embedding).not.toBeNull();
   });
 
-  it('403 khi sai hoặc thiếu internal key', () => {
+  it('403 when the internal key is wrong or missing', () => {
     return request(app.getHttpServer())
       .post(`/internal/vectors/${tabId}`)
       .send({ vector: Array.from({ length: 384 }, () => 0.1) })
       .expect(403);
   });
 
-  it('404 khi tab không tồn tại', () => {
+  it('404 when the tab does not exist', () => {
     return request(app.getHttpServer())
       .post('/internal/vectors/nonexistent-id')
       .set('x-internal-key', internalKey)
@@ -80,7 +80,7 @@ describe('AI Client callback (e2e)', () => {
       .expect(404);
   });
 
-  it('400 khi vector không phải array số', () => {
+  it('400 when the vector is not an array of numbers', () => {
     return request(app.getHttpServer())
       .post(`/internal/vectors/${tabId}`)
       .set('x-internal-key', internalKey)

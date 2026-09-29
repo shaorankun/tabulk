@@ -21,7 +21,7 @@ describe('CORS (e2e)', () => {
     await app.close();
   });
 
-  it('preflight OPTIONS từ origin extension trả đủ CORS headers', async () => {
+  it('preflight OPTIONS from the extension origin returns the full set of CORS headers', async () => {
     const res = await request(app.getHttpServer())
       .options('/sessions')
       .set('Origin', 'chrome-extension://abcdefghijklmnop')
@@ -34,7 +34,7 @@ describe('CORS (e2e)', () => {
     expect(allowHeaders).toContain('authorization');
   });
 
-  it('request thường trả access-control-allow-origin để browser không chặn', async () => {
+  it('a normal request returns access-control-allow-origin so the browser does not block it', async () => {
     const res = await request(app.getHttpServer())
       .get('/sessions')
       .set('Origin', 'chrome-extension://abcdefghijklmnop');

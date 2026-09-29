@@ -18,7 +18,7 @@ describe('Sessions (e2e)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     await app.init();
 
-    // Tạo 2 user để test ownership
+    // Create 2 users to test ownership
     const r1 = await request(app.getHttpServer())
       .post('/auth/register')
       .send({ email: `sess1_${uid}@test.com`, password: 'password123' });
@@ -35,11 +35,11 @@ describe('Sessions (e2e)', () => {
   });
 
   describe('GET /sessions', () => {
-    it('401 khi không có token', () => {
+    it('401 when there is no token', () => {
       return request(app.getHttpServer()).get('/sessions').expect(401);
     });
 
-    it('200 + mảng rỗng ban đầu', async () => {
+    it('200 + empty array at first', async () => {
       const res = await request(app.getHttpServer())
         .get('/sessions')
         .set('Authorization', `Bearer ${token}`)
@@ -47,7 +47,7 @@ describe('Sessions (e2e)', () => {
       expect(Array.isArray(res.body)).toBe(true);
     });
 
-    it('200 + mỗi session có tabCount, groupCount', async () => {
+    it('200 + each session carries tabCount, groupCount', async () => {
       const created = await request(app.getHttpServer())
         .post('/sessions')
         .set('Authorization', `Bearer ${token}`)
@@ -94,7 +94,7 @@ describe('Sessions (e2e)', () => {
       expect(res.body.name).toBe('Work tabs');
     });
 
-    it('400 khi name rỗng', () => {
+    it('400 when name is empty', () => {
       return request(app.getHttpServer())
         .post('/sessions')
         .set('Authorization', `Bearer ${token}`)
@@ -114,7 +114,7 @@ describe('Sessions (e2e)', () => {
       sessionId = res.body.id;
     });
 
-    it('200 + session với groups array', async () => {
+    it('200 + session with a groups array', async () => {
       const res = await request(app.getHttpServer())
         .get(`/sessions/${sessionId}`)
         .set('Authorization', `Bearer ${token}`)
@@ -124,14 +124,14 @@ describe('Sessions (e2e)', () => {
       expect(Array.isArray(res.body.groups)).toBe(true);
     });
 
-    it('403 khi user khác cố truy cập', () => {
+    it('403 when another user tries to access it', () => {
       return request(app.getHttpServer())
         .get(`/sessions/${sessionId}`)
         .set('Authorization', `Bearer ${otherToken}`)
         .expect(403);
     });
 
-    it('404 khi session không tồn tại', () => {
+    it('404 when the session does not exist', () => {
       return request(app.getHttpServer())
         .get('/sessions/nonexistent-id')
         .set('Authorization', `Bearer ${token}`)
@@ -150,7 +150,7 @@ describe('Sessions (e2e)', () => {
       sessionId = res.body.id;
     });
 
-    it('200 + session với name đã đổi', async () => {
+    it('200 + session with the new name', async () => {
       const res = await request(app.getHttpServer())
         .patch(`/sessions/${sessionId}`)
         .set('Authorization', `Bearer ${token}`)
@@ -161,7 +161,7 @@ describe('Sessions (e2e)', () => {
       expect(res.body.name).toBe('After rename');
     });
 
-    it('400 khi name rỗng', () => {
+    it('400 when name is empty', () => {
       return request(app.getHttpServer())
         .patch(`/sessions/${sessionId}`)
         .set('Authorization', `Bearer ${token}`)
@@ -169,7 +169,7 @@ describe('Sessions (e2e)', () => {
         .expect(400);
     });
 
-    it('403 khi user khác cố đổi tên', () => {
+    it('403 when another user tries to rename it', () => {
       return request(app.getHttpServer())
         .patch(`/sessions/${sessionId}`)
         .set('Authorization', `Bearer ${otherToken}`)
@@ -177,7 +177,7 @@ describe('Sessions (e2e)', () => {
         .expect(403);
     });
 
-    it('404 khi session không tồn tại', () => {
+    it('404 when the session does not exist', () => {
       return request(app.getHttpServer())
         .patch('/sessions/nonexistent-id')
         .set('Authorization', `Bearer ${token}`)
@@ -187,7 +187,7 @@ describe('Sessions (e2e)', () => {
   });
 
   describe('DELETE /sessions/:id', () => {
-    it('204 khi xóa thành công', async () => {
+    it('204 on successful delete', async () => {
       const sess = await request(app.getHttpServer())
         .post('/sessions')
         .set('Authorization', `Bearer ${token}`)
@@ -198,14 +198,14 @@ describe('Sessions (e2e)', () => {
         .set('Authorization', `Bearer ${token}`)
         .expect(204);
 
-      // Confirm đã xóa
+      // Confirm the delete
       return request(app.getHttpServer())
         .get(`/sessions/${sess.body.id}`)
         .set('Authorization', `Bearer ${token}`)
         .expect(404);
     });
 
-    it('403 khi user khác cố xóa', async () => {
+    it('403 when another user tries to delete it', async () => {
       const sess = await request(app.getHttpServer())
         .post('/sessions')
         .set('Authorization', `Bearer ${token}`)

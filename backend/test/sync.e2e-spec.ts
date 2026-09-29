@@ -35,7 +35,7 @@ describe('Sync (e2e)', () => {
       .send({ name: 'Sync session' });
     sessionId = sess.body.id;
 
-    // Group cũ với 1 tab — sẽ bị sync xóa hết
+    // Existing group with 1 tab — sync will wipe it
     const grp = await request(app.getHttpServer())
       .post(`/sessions/${sessionId}/groups`)
       .set('Authorization', `Bearer ${token}`)
@@ -50,7 +50,7 @@ describe('Sync (e2e)', () => {
     await app.close();
   });
 
-  it('merge: tab cũ sống sót, thêm mới vào group Synced, không duplicate', async () => {
+  it('merge: the old tab survives, new ones land in the Synced group, no duplicates', async () => {
     const res = await request(app.getHttpServer())
       .post(`/sessions/${sessionId}/sync`)
       .set('Authorization', `Bearer ${token}`)
@@ -126,7 +126,7 @@ describe('Sync (e2e)', () => {
     expect(gh2.title).toBe('GitHub (updated)');
   });
 
-  it('403 khi sync session của user khác', () => {
+  it('403 when syncing another user\'s session', () => {
     return request(app.getHttpServer())
       .post(`/sessions/${sessionId}/sync`)
       .set('Authorization', `Bearer ${otherToken}`)
@@ -134,7 +134,7 @@ describe('Sync (e2e)', () => {
       .expect(403);
   });
 
-  it('404 khi session không tồn tại', () => {
+  it('404 when the session does not exist', () => {
     return request(app.getHttpServer())
       .post('/sessions/nonexistent-id/sync')
       .set('Authorization', `Bearer ${token}`)
@@ -142,7 +142,7 @@ describe('Sync (e2e)', () => {
       .expect(404);
   });
 
-  it('400 khi tabs không phải mảng', () => {
+  it('400 when tabs is not an array', () => {
     return request(app.getHttpServer())
       .post(`/sessions/${sessionId}/sync`)
       .set('Authorization', `Bearer ${token}`)
