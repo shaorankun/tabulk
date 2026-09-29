@@ -64,7 +64,7 @@ async function cleanupSession(token: string, client: ApiClient, session: { group
     try {
       await client.deleteTab(token, id);
     } catch {
-      // skip: cleanup không làm fail capture/sync, thử lại lần sau
+      // skip: cleanup must not fail capture/sync, retry on the next pass
     }
   }
   if (toDelete.length) {
@@ -394,7 +394,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           try {
             await chrome.tabs.remove(ids);
           } catch {
-            // tab tự đóng giữa query và remove — vẫn giữ keep set + sessionTouchedAt để UI refresh
+            // the tab closed itself between the query and the remove — still keep the keep set + sessionTouchedAt so the UI refreshes
           }
         }
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });

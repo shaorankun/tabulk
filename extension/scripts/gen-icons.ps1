@@ -1,5 +1,5 @@
-# Tạo icon PNG thật 16/48/128: monogram "T" accent #e8590c trên nền #fafaf9.
-# System.Drawing (Windows-only) — không cần node_modules.
+# Generates real PNG icons 16/48/128: monogram "T" in accent #e8590c on background #fafaf9.
+# System.Drawing (Windows-only) — no node_modules needed.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
@@ -24,7 +24,7 @@ foreach ($sizeRaw in 16, 48, 128) {
   $sf.Alignment = 'Center'
   $sf.LineAlignment = 'Center'
 
-  # khung bo góc nhẹ giống app icon
+  # light rounded frame, same look as the app icon
   $pad = $size * 0.04
   $w = $size - (2 * $pad)
   $h = $size - (2 * $pad)

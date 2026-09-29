@@ -13,7 +13,7 @@
   --grid: 8px;
 }
 
-/* Dark theme — active qua html[data-theme="dark"] (manager/popup set từ Settings.theme) */
+/* Dark theme — active via html[data-theme="dark"] (manager/popup set it from Settings.theme) */
 html[data-theme="dark"] {
   --bg: #141110;
   --bg-2: #1c1917;
@@ -56,7 +56,7 @@ body {
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 .pulse { animation: pulse 2.4s ease-in-out infinite; }
 
-/* ---- toast (notification góc, tự biến mất) ---- */
+/* ---- toast (corner notification, auto-dismisses) ---- */
 
 .toast-root {
   position: fixed;

@@ -67,8 +67,8 @@ volumes:
   db_data:
   redis_data:
 
-# LƯU Ý: extension/ KHÔNG nằm trong file này.
-# Extension chạy trong Chrome (Load unpacked), không phải 1 server process,
-# nên không container hóa được như 5 service kia (db, redis, backend,
-# ai-service, worker). Dev extension vẫn dùng Vite dev server bình thường,
-# chỉ trỏ API call về http://localhost:3000 (backend đang chạy qua docker compose).
+# NOTE: extension/ is NOT in this file.
+# The extension runs inside Chrome (Load unpacked), it is not a server process,
+# so unlike the 5 services (db, redis, backend, ai-service, worker) it cannot be
+# containerised. A dev extension still uses the normal Vite dev server,
+# just point its API calls at http://localhost:3000 (the backend running via docker compose).
