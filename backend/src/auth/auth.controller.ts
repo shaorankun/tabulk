@@ -12,7 +12,7 @@ export class AuthController {
   @Public()
   @Post('register')
   @ApiOperation({ summary: 'Register a new account' })
-  @ApiResponse({ status: 201, description: 'Returns an accessToken' })
+  @ApiResponse({ status: 201, description: 'Returns an access token' })
   @ApiResponse({ status: 409, description: 'Email already exists' })
   register(@Body() dto: RegisterDto) {
     return this.auth.register(dto.email, dto.password);
@@ -22,8 +22,8 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log in' })
-  @ApiResponse({ status: 200, description: 'Returns an accessToken' })
-  @ApiResponse({ status: 401, description: 'Wrong email or password' })
+  @ApiResponse({ status: 200, description: 'Returns an access token' })
+  @ApiResponse({ status: 401, description: 'Incorrect email or password' })
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto.email, dto.password);
   }

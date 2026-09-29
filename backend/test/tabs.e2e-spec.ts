@@ -128,7 +128,7 @@ describe('Tabs (e2e)', () => {
         .expect(403);
     });
 
-    it('400 moving to a group in another session -> 403', async () => {
+    it('409 when moving a tab to a group in another session', async () => {
       const otherSess = await request(app.getHttpServer())
         .post('/sessions')
         .set('Authorization', `Bearer ${token}`)

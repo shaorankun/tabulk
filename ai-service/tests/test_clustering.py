@@ -120,7 +120,7 @@ def test_tokenize_removes_vietnamese_stopwords():
     assert "nestjs" in toks
 
 
-def test_suggest_names_names_from_accented_vietnamese():
+def test_suggest_names_from_accented_vietnamese():
     labels = [0, 0, 1, 1]
     titles = ["Hướng dẫn NestJS guard", "Hướng dẫn NestJS guard 2", "Công nghệ mới", "Công nghệ AI"]
     names = suggest_names(labels, titles, 2)
