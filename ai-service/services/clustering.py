@@ -33,7 +33,7 @@ def kmeans(vectors: list[list[float]], k: int = 2, n_init: int = 10, random_stat
 
 
 def allocate_k(vectors: list[list[float]], k_max: int = 8) -> tuple[list[int], int]:
-    """Chọn K tự động 2..k_max qua silhouette; trả (labels, k) — k=0 = no-split."""
+    """Chooses K automatically in 2..k_max via silhouette; returns (labels, k) — k=0 = no-split."""
     n = len(vectors)
     max_k = min(k_max, n // 2)
     if max_k < 2:

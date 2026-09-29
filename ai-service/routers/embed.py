@@ -11,7 +11,7 @@ router = APIRouter(tags=["embed"])
 class EmbedRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    text: str = Field(min_length=1, description="Text cần embed")
+    text: str = Field(min_length=1, description="Text to embed")
 
     @field_validator("text")
     @classmethod

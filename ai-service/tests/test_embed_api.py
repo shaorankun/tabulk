@@ -7,7 +7,7 @@ client = TestClient(app)
 
 
 class FakeEmbedding:
-    """Giả embedding service cho router test — không tải model."""
+    """Fake embedding service for the router test — does not load the model."""
 
     def encode(self, text: str) -> list[float]:
         return [0.5] * 384
@@ -21,7 +21,7 @@ def teardown_function() -> None:
     app.dependency_overrides.clear()
 
 
-def test_embed_200_tra_vector_384() -> None:
+def test_embed_200_returns_vector_384() -> None:
     r = client.post("/embed", json={"text": "youtube music"})
     assert r.status_code == 200
     body = r.json()
@@ -31,11 +31,11 @@ def test_embed_200_tra_vector_384() -> None:
     assert all(isinstance(x, float) for x in body["vector"])
 
 
-def test_embed_text_rong_thi_422() -> None:
+def test_embed_blank_text_gives_422() -> None:
     r = client.post("/embed", json={"text": "   "})
     assert r.status_code == 422
 
 
-def test_embed_thieu_text_thi_422() -> None:
+def test_embed_missing_text_gives_422() -> None:
     r = client.post("/embed", json={})
     assert r.status_code == 422

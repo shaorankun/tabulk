@@ -5,7 +5,7 @@ from services.embedding import EmbeddingService
 
 
 class FakeModel:
-    """Model giả — trả vector toàn 1s, KHÔNG tải model thật khi test."""
+    """Fake model — returns an all-ones vector, does NOT load the real model during tests."""
 
     def __init__(self, dim: int = 384) -> None:
         self.dim = dim
@@ -20,7 +20,7 @@ def make_service(dim: int = 384) -> EmbeddingService:
     return svc
 
 
-def test_encode_tra_list_float_384_chieu() -> None:
+def test_encode_returns_list_of_384_floats() -> None:
     svc = make_service()
     v = svc.encode("hello world")
     assert isinstance(v, list)
@@ -28,19 +28,19 @@ def test_encode_tra_list_float_384_chieu() -> None:
     assert all(isinstance(x, float) for x in v)
 
 
-def test_encode_rong_text_raise_ValueError() -> None:
+def test_encode_blank_text_raises_ValueError() -> None:
     svc = make_service()
     with pytest.raises(ValueError):
         svc.encode("   ")
 
 
-def test_dimension_khong_khop_384_raise_ValueError() -> None:
+def test_dimension_mismatch_with_384_raises_ValueError() -> None:
     svc = make_service(dim=3)
     with pytest.raises(ValueError):
         svc.encode("hello")
 
 
-def test_model_chua_load_thi_encode_se_co_the_mock() -> None:
-    # Không đụng tới model thật: chỉ cần model_loaded = False ban đầu
+def test_model_not_loaded_yet_encode_uses_mock() -> None:
+    # Never touches the real model: all we need is model_loaded = False at first
     svc = EmbeddingService(model_name="fake", embedding_dim=384)
     assert svc.model_loaded is False

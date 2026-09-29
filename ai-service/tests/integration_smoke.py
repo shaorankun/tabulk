@@ -1,8 +1,8 @@
-"""Integration smoke — cần: backend (3000), Redis, model đã cache.
+"""Integration smoke — requires: backend (3000), Redis, a cached model.
 
-Chạy:  python tests/integration_smoke.py
-Flow:   tạo tab qua API -> worker BLPOP job -> embed -> callback -> search trả tab.
-Không phải pytest (đòi môi trường thật), exit code 0 = PASS.
+Run:    python tests/integration_smoke.py
+Flow:   create a tab via the API -> worker BLPOPs the job -> embed -> callback -> search returns the tab.
+Not a pytest test (it demands a real environment); exit code 0 = PASS.
 """
 
 import subprocess

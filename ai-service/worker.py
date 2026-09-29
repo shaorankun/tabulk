@@ -1,9 +1,9 @@
-"""BullMQ consumer — đọc raw Redis, embed, callback backend.
+"""BullMQ consumer — reads raw Redis, embeds, calls back the backend.
 
-Không dùng gói BullMQ Python. Redis layout đã xác minh:
-- bull:<queue>:wait       = LIST các jobId (chuỗi)
+No BullMQ Python package is used. The Redis layout has been verified:
+- bull:<queue>:wait       = LIST of jobIds (strings)
 - bull:<queue>:<jobId>    = HASH { name, data(JSON {tabId,title,url}), opts(JSON), timestamp }
-Sau khi embed xong -> POST /internal/vectors/{tabId} kèm x-internal-key.
+Once embedding is done -> POST /internal/vectors/{tabId} with x-internal-key.
 """
 
 import argparse
@@ -21,9 +21,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logger = logging.getLogger(__name__)
 
 BLPOP_TIMEOUT = 5
-# redis-py >= 8 mặc định socket_timeout=5s: BLPOP chặn timeout bằng socket timeout
-# thì raise TimeoutError -> crash-loop. Cần socket timeout > thời gian chờ server
-# mới để server trả nil trước khi client tự cắt. Xem redis-py#2807.
+# redis-py >= 8 defaults to socket_timeout=5s: if BLPOP blocks until the socket
+# timeout it raises TimeoutError -> crash-loop. The socket timeout must be greater
+# than the server wait time so the server returns nil before the client cuts. See redis-py#2807.
 REDIS_SOCKET_TIMEOUT = 10
 
 
@@ -62,8 +62,9 @@ class Worker:
                 timeout=10,
             )
         except requests.RequestException as e:
-            # Backend restart / mạng lỗi → trả False để process_one đi qua _retry_or_fail
-            # (nếu để raise, job vừa BLPOP ra sẽ mất luôn, không retry được).
+            # Backend restart / network error -> return False so process_one goes
+            # through _retry_or_fail (if it raised instead, the job just popped by
+            # BLPOP would be lost and could not be retried).
             logger.warning("callback backend lỗi tab %s: %s", tab_id, e)
             return False
         return r.status_code == 200

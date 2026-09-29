@@ -6,7 +6,7 @@ from services import clustering
 from services.clustering import kmeans, suggest_names
 
 
-def test_kmeans_goi_sklearn_dung_cau_hinh(monkeypatch):
+def test_kmeans_calls_sklearn_with_config(monkeypatch):
     calls: list[tuple[int, int, int]] = []
 
     class FakeKMeans:
@@ -26,7 +26,7 @@ def test_kmeans_goi_sklearn_dung_cau_hinh(monkeypatch):
     assert isinstance(labels[0], int)
 
 
-def test_allocate_k_chon_k_silh_cao_nhat(monkeypatch):
+def test_allocate_k_picks_highest_silhouette_k(monkeypatch):
     n = 12  # n//2 = 6 -> scan k=2..6
     vectors = [[0.0, 0.0] for _ in range(n)]
 
@@ -43,13 +43,13 @@ def test_allocate_k_chon_k_silh_cao_nhat(monkeypatch):
     assert len(set(labels)) == 4
 
 
-def test_allocate_k_no_split_khi_it_phan_tu():
+def test_allocate_k_no_split_when_too_few_points():
     labels, k = clustering.allocate_k([[0.0, 0.0], [0.1, 0.0], [1.0, 1.0]])
     assert k == 0
     assert labels == [0, 0, 0]
 
 
-def test_allocate_k_no_split_khi_silh_thap(monkeypatch):
+def test_allocate_k_no_split_when_silhouette_low(monkeypatch):
     n = 10
     monkeypatch.setattr(clustering, "kmeans", lambda v, k: [i % k for i in range(len(v))])
     monkeypatch.setattr(clustering, "silhouette_score", lambda _X, _y: 0.05)
@@ -58,7 +58,7 @@ def test_allocate_k_no_split_khi_silh_thap(monkeypatch):
     assert labels == [0] * n
 
 
-def test_allocate_k_no_split_khi_silh_nan(monkeypatch):
+def test_allocate_k_no_split_when_silhouette_nan(monkeypatch):
     monkeypatch.setattr(clustering, "kmeans", lambda v, k: [i % k for i in range(len(v))])
     monkeypatch.setattr(clustering, "silhouette_score", lambda _X, _y: float("nan"))
     labels, k = clustering.allocate_k([[0.0, 0.0]] * 8)
@@ -66,24 +66,24 @@ def test_allocate_k_no_split_khi_silh_nan(monkeypatch):
     assert labels == [0] * 8
 
 
-def test_kmeans_tach_2_cum_ro_ri():
+def test_kmeans_splits_two_distinct_clusters():
     vectors = [[0.0, 0.0], [0.1, 0.0], [-0.1, 0.0],
                [10.0, 10.0], [10.1, 10.0], [9.9, 10.0]]
     labels = kmeans(vectors, k=2)
-    # Ít nhất tách được: 3 điểm trái xa 3 điểm phải
+    # At minimum it splits: 3 points on the left, 3 on the right
     assert labels[0] == labels[1] == labels[2]
     assert labels[3] == labels[4] == labels[5]
     assert labels[0] != labels[3]
 
 
-def test_kmeans_labels_do_dai_bang_vectors():
+def test_kmeans_labels_length_matches_vectors():
     vectors = [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
     labels = kmeans(vectors, k=2)
     assert len(labels) == 3
     assert all(isinstance(x, int) and 0 <= x < 2 for x in labels)
 
 
-def test_suggest_names_chon_token_dac_trung():
+def test_suggest_names_picks_distinctive_token():
     labels = [0, 0, 1, 1]
     titles = ["Prisma schema design", "NestJS schema helper",
               "React hooks tutorial", "Vue composables guide"]
@@ -92,8 +92,8 @@ def test_suggest_names_chon_token_dac_trung():
     assert names[1]
 
 
-def test_suggest_names_fallback_rong():
-    # Toàn stopword -> không còn token nào -> names rỗng
+def test_suggest_names_falls_back_to_empty():
+    # All stopwords -> no tokens left -> empty names
     labels = [0, 1]
     titles = ["the guide", "the docs"]
     names = suggest_names(labels, titles, 2)
@@ -103,14 +103,14 @@ def test_suggest_names_fallback_rong():
 from services.clustering import tokenize
 
 
-def test_tokenize_giu_token_tieng_viet_co_dau():
+def test_tokenize_keeps_accented_vietnamese_tokens():
     toks = tokenize("Hướng dẫn NestJS guard")
     assert "hướng" in toks
     assert "dẫn" in toks
     assert "nestjs" in toks
 
 
-def test_tokenize_loc_stopword_tieng_viet():
+def test_tokenize_removes_vietnamese_stopwords():
     toks = tokenize("cách học NestJS cho người mới")
     assert "cách" not in toks
     assert "cho" not in toks
@@ -120,7 +120,7 @@ def test_tokenize_loc_stopword_tieng_viet():
     assert "nestjs" in toks
 
 
-def test_suggest_names_dat_ten_tieng_viet_co_dau():
+def test_suggest_names_names_from_accented_vietnamese():
     labels = [0, 0, 1, 1]
     titles = ["Hướng dẫn NestJS guard", "Hướng dẫn NestJS guard 2", "Công nghệ mới", "Công nghệ AI"]
     names = suggest_names(labels, titles, 2)

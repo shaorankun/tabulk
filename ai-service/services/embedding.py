@@ -8,10 +8,10 @@ logger = logging.getLogger(__name__)
 
 
 class EmbeddingService:
-    """Bọc model embedding — lazy load, kiểm tra contract dimension.
+    """Wraps the embedding model — lazy load, checks the contract dimension.
 
-    Để thay model khác: viết class có method `encode(text) -> list[float]`
-    384 chiều, phần còn lại (router/worker/test) không cần sửa.
+    To swap in another model: write a class with an `encode(text) -> list[float]`
+    method of 384 dimensions; the rest (router/worker/test) needs no changes.
     """
 
     def __init__(self, model_name: str | None = None, embedding_dim: int | None = None) -> None:
@@ -24,7 +24,7 @@ class EmbeddingService:
         return self._model is not None
 
     def _load(self) -> None:
-        # Import chậm: chỉ khi thực sự cần encode mới kéo torch/sentence-transformers
+        # Slow import: only pull in torch/sentence-transformers when encode is really needed
         from sentence_transformers import SentenceTransformer
 
         logger.info("Loading model %s ...", self.model_name)

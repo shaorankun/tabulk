@@ -11,11 +11,11 @@ JOB_FIELDS = {
 
 
 class FakeRedis:
-    """Redis giả — chỉ implement các lệnh worker dùng."""
+    """Fake Redis — implements only the commands the worker uses."""
 
     def __init__(self, fields: dict) -> None:
         self.fields = fields
-        # BLPOP trả (tên list, jobId)
+        # BLPOP returns (list name, jobId)
         self.wait: list[tuple[str, str]] = [("bull:embed-jobs:wait", "job1")]
         self.pushed: list[str] = []
         self.failed: list[str] = []
@@ -42,7 +42,7 @@ class FakeRedis:
         self.failed.append(job_id)
 
 
-def test_callback_backend_connection_error_tra_false_khong_raise(monkeypatch) -> None:
+def test_callback_backend_connection_error_returns_false_no_raise(monkeypatch) -> None:
     def boom(*_a, **_kw):
         raise requests.ConnectionError("backend đang restart")
 
@@ -50,10 +50,10 @@ def test_callback_backend_connection_error_tra_false_khong_raise(monkeypatch) ->
     assert Worker(max_jobs=1).callback_backend("t1", [0.1]) is False
 
 
-def test_worker_redis_socket_timeout_lon_hon_blpop_timeout_de_chan_thang_noi_dung(monkeypatch) -> None:
-    """redis-py 8 đổi socket_timeout default = 5s; nếu BLPOP block ngang với socket
-    timeout thì raise TimeoutError (crash-loop) thay vì trả None. Yêu cầu
-    socket_timeout > BLPOP timeout để server trả nil trước khi client timeout."""
+def test_worker_redis_socket_timeout_greater_than_blpop_timeout(monkeypatch) -> None:
+    """redis-py 8 changed the socket_timeout default to 5s; if BLPOP blocks for exactly
+    the socket timeout it raises TimeoutError (a crash loop) instead of returning None.
+    Requires socket_timeout > BLPOP timeout so the server returns nil before the client times out."""
     captured: dict = {}
     real_from_url = worker_mod.redis.Redis.from_url
 
@@ -69,7 +69,7 @@ def test_worker_redis_socket_timeout_lon_hon_blpop_timeout_de_chan_thang_noi_dun
     assert captured["socket_timeout"] > BLPOP_TIMEOUT
 
 
-def test_process_one_connection_error_requeue_job_thay_vi_crash(monkeypatch) -> None:
+def test_process_one_connection_error_requeues_job_instead_of_crashing(monkeypatch) -> None:
     def boom(*_a, **_kw):
         raise requests.ConnectionError("backend đang restart")
 
