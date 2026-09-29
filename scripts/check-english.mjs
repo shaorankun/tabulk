@@ -27,6 +27,16 @@ const SKIP_PREFIX = ['.agents/', 'backend/.agents/', 'node_modules/', 'dist/'];
 // definition of the vi locale, not prose we forgot to translate.
 const SKIP_EXACT = new Set(['extension/src/shared/i18n/messages.ts']);
 
+// The guard's own two files are exempt: VI_RE is a character class built from
+// Vietnamese letters, and the self-test's negative fixtures are Vietnamese on
+// purpose. These two files are therefore the one place where a stray
+// Vietnamese comment would not be caught — the cost of keeping VI_RE readable as
+// literal letters instead of ~50 \u escapes. Keep prose in them English by hand.
+// Never add another file here: a path exemption is a hole, an entry in
+// ALLOW_LINES (below) is a targeted one.
+SKIP_EXACT.add('scripts/check-english.mjs');
+SKIP_EXACT.add('scripts/check-english.test.mjs');
+
 // Vietnamese that is deliberate. A whole-file entry silences the file, which lets
 // a NEW untranslated comment hide behind an old legitimate one — so prefer
 // line-scoped entries, and use a path prefix only where every line is exempt.

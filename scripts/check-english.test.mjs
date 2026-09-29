@@ -58,12 +58,12 @@ const cases = [
     expect: 1,
   },
   {
-    name: 'guard works from a subdirectory (cwd-independence)',
+    name: 'guard scans from a subdirectory too (cwd-independence)',
     file: 'extension/src/manager/App.test.tsx',
     text: '// chú thích tiếng Việt',
     expect: 1,
     cwd: 'extension',
-    runAs: 'node ../scripts/check-english.mjs',
+    runAs: '../scripts/check-english.mjs',
   },
 ];
 
