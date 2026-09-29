@@ -9,7 +9,7 @@ export class AiClientService {
     const tab = await this.prisma.tab.findUnique({ where: { id: tabId } });
     if (!tab) throw new NotFoundException('Tab not found');
 
-    // Unsupported("vector") không dùng Prisma client được → raw SQL
+    // Unsupported("vector") cannot be used through the Prisma client → raw SQL
     const vectorStr = `[${vector.join(',')}]`;
     await this.prisma.$executeRaw`
       UPDATE "Tab" SET embedding = ${vectorStr}::vector WHERE id = ${tabId}

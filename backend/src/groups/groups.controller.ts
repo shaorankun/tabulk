@@ -20,7 +20,7 @@ export class GroupsController {
   constructor(private readonly groups: GroupsService) {}
 
   @Post('sessions/:sessionId/groups')
-  @ApiOperation({ summary: 'Tạo group mới trong session' })
+  @ApiOperation({ summary: 'Create a new group in the session' })
   create(
     @Param('sessionId') sessionId: string,
     @CurrentUser() user: { id: string },
@@ -30,7 +30,7 @@ export class GroupsController {
   }
 
   @Put('groups/:id')
-  @ApiOperation({ summary: 'Đổi tên group' })
+  @ApiOperation({ summary: 'Rename a group' })
   update(
     @Param('id') id: string,
     @CurrentUser() user: { id: string },
@@ -41,13 +41,13 @@ export class GroupsController {
 
   @Delete('groups/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Xóa group' })
+  @ApiOperation({ summary: 'Delete a group' })
   remove(@Param('id') id: string, @CurrentUser() user: { id: string }) {
     return this.groups.remove(id, user.id);
   }
 
   @Post('groups/:id/split')
-  @ApiOperation({ summary: 'AI tự tách group thành 2 nhóm theo chủ đề' })
+  @ApiOperation({ summary: 'Let the AI split a group into 2 groups by topic' })
   split(@Param('id') id: string, @CurrentUser() user: { id: string }) {
     return this.groups.split(id, user.id);
   }

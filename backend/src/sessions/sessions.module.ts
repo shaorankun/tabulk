@@ -5,6 +5,6 @@ import { SessionsService } from './sessions.service.js';
 @Module({
   controllers: [SessionsController],
   providers: [SessionsService],
-  exports: [SessionsService], // export để GroupsModule, SyncModule dùng ownership check
+  exports: [SessionsService], // exported so GroupsModule and SyncModule can do the ownership check
 })
 export class SessionsModule {}

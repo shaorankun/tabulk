@@ -5,16 +5,16 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 
 export function configureApp(app: INestApplication) {
-  // CORS — extension UI chạy ở origin chrome-extension://…, fetch localhost:3000 là cross-origin
+  // CORS — the extension UI runs on the chrome-extension://… origin, so fetching localhost:3000 is cross-origin
   app.enableCors();
 
-  // Validation toàn cục — strip unknown fields, validate DTOs
+  // Global validation — strip unknown fields, validate DTOs
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
 
-  // Swagger UI tại /api
+  // Swagger UI at /api
   const config = new DocumentBuilder()
     .setTitle('Tab Manager API')
-    .setDescription('REST API cho Tab Manager Chrome Extension')
+    .setDescription('REST API for the Tab Manager Chrome Extension')
     .setVersion('1.0')
     .addBearerAuth()
     .build();
@@ -27,7 +27,7 @@ async function bootstrap() {
   await app.listen(process.env.PORT ?? 3000);
 }
 
-// Chỉ tự boot khi chạy trực tiếp (node dist/main.js), không khi bị import trong test
+// Only boot when run directly (node dist/main.js), not when imported in a test
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await bootstrap();
 }

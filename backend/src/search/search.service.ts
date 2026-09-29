@@ -15,7 +15,7 @@ export class SearchService {
   ) {}
 
   async search(sessionId: string, userId: string, query: string) {
-    await this.sessions.findOne(sessionId, userId); // 403 nếu không owner
+    await this.sessions.findOne(sessionId, userId); // 403 if not the owner
 
     let vectorHits: { id: string; title: string; url: string; distance: number }[] = [];
     try {
@@ -40,7 +40,7 @@ export class SearchService {
         LIMIT 10
       `;
     } catch {
-      // embed lỗi mạng hoặc query vector fail → bỏ qua, rơi về keyword fallback
+      // embed failed with a network error or the vector query failed → skip it, fall back to keyword
     }
 
     if (vectorHits.length > 0) return vectorHits;

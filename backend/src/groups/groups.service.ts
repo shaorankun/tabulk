@@ -20,7 +20,7 @@ export class GroupsService {
   ) {}
 
   async create(sessionId: string, userId: string, name: string) {
-    await this.sessions.findOne(sessionId, userId); // throws 403/404 nếu không owner
+    await this.sessions.findOne(sessionId, userId); // throws 403/404 if not the owner
     return this.prisma.group.create({ data: { name, sessionId } });
   }
 
@@ -101,7 +101,7 @@ export class GroupsService {
           }
         }
       } catch {
-        // ai-service lỗi / dữ liệu không hợp lệ → fallback keyword local
+        // ai-service error / invalid payload → local keyword fallback
       }
     }
 

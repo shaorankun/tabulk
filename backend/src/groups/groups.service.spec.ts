@@ -52,7 +52,7 @@ describe('GroupsService.split', () => {
     (http.post as ReturnType<typeof vi.fn>).mockReturnValue(of({ data: { labels: [0, 0, 1, 1], names: ['schema', 'hooks'] } }));
   });
 
-  it('tạo group mới + move tab label=1, trả session', async () => {
+  it('creates a new group + moves tab label=1, returns session', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     prisma.group.create.mockResolvedValue({ id: 'g2', name: 'hooks', sessionId: 's1' });
 
@@ -71,7 +71,7 @@ describe('GroupsService.split', () => {
     expect(result.groupsCreated).toBe(1);
   });
 
-  it('< 2 tab có embedding → ConflictException', async () => {
+  it('< 2 tabs with embeddings → ConflictException', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     prisma.$queryRaw.mockResolvedValue([{ id: 't1', title: 'x', vector: '[0,0]' }]);
     await expect(service.split('g1', 'u1')).rejects.toMatchObject({
@@ -79,7 +79,7 @@ describe('GroupsService.split', () => {
     });
   });
 
-  it('ai cluster lỗi (network) → keyword fallback: tách theo token phổ biến trong title, không ném lỗi', async () => {
+  it('ai cluster fails (network) → keyword fallback: split on the token most common in titles, does not throw', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     prisma.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
     prisma.tab.findMany.mockResolvedValue([
@@ -100,7 +100,7 @@ describe('GroupsService.split', () => {
     expect(result.session.id).toBe('s1');
   });
 
-  it('không embed + group đủ 2 tab → vẫn tách keyword thay vì 409', async () => {
+  it('nothing embedded + group has 2 tabs → still splits by keyword instead of 409', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     prisma.$queryRaw.mockResolvedValue([]);
     prisma.group.create.mockResolvedValue({ id: 'g2', name: 'prisma', sessionId: 's1' });
@@ -118,7 +118,7 @@ describe('GroupsService.split', () => {
     expect(result.session.id).toBe('s1');
   });
 
-  it('mọi tab đều chứa keyword → tách đôi theo nửa, tên "Tach N"', async () => {
+  it('every tab contains the keyword → split in half, named "Tach N"', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     prisma.group.create.mockResolvedValue({ id: 'g2', name: 'Tach 2', sessionId: 's1' });
     prisma.group.count.mockResolvedValue(1);
@@ -136,7 +136,7 @@ describe('GroupsService.split', () => {
     expect(result.session.id).toBe('s1');
   });
 
-  it('ai cluster trả dữ liệu không hợp lệ → keyword fallback thay vì lỗi 500', async () => {
+  it('ai cluster returns invalid data → keyword fallback instead of a 500', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     prisma.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
     prisma.tab.findMany.mockResolvedValue([
@@ -163,7 +163,7 @@ describe('GroupsService.split', () => {
     expect(result.session.id).toBe('s1');
   });
 
-  it('ai cluster trả toàn label 0 → fallback keyword, mode keyword', async () => {
+  it('ai cluster returns all label 0 → keyword fallback, mode keyword', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     prisma.group.create.mockResolvedValue({ id: 'g2', name: 'prisma', sessionId: 's1' });
     prisma.tab.findMany.mockResolvedValue([
@@ -181,7 +181,7 @@ describe('GroupsService.split', () => {
     expect(prisma.group.create).toHaveBeenCalledWith({ data: { name: 'prisma', sessionId: 's1' } });
   });
 
-  it('ai cluster thành công (labels 0/1) → mode ai, move tab label=1', async () => {
+  it('ai cluster succeeds (labels 0/1) → mode ai, moves tab label=1', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     prisma.group.create.mockResolvedValue({ id: 'g2', name: 'hooks', sessionId: 's1' });
 
@@ -192,7 +192,7 @@ describe('GroupsService.split', () => {
     expect(result.groupsCreated).toBe(1);
   });
 
-  it('ai cluster 3 cụm → tạo 2 group mới, groupsCreated=2', async () => {
+  it('ai cluster finds 3 clusters → creates 2 new groups, groupsCreated=2', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     (http.post as ReturnType<typeof vi.fn>).mockReturnValueOnce(
       of({ data: { labels: [0, 0, 1, 1, 2, 2], names: ['', 'react', 'vue'] } }),
@@ -223,7 +223,7 @@ describe('GroupsService.split', () => {
     expect(result.groupsCreated).toBe(2);
   });
 
-  it('ai cluster 3 cụm nhưng names thiếu → fallback keyword, KHÔNG crash', async () => {
+  it('ai cluster finds 3 clusters but names are missing → keyword fallback, does NOT crash', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     prisma.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
     prisma.tab.findMany.mockResolvedValue([
@@ -245,14 +245,14 @@ describe('GroupsService.split', () => {
     });
   });
 
-  it('group không tồn tại → NotFoundException', async () => {
+  it('group does not exist → NotFoundException', async () => {
     prisma.group.findUnique.mockResolvedValue(null);
     await expect(service.split('g1', 'u1')).rejects.toMatchObject({
       status: 404,
     });
   });
 
-  it('không phải owner → ForbiddenException', async () => {
+  it('not the owner → ForbiddenException', async () => {
     prisma.group.findUnique.mockResolvedValue({ ...group, session: { ...session, userId: 'other' } });
     await expect(service.split('g1', 'u1')).rejects.toMatchObject({
       status: 403,

@@ -20,7 +20,7 @@ export class TabsController {
   constructor(private readonly tabs: TabsService) {}
 
   @Post('groups/:groupId/tabs')
-  @ApiOperation({ summary: 'Tạo tab trong group, push job embed' })
+  @ApiOperation({ summary: 'Create a tab in the group and push an embed job' })
   create(
     @Param('groupId') groupId: string,
     @CurrentUser() user: { id: string },
@@ -30,7 +30,7 @@ export class TabsController {
   }
 
   @Patch('tabs/:id')
-  @ApiOperation({ summary: 'Di chuyển tab sang group khác (cùng session)' })
+  @ApiOperation({ summary: 'Move a tab to another group (same session)' })
   move(
     @Param('id') id: string,
     @CurrentUser() user: { id: string },
@@ -41,7 +41,7 @@ export class TabsController {
 
   @Delete('tabs/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Xóa tab' })
+  @ApiOperation({ summary: 'Delete a tab' })
   remove(@Param('id') id: string, @CurrentUser() user: { id: string }) {
     return this.tabs.remove(id, user.id);
   }

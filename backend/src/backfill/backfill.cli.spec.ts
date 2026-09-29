@@ -1,26 +1,26 @@
 import { parseArgs, cleanupFailed } from './backfill.cli.js';
 
 describe('backfill CLI args', () => {
-  it('parse limit + batchSize từ argv', () => {
+  it('parses limit + batchSize from argv', () => {
     expect(parseArgs(['--limit', '1000', '--batchSize', '50'])).toEqual({ limit: 1000, batchSize: 50 });
   });
-  it('thiếu arg → undefined, không crash', () => {
+  it('missing arg → undefined, no crash', () => {
     expect(parseArgs(['--limit'])).toEqual({ limit: undefined, batchSize: undefined });
     expect(parseArgs([])).toEqual({ limit: undefined, batchSize: undefined });
   });
-  it('parse cleanup-failed flag', () => {
+  it('parses cleanup-failed flag', () => {
     expect(parseArgs(['--cleanup-failed'])).toEqual({ cleanupFailed: true, limit: undefined, batchSize: undefined });
   });
-  it('reject flag không biết', () => {
+  it('rejects an unknown flag', () => {
     expect(() => parseArgs(['--limitt', '1000'])).toThrow(/flag không biết/);
   });
-  it('reject giá trị không phải số (tránh chạy full 74k vô tình)', () => {
+  it('rejects a non-numeric value (avoids accidentally running the full 74k)', () => {
     expect(() => parseArgs(['--limit', 'abc'])).toThrow(/cần giá trị số/);
   });
 });
 
 describe('backfill cleanupFailed', () => {
-  it('llen rồi del list failed, trả số cũ', async () => {
+  it('llen then del the failed list, returns the old count', async () => {
     const client = {
       llen: vi.fn().mockResolvedValue(5),
       del: vi.fn().mockResolvedValue(1),

@@ -23,13 +23,13 @@ export class BackfillService {
     @InjectQueue('embed-jobs') private readonly embedQueue: Queue,
   ) {}
 
-  // @nestjs/bull inject bull v4 Queue (không phải bullmq v6) — raw redis là `.client` (ioredis).
-  // Cast qua structural type để không phụ thuộc dep `bull` (peer dep của @nestjs/bull, không khai ở package.json).
+  // @nestjs/bull injects a bull v4 Queue (not bullmq v6) — the raw redis client is `.client` (ioredis).
+  // Cast through a structural type to avoid depending on the `bull` dep (a peer dep of @nestjs/bull, not declared in package.json).
   async queueClient(): Promise<RedisClient> {
     return (this.embedQueue as unknown as BullV4Queue).client;
   }
 
-  // Trả tabs thiếu embedding, cursor theo id tăng dần (cuid sortable).
+  // Returns tabs missing an embedding, cursor follows id in ascending order (cuid is sortable).
   async enqueueMissingEmbeds(opts: { batchSize?: number; limit?: number } = {}) {
     const batchSize = opts.batchSize ?? 500;
     const limit = opts.limit;
@@ -53,7 +53,8 @@ export class BackfillService {
         slice.map((r) => ({
           name: 'embed',
           data: { tabId: r.id, title: r.title, url: r.url },
-          // jobId dedup: re-run khi worker chưa drain xong không enqueue lại job đang nằm trong queue (bull v4 bỏ qua jobId trùng)
+          // jobId dedup: re-running before the worker has drained must not enqueue a second copy
+          // of a job still sitting in the queue (bull v4 skips duplicate jobIds)
           opts: { jobId: `embed-${r.id}` },
         })),
       );

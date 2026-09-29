@@ -23,7 +23,7 @@ describe('BackfillService', () => {
 
   const row = (id: number, title = `t${id}`) => ({ id: `t${id}`, title, url: `https://x.com/${id}` });
 
-  it('enqueue từng tab thiếu embedding đúng payload worker cần', async () => {
+  it('enqueues every tab missing an embedding with the payload the worker needs', async () => {
     prisma.$queryRaw.mockResolvedValueOnce([row(1, 'React hooks'), row(2, '"quoted"')]);
     prisma.$queryRaw.mockResolvedValueOnce([]);
 
@@ -45,20 +45,20 @@ describe('BackfillService', () => {
     expect(res).toEqual({ enqueued: 2 });
   });
 
-  it('cursor tiến theo batch; batch đầy tiếp tục, batch non-full dừng', async () => {
+  it('cursor advances per batch; a full batch continues, a non-full one stops', async () => {
     prisma.$queryRaw.mockResolvedValueOnce([row(1), row(2)]);
     prisma.$queryRaw.mockResolvedValueOnce([row(3)]);
 
     const res = await svc.enqueueMissingEmbeds({ batchSize: 2 });
 
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
-    // cursor của query sau phải là id cuối batch trước (t2)
+    // the cursor of the next query must be the last id of the previous batch (t2)
     expect(prisma.$queryRaw.mock.calls[1][1]).toBe('t2');
     expect(queue.addBulk).toHaveBeenCalledTimes(2);
     expect(res.enqueued).toBe(3);
   });
 
-  it('SQL giữ filter embedding IS NULL (không double-enqueue tab đã embed)', async () => {
+  it('SQL keeps the embedding IS NULL filter (no double-enqueue of an already embedded tab)', async () => {
     prisma.$queryRaw.mockResolvedValueOnce([row(1)]);
 
     const res = await svc.enqueueMissingEmbeds();
@@ -68,7 +68,7 @@ describe('BackfillService', () => {
     expect(res).toEqual({ enqueued: 1 });
   });
 
-  it('dừng đúng ở limit dù chưa hết batch', async () => {
+  it('stops exactly at limit even before the batch is exhausted', async () => {
     prisma.$queryRaw.mockResolvedValueOnce([row(1), row(2), row(3)]);
     prisma.$queryRaw.mockResolvedValueOnce([row(4)]);
 
@@ -78,7 +78,7 @@ describe('BackfillService', () => {
     expect(res.enqueued).toBe(4);
   });
 
-  it('DB trống → không gọi addBulk, trả enqueued 0', async () => {
+  it('empty DB → does not call addBulk, returns enqueued 0', async () => {
     prisma.$queryRaw.mockResolvedValueOnce([]);
     const res = await svc.enqueueMissingEmbeds();
     expect(queue.addBulk).not.toHaveBeenCalled();

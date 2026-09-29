@@ -21,32 +21,32 @@ export class SessionsController {
   constructor(private readonly sessions: SessionsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Lấy tất cả sessions của user đang login' })
+  @ApiOperation({ summary: 'List all sessions of the logged-in user' })
   findAll(@CurrentUser() user: { id: string }) {
     return this.sessions.findAll(user.id);
   }
 
   @Post()
-  @ApiOperation({ summary: 'Tạo session mới' })
+  @ApiOperation({ summary: 'Create a new session' })
   create(@CurrentUser() user: { id: string }, @Body() dto: CreateSessionDto) {
     return this.sessions.create(user.id, dto.name);
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Lấy session theo ID (kèm groups + tabs)' })
+  @ApiOperation({ summary: 'Get a session by ID (with groups + tabs)' })
   findOne(@Param('id') id: string, @CurrentUser() user: { id: string }) {
     return this.sessions.findOne(id, user.id);
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Xóa session' })
+  @ApiOperation({ summary: 'Delete a session' })
   remove(@Param('id') id: string, @CurrentUser() user: { id: string }) {
     return this.sessions.remove(id, user.id);
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Đổi tên session' })
+  @ApiOperation({ summary: 'Rename a session' })
   update(
     @Param('id') id: string,
     @CurrentUser() user: { id: string },

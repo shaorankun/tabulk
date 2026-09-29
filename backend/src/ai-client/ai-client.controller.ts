@@ -20,8 +20,8 @@ class VectorDto {
 }
 
 @ApiTags('internal')
-@Public() // bỏ qua global JWT guard
-@UseGuards(InternalKeyGuard) // nhưng phải có x-internal-key
+@Public() // bypass the global JWT guard
+@UseGuards(InternalKeyGuard) // but x-internal-key is still required
 @Controller('internal')
 export class AiClientController {
   constructor(private readonly svc: AiClientService) {}

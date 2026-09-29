@@ -8,6 +8,6 @@ import { GroupsService } from './groups.service.js';
   imports: [SessionsModule, HttpModule],
   controllers: [GroupsController],
   providers: [GroupsService],
-  exports: [GroupsService], // TabsModule, SyncModule dùng ownership check
+  exports: [GroupsService], // TabsModule and SyncModule use it for the ownership check
 })
 export class GroupsModule {}

@@ -34,8 +34,8 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
-      // JwtAuthGuard được NestJS inject Reflector tự động
-      // PassportModule context = AuthModule (đã import trong AppModule)
+      // NestJS injects Reflector into JwtAuthGuard automatically
+      // PassportModule context = AuthModule (already imported in AppModule)
     },
   ],
 })

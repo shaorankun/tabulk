@@ -19,7 +19,7 @@ export class SyncService {
   ) {}
 
   async syncTabs(sessionId: string, userId: string, tabs: SyncTabInput[]) {
-    await this.sessions.findOne(sessionId, userId); // 403 nếu không owner
+    await this.sessions.findOne(sessionId, userId); // 403 if not the owner
 
     const existingGroups = await this.prisma.group.findMany({
       where: { sessionId },
@@ -43,7 +43,7 @@ export class SyncService {
     const refreshed = tabs.filter((t) => existingByUrl.has(t.url));
 
     await this.prisma.$transaction(async (tx) => {
-      // upsert-light: URL đã có → update title/favIconUrl (không tạo row mới)
+      // upsert-light: the URL already exists → update title/favIconUrl (do not create a new row)
       for (const t of refreshed) {
         const saved = existingByUrl.get(t.url)!;
         if (saved.title !== t.title || t.favIconUrl !== undefined) {

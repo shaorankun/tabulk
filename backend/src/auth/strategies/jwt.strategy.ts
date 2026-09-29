@@ -14,7 +14,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   validate(payload: { sub: string; email: string }) {
-    // return value gắn vào req.user
+    // return value is attached to req.user
     return { id: payload.sub, email: payload.email };
   }
 }

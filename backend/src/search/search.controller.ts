@@ -19,7 +19,7 @@ export class SearchController {
   constructor(private readonly search: SearchService) {}
 
   @Get('sessions/:id/search')
-  @ApiOperation({ summary: 'Vector search tabs trong session theo cosine distance' })
+  @ApiOperation({ summary: 'Vector search tabs in the session by cosine distance' })
   searchTabs(
     @Param('id') id: string,
     @CurrentUser() user: { id: string },

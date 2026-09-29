@@ -11,9 +11,9 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  @ApiOperation({ summary: 'Đăng ký tài khoản mới' })
-  @ApiResponse({ status: 201, description: 'Trả về accessToken' })
-  @ApiResponse({ status: 409, description: 'Email đã tồn tại' })
+  @ApiOperation({ summary: 'Register a new account' })
+  @ApiResponse({ status: 201, description: 'Returns an accessToken' })
+  @ApiResponse({ status: 409, description: 'Email already exists' })
   register(@Body() dto: RegisterDto) {
     return this.auth.register(dto.email, dto.password);
   }
@@ -21,9 +21,9 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Đăng nhập' })
-  @ApiResponse({ status: 200, description: 'Trả về accessToken' })
-  @ApiResponse({ status: 401, description: 'Sai email hoặc password' })
+  @ApiOperation({ summary: 'Log in' })
+  @ApiResponse({ status: 200, description: 'Returns an accessToken' })
+  @ApiResponse({ status: 401, description: 'Wrong email or password' })
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto.email, dto.password);
   }

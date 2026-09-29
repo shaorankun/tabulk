@@ -8,7 +8,7 @@ export class InternalKeyGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<Request>();
-    // Chỉ AI service có key mới gọi được /internal/* — trả false => Nest trả 403
+    // Only the AI service holds the key and can call /internal/* — returning false => Nest replies 403
     return req.headers['x-internal-key'] === this.config.get<string>('INTERNAL_API_KEY');
   }
 }

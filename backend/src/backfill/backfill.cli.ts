@@ -15,7 +15,8 @@ export function parseArgs(argv: string[]): { limit?: number; batchSize?: number;
   return {
     limit: read('--limit'),
     batchSize: read('--batchSize'),
-    // chỉ thêm key khi có flag — giữ 2 test cũ (Task 2) qua khỏi .toEqual vốn không chấp key dư
+    // only add the key when the flag is present — keeps the 2 older tests (Task 2) passing
+    // since their .toEqual would not accept the extra key
     ...(argv.includes('--cleanup-failed') ? { cleanupFailed: true } : {}),
   };
 }
@@ -31,8 +32,8 @@ export async function cleanupFailed(client: RedisClient): Promise<number> {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  // dynamic import — spec test (backfill.cli.spec.ts) chỉ cần parseArgs,
-  // import tĩnh AppModule sẽ boot cả đồ thị Nest khi vitest nạp file này
+  // dynamic import — the spec test (backfill.cli.spec.ts) only needs parseArgs;
+  // a static AppModule import would boot the whole Nest graph when vitest loads this file
   const { NestFactory } = await import('@nestjs/core');
   const { AppModule } = await import('../app.module.js');
   const app = await NestFactory.createApplicationContext(AppModule);

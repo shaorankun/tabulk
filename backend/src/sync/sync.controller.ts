@@ -15,7 +15,7 @@ class TabInputDto {
   @IsUrl()
   url: string;
 
-  // Chrome trả favIconUrl dạng http(s), data:image/… (base64) hoặc chrome://… — nên chỉ cần string, không bắt buộc URL hợp lệ
+  // Chrome returns favIconUrl as http(s), data:image/… (base64) or chrome://… — so a plain string is enough, it need not be a valid URL
   @ApiProperty({ example: 'https://youtube.com/favicon.ico', required: false })
   @IsOptional()
   @IsString()
@@ -39,7 +39,7 @@ export class SyncController {
 
   @Post('sessions/:id/sync')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Gộp (merge) tabs vào session — append-only, upsert title/favIconUrl, không xóa tab cũ' })
+  @ApiOperation({ summary: 'Merge tabs into a session — append-only, upserts title/favIconUrl, never deletes old tabs' })
   syncTabs(
     @Param('id') id: string,
     @CurrentUser() user: { id: string },

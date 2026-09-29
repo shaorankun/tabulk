@@ -31,7 +31,7 @@ describe('SearchService', () => {
     service = mod.get(SearchService);
   });
 
-  it('embed query qua AI service rồi query pgvector cosine', async () => {
+  it('embeds the query via the AI service then queries pgvector with cosine', async () => {
     await service.search('sess-1', 'user-1', 'youtube music');
     expect(mockHttp.post).toHaveBeenCalledWith('http://ai:8000/embed', {
       text: 'youtube music',
@@ -39,7 +39,7 @@ describe('SearchService', () => {
     expect(mockPrisma.$queryRaw).toHaveBeenCalled();
   });
 
-  it('AI service lỗi (network) → KHÔNG reject, chạy thẳng keyword fallback', async () => {
+  it('AI service error (network) → does NOT reject, goes straight to the keyword fallback', async () => {
     const kwRow = { id: 't9', title: 'YouTube nè', url: 'https://youtube.com' };
     mockHttp.post.mockReset();
     mockHttp.post.mockReturnValueOnce(throwError(() => new Error('ECONNREFUSED')));
@@ -52,7 +52,7 @@ describe('SearchService', () => {
     expect(res).toEqual([kwRow]);
   });
 
-  it('vector trả 0 kết quả → fallback keyword ILIKE title/url', async () => {
+  it('vector returns 0 results → keyword fallback with ILIKE on title/url', async () => {
     const kwRow = { id: 't9', title: 'YouTube nè', url: 'https://youtube.com' };
     mockPrisma.$queryRaw.mockReset();
     mockPrisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([kwRow]);
@@ -67,7 +67,7 @@ describe('SearchService', () => {
     expect(res).toEqual([kwRow]);
   });
 
-  it('vector query dùng MATERIALIZED CTE — lọc session trước, ORDER BY distance bên ngoài (tránh HNSW approximate trả thiếu)', async () => {
+  it('vector query uses a MATERIALIZED CTE — filters the session first, ORDER BY distance outside (avoids HNSW approximate dropping rows)', async () => {
     mockPrisma.$queryRaw.mockResolvedValueOnce([{ id: 't1', distance: 0.1 }]);
 
     await service.search('sess-1', 'user-1', 'youtube');
@@ -81,7 +81,7 @@ describe('SearchService', () => {
     expect(query.slice(ctePos, orderPos)).toMatch(/sessionId/);
   });
 
-  it('vector có kết quả → KHÔNG chạy fallback keyword', async () => {
+  it('vector has results → does NOT run the keyword fallback', async () => {
     const vecRow = { id: 't1', title: 'A', url: 'https://a.com', distance: 0.1 };
     mockPrisma.$queryRaw.mockReset();
     mockPrisma.$queryRaw.mockResolvedValueOnce([vecRow]);
