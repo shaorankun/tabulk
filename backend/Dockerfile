@@ -1,5 +1,5 @@
-# TODO: this is a template — edit it once backend/package.json exists
-# (after scaffolding the real NestJS project, `nest new .` or equivalent)
+# TODO: đây là khung mẫu — chỉnh sửa khi backend/package.json đã tồn tại
+# (sau khi scaffold project NestJS thật, `nest new .` hoặc tương đương)
 FROM node:22-alpine
 WORKDIR /app
 COPY package*.json ./
