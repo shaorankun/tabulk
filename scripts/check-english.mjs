@@ -78,9 +78,15 @@ const ALLOW_LINES = new Map([
   // test_clustering.py is NOT recognised as a test file by isTestFile (that matches
   // `.test.ts`/`.spec.ts` only), so it is scanned line by line. These are the
   // tokenizer fixtures: the Vietnamese IS the input under test, since the point of
-  // these tests is accented-Vietnamese tokenization. One entry per line, deliberately
-  // - an empty or shared substring here would exempt the whole file, which is the bug
-  // the previous round of this file shipped.
+  // these tests is accented-Vietnamese tokenization. One entry per fixture line,
+  // deliberately - an empty or shared substring here would exempt the whole file,
+  // which is the bug the previous round of this file shipped.
+  //
+  // Known limit, asserted in check-english.test.mjs so it stays a decision: matching
+  // is by SUBSTRING, so a comment appended to a line that already contains an
+  // allowlisted fixture is also exempt. Closing that needs position-aware matching
+  // of the VI hit against the allowlisted span; the doc and the commit history call
+  // these "substring-scoped" for that reason, not "line-scoped".
   ['ai-service/tests/test_clustering.py::tokenize("Hướng dẫn NestJS guard")', 'tokenizer fixture input'],
   ['ai-service/tests/test_clustering.py::assert "hướng" in toks', 'tokenizer fixture assertion'],
   ['ai-service/tests/test_clustering.py::assert "dẫn" in toks', 'tokenizer fixture assertion'],
@@ -155,17 +161,28 @@ const COMMENT_RE = /^\s*(?:\/\/|\/\*|\*|#)/;
 // marker outside every string literal - that is what catches a trailing comment
 // on a line of code.
 //
-// The previous version searched after the LAST quote on the line, so any quote
-// character inside the comment defeated it: `// don't touch`, `// see 'x'`,
-// `// mark as "pending"` and backtick-quoted identifiers were all invisible. This
-// walks the line once tracking quote state instead, so the marker is only honoured
-// when it is genuinely outside a literal.
+// Two previous versions of this were wrong, both caught by the review round:
+//
+//   v1 searched after the LAST quote on the line, so any quote inside the comment
+//      hid it: "don't touch", "see 'x'", "mark as \"pending\"".
+//   v2 walked the line tracking quote state, but ignored backslash escapes, so
+//      `'it\'s ok'; // note` saw the escaped quote CLOSE the literal and the real
+//      quote re-open it, swallowing the comment.
+//
+// v3 handles escapes, and falls back to a naive marker scan when a quote is left
+// unterminated - which is what a bare apostrophe in JSX text (`<p>don't</p>`) looks
+// like to any quote tracker. An unterminated literal is not valid code, so nothing
+// is lost by trusting the marker there.
 const isComment = (line) => {
   if (COMMENT_RE.test(line)) return true;
   let quote = null;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
     if (quote) {
+      if (c === '\\') {
+        i++; // skip the escaped character
+        continue;
+      }
       if (c === quote) quote = null;
       continue;
     }
@@ -176,7 +193,9 @@ const isComment = (line) => {
     if (c === '/' && line[i + 1] === '/') return true;
     if (c === '#') return true;
   }
-  return false;
+  // A quote is still open at end of line. Real code cannot do that, so the quote is
+  // most likely prose punctuation, and a marker after it is a real comment.
+  return quote !== null && /(\/\/|#)/.test(line);
 };
 
 // Romanized Vietnamese that no English test name is likely to contain.
@@ -206,10 +225,20 @@ for (const file of files) {
   } catch {
     continue; // binary or unreadable
   }
-  // Decoding a binary file as UTF-8 never throws, it produces U+FFFD, and one of those
-  // can match VI_RE by chance. This matters now that untracked files are scanned: a
-  // local model file, .sqlite, or .zip that is not gitignored would be decoded and
-  // flagged. A NUL byte in the first 8 KiB is the cheapest reliable "not text" test.
+  // Skip binaries before decoding. This matters now that untracked files are
+  // scanned: a local model file, .sqlite or .zip that is not gitignored would
+  // otherwise be decoded as text and could be flagged.
+  //
+  // The reason is NOT that decoding throws or that U+FFFD appears - neither is true
+  // (decoding is lenient, and U+FFFD is not in VI_RE, so it can never match). The
+  // reason is that random bytes can coincidentally form VALID UTF-8 sequences that
+  // decode to real Vietnamese characters, and those do match VI_RE.
+  //
+  // A NUL byte in the first 8 KiB is the cheapest "not text" test. Verified against a
+  // real 215,739-byte zip: skipped correctly. Known limits, accepted deliberately:
+  //   - a binary with no NUL in its first 8 KiB is still scanned and could false-positive;
+  //   - a genuine UTF-16 text file is skipped, because its ASCII range is NUL-padded.
+  // Both are far rarer than an untracked binary, and .gitignore is the real fix.
   const head = buf.subarray(0, 8192);
   if (head.includes(0)) continue;
   const text = buf.toString('utf8');
@@ -218,26 +247,34 @@ for (const file of files) {
   let hits;
 
   // Which lines hold a test name. Three shapes cover the real formats, and none of
-  // them needs paren counting:
+  // them counts parens:
   //
-  //   1. `it('name', ...)` / `test('name'` / `describe('name'`  - a string right
-  //      after the opening paren. This is TEST_NAME_RE.
-  //   2. `it.each([...])(\n  'name', ...)` - the opener's paren is still open, so the
-  //      name starts one of the next few lines.
-  //   3. `])('name', ...)` - a table form whose closing bracket and the name share a
-  //      line. NOTE this line contains no `it`/`test`/`describe`, so TEST_NAME_RE
-  //      cannot match it; it is matched on shape alone.
+  //   1. `it('name', ...)` - a string right after the it/test/describe opener paren.
+  //   2. `])('name', ...)` - a name after a CALL rather than a bare opener. This line
+  //      contains no `it`/`test`/`describe`, so shape 1 cannot match it.
+  //   3. A quoted line whose PREVIOUS non-blank line opened or closed a call:
+  //        it.each([...])(
+  //          'name', ...)
+  //        or, the shape round 3 missed entirely:
+  //        ])
+  //        (
+  //          'name', ...)
+  //      A forward lookahead from the opener cannot cover (3): Prettier puts the table
+  //      between the opener and the name, and the table can be any number of lines.
+  //      Looking BACK from the quoted line is bounded and exact.
   //
-  // A paren-balance walk was tried for (2) and is wrong in both directions. Walking
-  // forward from `it.each([['a']])('name', () => {` never sees the closer on that
-  // line, so it marks the whole test body as name lines and a vi-locale it.each
-  // false-positives. Walking from a table line holding `)` - `['smile :)', 1]` - drives
-  // the depth to zero early and stops BEFORE the name, so the name is never checked.
-  // Both were reproduced. Matching by shape has no such failure mode.
+  // Two earlier attempts used paren counting and a fixed 6-line lookahead. Both were
+  // reproduced as misses: counting never saw the closer on the opener line (so a whole
+  // test body was marked and a vi-locale it.each false-positived), and stopped early
+  // on a `)` inside a table string (so the name went unchecked). The lookahead died
+  // the same way round 3, on `])(` alone on a line.
+  //
+  // The (3) test requires the previous line to be a test opener or a table closer, not
+  // any line ending in `(` - otherwise `expect(x).toBe(\n  'Vietnamese',\n)` marks
+  // legitimate assertion data as a test name.
   const OPENER_RE = /\b(?:it|test|describe)(?:\.\w+)*\s*\(/;
-  // A name that follows a call rather than an opener: `])(`, `)('`, the single-line
-  // `it.each([...])('name')` form, and the table form's own closing line.
   const CALL_NAME_RE = /\)\s*\(\s*['"`]/;
+  const TABLE_CLOSE_RE = /\)\s*\(\s*$/;
   const nameLines = new Set();
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -245,10 +282,10 @@ for (const file of files) {
       nameLines.add(i);
       continue;
     }
-    if (!OPENER_RE.test(line)) continue;
-    for (let j = i + 1; j < lines.length && j <= i + 6; j++) {
-      if (!lines[j].trim()) continue;
-      if (/^\s*['"`]/.test(lines[j]) || CALL_NAME_RE.test(lines[j])) nameLines.add(j);
+    if (!/^\s*['"`]/.test(line)) continue;
+    for (let p = i - 1; p >= 0; p--) {
+      if (!lines[p].trim()) continue;
+      if (OPENER_RE.test(lines[p]) || TABLE_CLOSE_RE.test(lines[p])) nameLines.add(i);
       break;
     }
   }

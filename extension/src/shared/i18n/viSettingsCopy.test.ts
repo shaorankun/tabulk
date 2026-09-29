@@ -9,8 +9,10 @@ import { en, vi } from './messages';
 // the drift this test exists to catch. The English glosses are part of what the user
 // saw, not noise to be removed.
 //
-// A single test looping over a table, not `it.each`, on purpose: `it.each` puts its
-// table in a test-NAME position, and the English-only guard flags Vietnamese there.
+// A single test looping over a table, not `it.each`, on purpose: `it.each` puts the
+// Vietnamese in a test-NAME position, and the English-only guard flags Vietnamese
+// there. (The guard does understand `it.each` NAME lines — it matches the name, not the
+// table — so this is a readability choice, not a workaround for a limitation.)
 // The expectations are literals, not lookups into the catalog under test.
 it('keeps every SettingsPanel vi value identical to the pre-catalog UI', () => {
   const expected = [

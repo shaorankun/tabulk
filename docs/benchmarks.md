@@ -75,27 +75,50 @@ Model `all-MiniLM-L6-v2`, Python 3.14 venv, CPU.
 > **Verified limitation**: vector search = **semantic**, NOT exact string matching — the query "topic 199" may return "topic 101" (distance 0.48) because MiniLM merges numeric tokens. To restore tabs by exact string, use GET session (match by title); vector search is meant for "grouping by topic".
 
 ### Extension bundle — cost of the bilingual (vi/en) layer — measured 2026-09-27
-The i18n work (commit range `2e70f27` → `1bcc44c`) ships a second copy of every UI
-string, so the honest cost question is what that adds to the shipped extension. Measured
-by checking out the merge base in a scratch worktree, building both with the same Vite
-config, and summing `dist/assets/*.js`:
+The i18n work ships a second copy of every UI string, so the honest cost question is what
+that adds to the shipped extension. Both sides measured the same way, from the repo root,
+summing `dist/assets/*.js` **by bytes** after `npm run build` in `extension/`:
 
-| | base `2e70f27` | with i18n `1bcc44c` | delta |
+| | base `2e70f27` | HEAD | delta |
 |---|---|---|---|
-| JS, raw | 186.57 kB | 200.17 kB | **+13.60 kB (+7.29%)** |
-| JS, gzip | 59.92 kB | 63.80 kB | **+3.88 kB (+6.48%)** |
+| JS, raw | 186.57 kB | 200.32 kB | **+13.75 kB (+7.37%)** |
+| JS, gzip | 59.99 kB | 63.83 kB | **+3.84 kB (+6.40%)** |
 
-**Read the second table before quoting the first.** Almost none of the +13.60 kB raw is
-the catalog. The React vendor chunk moved out of the entry chunk and re-partitioned:
+Reproduce either side with:
 
-| chunk | base | with i18n | delta |
+```
+cd extension && npm run build
+node -e "const f=require('fs'),z=require('zlib'),p='dist/assets/';let r=0,g=0;for(const n of f.readdirSync(p)){if(!n.endsWith('.js'))continue;const b=f.readFileSync(p+n);r+=b.length;g+=z.gzipSync(b).length;}console.log((r/1024).toFixed(2),'kB raw,',(g/1024).toFixed(2),'kB gzip')"
+```
+
+Measure **bytes, not `String.length`**, and divide by 1024. The catalog is full of
+multi-byte characters, so a character count divided by 1000 overstates the largest chunk by
+~4 kB — which is how an earlier draft of this section ended up with two numbers that were
+both wrong, in two different directions.
+
+**Quote the gzip delta.** A second locale is string data: it compresses well, so gzip is the
+figure that reflects what a user actually downloads.
+
+On attribution, per chunk — every figure below is from the same measurement run, byte-exact:
+
+| chunk | base raw | HEAD raw | delta |
 |---|---|---|---|
-| `styles-*.js` (React vendor) | 139.94 kB | 152.54 kB | **+12.60 kB** |
-| everything else | 46.63 kB | 47.63 kB | **+1.00 kB** |
+| `index.html-*.js` | 5.89 kB | 6.19 kB | +0.30 kB |
+| `index.ts-*.js` | 17.31 kB | 15.78 kB | −1.53 kB |
+| `manager-*.js` | 23.43 kB | 23.72 kB | +0.29 kB |
+| `storage-*.js` | — (no such chunk) | 1.97 kB | +1.97 kB |
+| `styles-*.js` | 139.94 kB | 152.66 kB | **+12.71 kB** |
+| **total** | **186.57 kB** | **200.32 kB** | **+13.75 kB** |
 
-So **~1 kB raw is attributable to i18n**; the remaining +12.60 kB is a code-split
-boundary that moved, not new strings. The gzip delta (+3.88 kB) is the number to quote,
-and even that is an upper bound. Headline the feature as **+3.88 kB gzip / ~1 kB raw**.
+`styles-*.js` takes 12.71 kB of the 13.75 kB raw growth (92%), and it is the chunk that now
+holds the catalog — it contains key names like `settings.captureMode` and the rendered
+English string `Capture mode`. 13.33 kB of catalog source against 12.71 kB of growth there
+is consistent with the catalog accounting for essentially all of it. A `storage-*.js` chunk
+also appears at HEAD, so boundaries did move — but the total is a sum over all chunks, so
+that movement adds nothing to it. **No finer attribution than this was verified, so none is
+claimed.** An earlier draft put the growth down to re-partitioning and to a 4 kB catalog
+growth that does not exist; both were measurement errors, and a character-count-vs-byte-count
+confusion was the second of them.
 
 Catalog size, on one consistent basis — **committed git blob bytes** (`git cat-file -s`),
 which does not shift with `core.autocrlf` the way on-disk sizes do:
@@ -106,13 +129,9 @@ which does not shift with `core.autocrlf` the way on-disk sizes do:
 | `i18n/` source, excluding tests (4 files) | 20,040 | 19.57 |
 | `i18n/` including tests (9 files) | 36,107 | 35.26 |
 
-Quote the blob figures above. On-disk sizes under this repo's `autocrlf=true` come out
-~7% larger and will not match, which is exactly how the first draft of this section
-ended up quoting two numbers that were both wrong.
+Quote the blob figures above. On-disk sizes under this repo's `autocrlf=true` come out ~7%
+larger and will not match, which is the other way these numbers went wrong.
 
-- **Caveat on reproducibility**: the table is labelled at `1bcc44c` because that is what
-  was built. HEAD measures **204.47 kB raw / 65.36 kB gzip** — the ~4 kB difference comes
-  from the re-partitioning above, not from the ~90 bytes the catalog gained since.
 - Runtime cost is a context read plus an object lookup per label — not measured, because
   the bundle growth is the only number a reader can act on. The language switch itself is
   a storage read + re-render, with no reload and no network call.
