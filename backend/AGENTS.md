@@ -18,6 +18,10 @@
 Spring Boot equivalent: each module here is like a domain package (`@Module` ~ package,
 `@Injectable()` ~ `@Service`, `@Controller()` ~ `@RestController`).
 
+## Conventions
+- **All code, comments and test names are English.** Verify with
+  `node ../scripts/check-english.mjs` from the repo root.
+
 ## Testing
 - Unit tests: **Vitest** (config `vitest.config.ts`, `*.spec.ts` files under `src/`),
   mocking repository/service via the `@nestjs/testing` `TestingModule`

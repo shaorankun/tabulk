@@ -20,7 +20,7 @@ async function api(path: string, init?: RequestInit) {
   return { status: res.status, body };
 }
 
-test('capture/close/restore missing qua real Chrome + backend local', async () => {
+  test('capture/close/restore missing via real Chrome + local backend', async () => {
   const uid = Date.now();
   const email = `e2e_${uid}@test.com`;
   const password = 'password123';

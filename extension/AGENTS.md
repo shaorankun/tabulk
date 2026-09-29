@@ -22,6 +22,9 @@
 - **H1 token convention:** every major task/commit writes a one-line summary (the H1 token) into the "Session plan" section of the root `AGENTS.md` file — it lets the next agent pick up the context without re-reading the whole plan.
 - E2E dispatch via popup page evaluate: open `chrome-extension://<id>/src/popup/index.html` → `chrome.runtime.sendMessage`. The SW only wakes on an event; the profile context must use a fresh mkdtemp every time (an old profile keeps the old SW → invalid token).
 - **Icon paths in the manifest must point at real files** — only declare `icons` when the file already exists in `public/icons/`.
+- **All code, comments and test names are English.** Only the strings in
+  `src/shared/i18n/messages.ts` are Vietnamese (the default locale); verify with
+  `node ../scripts/check-english.mjs` from the repo root.
 
 ## Testing
 

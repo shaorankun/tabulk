@@ -28,6 +28,13 @@ Monorepo with 3 packages: `extension/` (TS, Manifest V3), `backend/` (NestJS), `
 - **When the code does not run, after fixing the error you must test again.** Only report "fixed"
   once you have re-run the build/test yourself and confirmed there are no errors left (and report
   the test/build results clearly to the user). Never report done/ready for review while any error is still unfixed.
+- **All project content is written in English.** User-facing strings come from the catalog
+  `extension/src/shared/i18n/messages.ts` (Vietnamese is the default language); every comment,
+  test name and document is English. Run   `node scripts/check-english.mjs` before reporting done —
+  it fails if Vietnamese survives outside the catalog, the vendored skill trees, and the
+  deliberately exempted files listed inside the script. Run `node scripts/check-english.test.mjs`
+  after editing the guard itself — it asserts each rule can still fail, because a guard that
+  cannot fail is a no-op.
 
 ## Skill used for each kind of execution (log)
 A note for the agents that come after — each kind of task should load the matching skill before
@@ -111,3 +118,9 @@ History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a
 1. AI auto-split v2 COMPLETED 2026-09-26 — plan: docs/superpowers/plans/2026-09-26-split-v2.md, spec: docs/superpowers/specs/2026-09-26-split-v2-design.md.
 2. Embed backfill COMPLETED 2026-09-26 — plan: docs/superpowers/plans/2026-09-26-embed-backfill.md, ledger: .superpowers/sdd/2026-09-26-embed-backfill/progress.md.
    Real verification: DB embedded=74,310/74,310 (missing 0), Redis wait=0 failed=0 (re-running the CLI idempotently already recovered the last 15 stragglers).
+
+History of the i18n English-sync plan (2026-09-27, 12 tasks, commits `a7e6e8c`..`fed8ad8`, not yet pushed):
+- Decision: every comment/test name/document in the repo is English; user-facing strings come from `extension/src/shared/i18n/messages.ts`, with Vietnamese as the default locale and English as the fallback. No `chrome.i18n` — the catalog is a plain TS module.
+- Task 12 guard: `scripts/check-english.mjs`, run from the repo root (there is no root `package.json`). Two deliberate deviations from the plan's pseudocode, both because the pseudocode did not work: its character range `[\u00C0-\u1EF9]` also matches × ÷ · and all Greek/Cyrillic (flagging `128×128` in clean English), and its allowlist filter was inverted (`.filter(f => ALLOWLIST.has(f))`), so it scanned nothing.
+- The guard uses an explicit list of Vietnamese-only characters, and test files are scanned at test-name and comment positions only — the expected Vietnamese in a vi-locale assertion is legitimate. A diacritic scan cannot see a romanized test name, so `ROMANIZED_VI` is a second net; it is the net that caught the last straggler, `restore.spec.ts`'s `qua real Chrome` → `via real Chrome`.
+- Prefer line-scoped allowlist entries (`file::substring`) over whole-file ones: a whole-file entry lets a new untranslated comment hide behind an old legitimate line. `scripts/check-english.test.mjs` asserts every rule can still fail — it caught exactly that hiding bug plus the missing test-comment scan, and a guard that cannot fail is a no-op.

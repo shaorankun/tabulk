@@ -21,6 +21,10 @@ long-term (that is `backend/`'s job); there is no session/group business logic h
   once the limit is exceeded, LPUSH `bull:embed-jobs:failed`. Bounded run: `worker.py --max-jobs N`.
 - `services/clustering.py` — **not implemented yet** (deferred, YAGNI — no consumer for it yet)
 
+## Conventions
+- **All code, comments, docstrings and test names are English.** Verify with
+  `node ../scripts/check-english.mjs` from the repo root.
+
 ## Testing
 - pytest for `services/` + `worker.parse_job`/`build_text` (business logic, mocked model) — run:
   `.\.venv\Scripts\python.exe -m pytest -q` (currently 11 passed)
