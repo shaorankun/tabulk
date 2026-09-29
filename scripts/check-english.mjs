@@ -264,16 +264,20 @@ for (const file of files) {
   //   1. `it('name', ...)` - a string right after the it/test/describe opener paren.
   //   2. `])('name', ...)` - a name after a CALL rather than a bare opener. This line
   //      contains no `it`/`test`/`describe`, so shape 1 cannot match it.
-  //   3. A quoted line whose PREVIOUS non-blank line opened or closed a call:
+  //   3. A quoted line whose PREVIOUS non-blank, non-comment line is a test opener or
+  //      a table closer:
   //        it.each([...])(
-  //          'name', ...)
-  //        or, the shape round 3 missed entirely:
-  //        ])
-  //        (
   //          'name', ...)
   //      A forward lookahead from the opener cannot cover (3): Prettier puts the table
   //      between the opener and the name, and the table can be any number of lines.
   //      Looking BACK from the quoted line is bounded and exact.
+  //
+  //      Scope, stated precisely because round 5 checked it: the closer must be `])(` on
+  //      ONE line, which is what Prettier emits. A closer and its paren split across
+  //      lines - `])` then `(` then the name - is NOT covered: TABLE_CLOSE_RE needs both
+  //      characters on the same line. Accepting a lone `(` was rejected on purpose,
+  //      because `expect(x).toBe(` also ends in `(` and anchoring on that marks the
+  //      assertion's own argument as a test name.
   //
   // Two earlier attempts used paren counting and a fixed 6-line lookahead. Both were
   // reproduced as misses: counting never saw the closer on the opener line (so a whole
@@ -316,6 +320,21 @@ for (const file of files) {
     }
   }
 
+  // Two known blind spots, found by review round 5, recorded so they are decisions and
+  // not surprises. Both are narrow and neither is fixed, because closing either would
+  // cost more than the hole is worth:
+  //
+  //   1. An opener that appears INSIDE a comment no longer anchors a name, because the
+  //      walk now steps over comments. So
+  //        // it.each([
+  //        'tach ra 2 nhom',
+  //      is no longer flagged. Accented Vietnamese still cannot hide this way - the
+  //      comment itself is scanned by the comment net below - and the shape is contrived.
+  //      This is a precision gain, not a regression.
+  //   2. A multi-line `/* ... *\/` comment in a TEST file whose content lines do not
+  //      start with `*` or `/*` is not recognised as a comment, so Vietnamese inside
+  //      such a block is invisible. Non-test files are unaffected (every line is
+  //      scanned). Fixing it means tracking block-comment state across lines.
   if (isTestFile(file)) {
     hits = lines
       .map((line, i) => [i + 1, line, i])

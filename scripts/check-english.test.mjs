@@ -64,7 +64,7 @@ const cases = [
     // Prettier format `])\n(\n  'name', ...)` is the closer, so the name was never
     // reached. Round 3 found this; the round-2 case above puts the name on the
     // opener's next line and so could not catch it.
-    name: 'it.each NAME is caught when the closer sits on its own line',
+    name: 'it.each NAME is caught when the table is broken across lines',
     file: 'extension/src/manager/App.test.tsx',
     text: "it.each([\n  ['a', 1],\n])(\n  'gửi CAPTURE_NOW', () => {});",
     expect: 1,
@@ -76,6 +76,30 @@ const cases = [
     file: 'extension/src/manager/App.test.tsx',
     text: "it('renders a label', () => {\n  expect(node.textContent).toBe(\n    'Chế độ capture (Capture mode)',\n  );\n});",
     expect: 0,
+  },
+  {
+    // An it.each BODY is not a name position, even though the opener is on the same
+    // line. Round 5 found this case had been silently deleted while a duplicate of the
+    // case above was left behind, so the suite count stayed flat while distinct
+    // coverage dropped. A suite whose job is "every rule can still fail" cannot afford
+    // a lost pin, hence it is back and deliberately distinct from the case above.
+    name: 'POSITIVE: an it.each body is not treated as a test name',
+    file: 'extension/src/manager/App.test.tsx',
+    text: "it.each([['a']])('clean english name', () => {\n  expect(1).toBe(1);\n  const done = 'nothing to see';\n});",
+    expect: 0,
+  },
+  {
+    // A vi-VALUED it.each table is rejected, with or without a comment between the
+    // table and the opener. Round 5 found the comment used to shield such a row by
+    // accident, so code that passed now fails; this pins the decision either way.
+    //
+    // The reason is the same one that makes viSettingsCopy.test.ts a plain loop: a
+    // table row of accented Vietnamese is indistinguishable, to a line scanner, from a
+    // test name in Vietnamese. Asserting vi output goes through an explicit array.
+    name: 'a vi-valued it.each table row is rejected even behind a comment',
+    file: 'extension/src/manager/App.test.tsx',
+    text: "it.each([\n  // one row per vi value under test\n  'Chế độ capture (Capture mode)',\n])('renders %s', (label) => { expect(label).toBeTruthy(); });",
+    expect: 1,
   },
   {
     // Regression: the backward walk used to stop at the first non-blank line, so a
@@ -103,11 +127,20 @@ const cases = [
     expect: 0,
   },
   {
-    // The other half of the same rule: assertion data that merely CONTINUES a call
-    // must not be marked, or legitimate vi-locale assertions in a test file fail.
-    name: 'POSITIVE: a multi-line assertion is not treated as a test name',
+    // Round 5: the control above used `const label = '...';`, which does not START with
+    // a quote, so the backward walk never considered it and the case did not actually
+    // pin the first-token restriction it claimed to. This shape does, and the string is
+    // VIETNAMESE on purpose: an English string passes whether or not the walk marks it,
+    // so it cannot observe the difference. Relax the skip to accept a trailing comment
+    // and the walk steps over `// note`, climbs to the enclosing `it(`, marks this as a
+    // test name, and the diacritic scan fails. With the restriction it stops at the
+    // code line, and a non-name line of a test file is not scanned at all - so 0.
+    //
+    // `'...';` is a legal (if useless) expression statement, and in any case the guard
+    // scans text, so the snippet only has to be a shape, not a compiling program.
+    name: 'POSITIVE: a bare string after a TRAILING comment is not a test name',
     file: 'extension/src/manager/App.test.tsx',
-    text: "it('renders a label', () => {\n  expect(node.textContent).toBe(\n    'Chế độ capture (Capture mode)',\n  );\n});",
+    text: "it('renders a label', () => {\n  const x = 1; // note\n  'gửi CAPTURE_NOW';\n});",
     expect: 0,
   },
   {
