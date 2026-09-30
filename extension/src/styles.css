@@ -6,7 +6,14 @@
   --hairline: #e7e5e4;
   --accent: #e8590c;
   --accent-soft: #fdf1ea;
-  --muted: #78716c;
+  /* --accent is a graphics colour: the rail marker, the live dot, focus rings. It is not safe as
+     a background behind white text (3.58:1) nor as text on --accent-soft (3.23:1), so anything
+     that fills with it or prints in it uses these two instead (5.18:1 and 4.67:1). */
+  --accent-ink: #c2410c;
+  --on-accent: #fff;
+  /* 4.5:1 on --bg, --bg-2 and the group hover. #78716c measured 4.40/4.40/4.17, i.e. it failed AA
+     on two of the three surfaces it is actually used on. */
+  --muted: #726b67;
   --font-ui: "Geist", "Outfit", system-ui, sans-serif;
   --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
   --radius-ctl: 4px;
@@ -21,14 +28,21 @@ html[data-theme="dark"] {
   --hairline: #37322f;
   --accent: #f0763a;
   --accent-soft: #2b1a11;
+  /* The dark accent is far too light to carry white text (2.85:1), so the button inverts here
+     instead: near-black on the orange is 6.58:1. */
+  --accent-ink: #f0763a;
+  --on-accent: #141110;
   --muted: #a8a29e;
 }
 
 html[data-theme="dark"] .toast--error { border-left-color: #f87171; }
 html[data-theme="dark"] button:hover { border-color: #44403c; }
-html[data-theme="dark"] button.primary:hover { background: #f0763a; border-color: #f0763a; }
+html[data-theme="dark"] button.primary:hover { background: #fb8b52; border-color: #fb8b52; }
 html[data-theme="dark"] .chip--live { border-color: #6b3a24; }
 html[data-theme="dark"] .quick-actions .badge.bad { border-color: #6b3a24; }
+/* Was the one hardcoded border with no dark override: the restore banner kept a pale peach line
+   on the dark surface. Same value as the two rules above. */
+html[data-theme="dark"] .restore-progress { border-color: #6b3a24; }
 html[data-theme="dark"] .auth-error, html[data-theme="dark"] .search-error { color: #f87171; }
 html[data-theme="dark"] .group-title:hover { background: #2b2826; }
 html[data-theme="dark"] .dialog-actions button.danger { background: #b91c1c; border-color: #b91c1c; }
@@ -104,13 +118,15 @@ button {
 button:hover { border-color: #d6d3d1; }
 
 button.primary {
-  background: var(--accent);
-  color: #fff;
-  border-color: var(--accent);
+  background: var(--accent-ink);
+  color: var(--on-accent);
+  border-color: var(--accent-ink);
   padding: calc(var(--grid) * 1.25);
   font-weight: 500;
 }
-button.primary:hover { background: #d8510b; border-color: #d8510b; }
+/* Darker on hover, like the rest of the buttons: the previous #d8510b put white text at 4.12:1,
+   which failed AA the moment the pointer arrived. */
+button.primary:hover { background: #b0430b; border-color: #b0430b; }
 
 input[type="search"], input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="url"], select {
   font-family: var(--font-ui);
@@ -173,17 +189,15 @@ gap: calc(var(--grid) * 2); min-width: 0; }
 /* ---- logo / icons ---- */
 
 .logo { display: flex; align-items: center; gap: var(--grid); font-weight: 600; }
-.logo-mark {
-  width: 20px; height: 20px; flex: none;
-  background: var(--ink); color: var(--bg);
-  border-radius: 3px;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-family: var(--font-mono); font-size: 12px; font-weight: 600;
-}
+/* The mark is an SVG now (see src/shared/Logo.tsx), so it carries its own tile colour and corner
+   radius - the background/color/font here used to style a letter. flex: none keeps it from being
+   squeezed in the wordmark row. */
+.logo-mark { width: 20px; height: 20px; flex: none; display: block; }
 
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px;
+  /* 24x24 is the WCAG 2.2 AA minimum target size; this was 22x22. */
+  width: 24px; height: 24px;
   background: transparent; border: none; border-radius: 3px;
   color: var(--muted); cursor: pointer; padding: 0;
 }
@@ -212,6 +226,9 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   padding: 2px 8px;
   background: var(--bg);
 }
+/* Left on --accent, not --accent-ink: the chip renders no text of its own (it holds a .dot, and
+   the dot takes its colour from .dot.live or an inline override), so there is no text here to
+   fail a contrast ratio. The dot itself is a graphical object and clears 3:1 at 3.58. */
 .chip--live { color: var(--accent); border-color: #f5c3a8; background: var(--accent-soft); }
 
 .kbd {
@@ -260,10 +277,15 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 .popup .binding .bound { display: flex; align-items: center; gap: calc(var(--grid) * 2); }
 .popup .binding .bound .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .popup .binding .bound .count { flex: none; }
+/* A <select> sizes itself to its widest <option>, so one long session name made this 496px wide
+   inside a 320px popup: the document scrolled to 528px and the name beside it, carrying
+   min-width: 0, was squeezed to 0px and rendered no text at all. Capping the width gives the
+   name its box back; the option text still reads in the closed control's own truncation. */
 .popup .binding select {
   font-family: var(--font-ui); font-size: 12px; color: var(--muted);
   background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-ctl);
   padding: 2px 24px 2px 6px; cursor: pointer;
+  flex: 0 1 auto; min-width: 0; max-width: 132px;
 }
 .popup .session-list { display: flex; flex-direction: column; }
 .popup .session-list .row { cursor: default; padding: calc(var(--grid) / 2) calc(var(--grid) * 2); border-bottom: none; }
@@ -286,7 +308,7 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   border: 1px solid var(--hairline); border-radius: 99px;
   padding: 2px 8px; background: var(--bg);
 }
-.quick-actions .badge.bad { color: var(--accent); border-color: #f5c3a8; background: var(--accent-soft); }
+.quick-actions .badge.bad { color: var(--accent-ink); border-color: #f5c3a8; background: var(--accent-soft); }
 
 /* session list */
 .session-list { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
@@ -387,6 +409,12 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
      clip. A user with tens of thousands of tabs is not a hypothetical here. */
   .topbar .meta .count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+  /* With the url anchored to the right end, a narrow window has to give it up: at 400px the row
+     still has to hold four 24px action buttons, so a 220px url left 35px of title - unreadable.
+     The url is the secondary half of the row anyway: the title button carries it in its title=
+     tooltip, and the whole row is one click away from the tab. */
+  .tab-row .url { display: none; }
+
   .session-rail {
     position: fixed; top: 0; bottom: 0; left: 0; z-index: 40;
     width: 236px;
@@ -445,6 +473,12 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 /* Two catalog bodies list the modes as separate lines; pre-line is what makes that real. */
 .help-list dd { white-space: pre-line; }
 
+/* No max-width on purpose. This column was capped at 864px so a line of tab title would not run
+   the full width of a wide window - but that was a complaint about the *row*, whose right third
+   was empty, and the url now sits at the right end of the row, so the row's right end is used.
+   The cap outlived its reason: on a 1920px screen it left the group bars 832px wide inside
+   1684px of space, which reads as "half a bar" rather than as a measure. A long title still
+   ellipsises, so the line never pushes the layout wider than the window. */
 .session-detail { padding: calc(var(--grid) * 2); display: flex; flex-direction: column; gap: var(--grid); }
 .session-detail h1 { font-size: 18px; font-weight: 600; }
 
@@ -491,7 +525,10 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   font-weight: 500;
 }
 .group-title:hover { background: #f0efec; }
-.group-title .name { font-weight: 600; margin-right: calc(var(--grid) * 2); }
+/* The group name is the heading of its block, so it is a size above the tab titles under it.
+   At 13px both were the same size and only the weight differed, which is what made the list
+   read flat; the rail name stays 13px because it is navigation, not the content being scanned. */
+.group-title .name { font-size: 14px; font-weight: 600; margin-right: calc(var(--grid) * 2); }
 .group-title .chevron {
   width: 18px; height: 18px;
   margin-left: auto;
@@ -521,15 +558,24 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 /* The title is the "take me there" control, so it has to look like text until the pointer is
    on it - a permanently button-shaped title would compete with the real actions on the row. */
 .tab-title {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  /* 0 1 auto, not 1: the title takes the width its text asks for and gives the rest to the gap,
+     so margin-left: auto on the url can push it to the right end. It still shrinks (min-width: 0)
+     and still ellipsises, which is what keeps a long title from pushing the row wider. */
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: inherit; color: inherit; text-align: left;
-  background: none; border: 0; padding: 0; margin: 0;
+  background: none; border: 0; margin: 0;
+  /* The line box alone is 19px tall, under the 24px minimum target size, and the row offers no
+     other clickable area. Padding plus a matching negative margin grows the hit box to 25px
+     without making the row any taller - the density of the list is not negotiable. */
+  padding: 3px 0; margin: -3px 0;
 }
 .tab-title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .tab-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .tab-row .actions { display: flex; opacity: 0; transition: opacity 120ms ease; }
 .tab-row:hover .actions { opacity: 1; }
-.tab-row .url { max-width: 220px; }
+/* The row is anchored at both ends: title on the left, url on the right. The actions keep their
+   space at all times (hover only drops their opacity), so the url sits to the left of them. */
+.tab-row .url { max-width: 220px; margin-left: auto; flex: none; }
 .tab-row .title-grow { display: flex; align-items: center; gap: var(--grid); flex: 1; min-width: 0; }
 .status-glyph { color: var(--accent); }
 .status-glyph.closed { color: var(--muted); }

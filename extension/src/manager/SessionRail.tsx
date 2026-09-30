@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SessionMeta } from '../shared/protocol';
 import { useI18n } from '../shared/i18n/I18nProvider';
+import { LogoMark } from '../shared/Logo';
 import { send } from './service';
 
 export function SessionRail({
@@ -46,7 +47,7 @@ export function SessionRail({
     <aside className={open ? 'session-rail open' : 'session-rail'}>
       <div className="rail-head">
         <span className="logo">
-          <span className="logo-mark">T</span> Tabulk
+          <LogoMark /> Tabulk
         </span>
       </div>
       <div className="rail-rows">

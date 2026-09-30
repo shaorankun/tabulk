@@ -5,6 +5,7 @@ import { QuickActions } from './QuickActions';
 import { SessionList } from './SessionList';
 import { RestoreProgress } from './RestoreProgress';
 import { useTheme } from '../shared/useTheme';
+import { LogoMark } from '../shared/Logo';
 import { useI18n } from '../shared/i18n/I18nProvider';
 
 function send<T>(msg: UiToSw): Promise<T> {
@@ -56,7 +57,7 @@ export function App() {
     <div className="popup">
       <header className="popup-head">
         <span className="logo">
-          <span className="logo-mark">T</span> Tabulk
+          <LogoMark /> Tabulk
         </span>
         <div className="head-right">
           <span className={`chip${liveSession ? ' chip--live' : ''}`}>

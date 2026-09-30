@@ -159,3 +159,121 @@ test('a narrow window has no sideways scroll, and the rail becomes a drawer', as
     rmSync(profileDir, { recursive: true, force: true });
   }
 });
+
+/**
+ * A wide window is where this layout fell apart in the other direction: at 1280px the tab title
+ * measured 781px wide, so a single line of text ran the full width of the window and the right
+ * third of every row was empty. The search field was already capped at 420px, so the page also
+ * contradicted itself - a narrow control sitting above an unbounded list.
+ *
+ * The fix was the row, not a cap on the column. The url is pushed to the right end, so the row
+ * reads title...url with two anchored ends instead of a title followed by a gap and then nothing.
+ * The actions keep their space at all times (they only lose their opacity), so the url sits to the
+ * left of them.
+ *
+ * The column was capped at 864px as well, and that turned out to be the wrong half of the fix: on
+ * a 1920px screen it left the group bars 832px wide inside 1684px of space, which reads as a
+ * broken layout rather than as a comfortable measure. So there is no cap, and the first assertion
+ * below exists to stop one coming back - the long title is handled by the ellipsis, not by
+ * shrinking the column.
+ */
+test('a group bar uses the width it is given, and a tab row is anchored at both ends', async () => {
+  test.setTimeout(180_000);
+
+  const uid = Date.now();
+  const email = `measure_${uid}@test.com`;
+  const password = 'password123';
+  const reg = await api('/auth/register', { method: 'POST', body: JSON.stringify({ email, password }) });
+  const token = (reg.body as { accessToken: string }).accessToken;
+  const auth = { Authorization: `Bearer ${token}` };
+  const created = await api('/sessions', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Measure' }) });
+  expect(created.status).toBe(201);
+  const sid = (created.body as { id: string }).id;
+  const grouped = await api(`/sessions/${sid}/groups`, { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Backend' }) });
+  const gid = (grouped.body as { id: string }).id;
+  for (const [title, url] of [
+    ['A tab title long enough to need the whole measure', 'https://example.com/a/fairly/long/path'],
+    ['Second', 'https://example.com/b'],
+  ]) {
+    const tab = await api(`/groups/${gid}/tabs`, { method: 'POST', headers: auth, body: JSON.stringify({ title, url }) });
+    expect(tab.status).toBe(201);
+  }
+
+  const dist = path.resolve(__dirname, '../dist');
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), 'tabmanager-measure-'));
+  const context: BrowserContext = await chromium.launchPersistentContext(profileDir, {
+    channel: 'chromium',
+    headless: false,
+    reducedMotion: 'reduce',
+    args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
+    viewport: { width: 1280, height: 800 },
+  });
+
+  try {
+    const [sw] = context.serviceWorkers();
+    const worker = sw ?? (await context.waitForEvent('serviceworker', { timeout: 30_000 }));
+    const extId = new URL(worker.url()).host;
+
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${extId}/src/popup/index.html`);
+    const login = await popup.evaluate(
+      async ({ email, password }) =>
+        new Promise<any>((r) => chrome.runtime.sendMessage({ type: 'AUTH_LOGIN', email, password } as any, r)),
+      { email, password },
+    );
+    expect(login).toMatchObject({ ok: true });
+
+    const manager = await context.newPage();
+    await manager.goto(`chrome-extension://${extId}/src/manager/index.html`);
+    await manager.waitForSelector('.group-title', { timeout: 20_000 });
+    await manager.locator('.group-title').first().click();
+    await manager.waitForSelector('.tab-row', { timeout: 10_000 });
+    await manager.waitForTimeout(400);
+
+    const box = (sel: string) =>
+      manager.evaluate((s) => {
+        const r = document.querySelector(s)!.getBoundingClientRect();
+        return { x: Math.round(r.x), right: Math.round(r.right), w: Math.round(r.width) };
+      }, sel);
+
+    // No cap on the column: the group bar has to use the width the window hands it, otherwise a
+    // wide screen shows a bar that stops halfway across. 1280 - 236 (rail) - 32 (padding) = 1012
+    // for the column and 980 for the bar inside it, so anything under 950 means a cap came back.
+    // Both boxes are measured border-box, so the bar is the column minus its 16px padding twice.
+    const detail = await box('.session-detail');
+    const group = await box('.group-row');
+    expect(detail.w, 'the detail column is capped again').toBeGreaterThan(950);
+    expect(group.w, 'the group bar is not full width').toBeGreaterThan(950);
+    // It still has to line up with the content above it, not centred into the void. Both boxes
+    // carry the same 16px padding, so the comparison is between the group row's edge (the first
+    // thing actually drawn) and the search field's edge.
+    const search = await box('.topbar .search');
+    expect(group.x).toBe(search.x);
+
+    // The two ends: the url is not hugging the title, it is sitting at the right of the row.
+    const row = await box('.tab-row');
+    const title = await box('.tab-title');
+    const url = await box('.tab-row .url');
+    const gap = url.x - title.right;
+    expect(
+      gap,
+      `the url sits ${gap}px from the title, so the row is still one left-anchored line: ${JSON.stringify({ row, title, url })}`,
+    ).toBeGreaterThan(40);
+    // And it is anchored to the right, not floating in the middle of the row.
+    expect(url.right).toBeGreaterThan(row.right - 320);
+
+    // The narrow window still has to work: the title must not be squeezed to nothing by the url.
+    await manager.setViewportSize({ width: 400, height: 800 });
+    await manager.waitForTimeout(300);
+    const narrow = await manager.evaluate(() => {
+      const r = document.querySelector('.tab-title')!.getBoundingClientRect();
+      const de = document.documentElement;
+      return { title: Math.round(r.width), scroll: de.scrollWidth, client: de.clientWidth };
+    });
+    expect(narrow.title, 'the title is unusable in a narrow window').toBeGreaterThan(80);
+    expect(narrow.scroll, 'the measure must not reintroduce sideways scroll').toBeLessThanOrEqual(narrow.client + 1);
+  } finally {
+    await context.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
