@@ -7,6 +7,7 @@ export const en = {
   'common.rename': 'Rename',
   'common.retry': 'Retry',
   'common.loading': 'Loading',
+  'common.close': 'Close',
 
   'auth.email': 'Email',
   'auth.password': 'Password',
@@ -35,6 +36,8 @@ export const en = {
   'popup.progressAria': 'Progress',
 
   'manager.helpAria': 'Help',
+  'manager.railToggleAria': 'Sessions',
+  'manager.railToggleTitle': 'Show the session list',
   'manager.helpTitle': 'How to use',
   'manager.settings': 'Settings',
   'manager.newSessionName': 'New session',
@@ -79,6 +82,7 @@ export const en = {
   'tab.statusClosedSaved': 'closed, saved',
   'tab.moveAria': 'Move tab to group',
   'tab.restoreAria': 'Restore tab',
+  'tab.activateAria': 'Switch to tab {title}',
   'tab.keepOn': 'Keep when closed',
   'tab.keepOff': 'Stop keeping when closed',
   'tab.closeAndKeepAria': 'Close & keep',
@@ -105,6 +109,7 @@ export const en = {
   'settings.language': 'Language',
   'settings.languageVi': 'Vietnamese',
   'settings.languageEn': 'English',
+  'settings.saveFailed': 'Could not save this setting — try again.',
   'settings.apiBaseUrl': 'API base URL',
 
   'state.emptyTitle': 'No sessions yet',
@@ -114,18 +119,22 @@ export const en = {
   'state.loggedOutBody': 'Not signed in.',
 
   'help.title': 'Quick guide',
+  'help.syncTitle': 'Sync now',
   'help.syncBody':
     'Captures every open tab in the window into the bound session. A solid dot next to a tab means it is open; a faded dot means it is closed but still saved.',
+  'help.captureTitle': 'Capture mode: Auto / Manual',
   'help.captureBody':
-    'Auto — captures on a snapshot interval (set in Settings). Manual — captures only when you press Sync now. Manual uses less memory.',
+    'Auto — captures on a snapshot interval (set in Settings).\nManual — captures only when you press Sync now.\nManual uses less memory.',
+  'help.restoreTitle': 'Restore style: Native / Flat',
   'help.restoreBody':
-    'Native — reopened tabs land back in the same groups they were saved in. Flat — tabs open without groups.',
+    'Native — reopened tabs land back in the same groups they were saved in.\nFlat — tabs open without groups.',
   'help.graceTitle': '120-second grace period',
   'help.graceBody':
     'A tab you just closed is not deleted immediately. For the first 120 seconds it still belongs to the session and Restore still works — protection against closing a tab by accident. After 120 seconds it is cleaned out of the session. Use Close & keep to keep one tab permanently.',
   'help.keepTitle': 'Keep tab',
   'help.keepBody':
     'Press the bookmark icon to keep a tab when it closes — it stays in the session and cleanup never removes it, no matter how long it has been closed.',
+  'help.bindTitle': 'Bind window ↔ session',
   'help.bindBody':
     'Each Chrome window is bound to one session. Sync now always captures into the bound session. Change the binding (the link icon) to move the window to a different session.',
 
@@ -136,6 +145,7 @@ export const en = {
   'error.sessionLoadFailed': 'Could not load the session',
   'error.searchFailed': 'Search failed',
   'error.splitFailed': 'Split failed',
+  'error.tabNotOpen': 'This tab is closed — there is nothing to switch to.',
   'error.unknownMessage': 'Something went wrong',
 } as const;
 
@@ -150,8 +160,9 @@ export const vi: Record<MessageKey, MessageValue> = {
   'common.rename': 'Đổi tên',
   'common.retry': 'Thử lại',
   'common.loading': 'Đang tải',
+  'common.close': 'Đóng',
 
-  'auth.email': 'Email',
+  'auth.email': 'Địa chỉ email',
   'auth.password': 'Mật khẩu',
   'auth.login': 'Đăng nhập',
   'auth.register': 'Đăng ký',
@@ -170,14 +181,16 @@ export const vi: Record<MessageKey, MessageValue> = {
   'popup.notBound': 'chưa bind',
   'popup.syncing': 'Syncing…',
   'popup.syncNow': 'Sync now',
-  'popup.restoreMissing': 'Restore missing',
-  'popup.closeToSave': 'Close-to-save',
-  'popup.openManager': 'Open manager',
+  'popup.restoreMissing': 'Khôi phục tab đã đóng',
+  'popup.closeToSave': 'Đóng & giữ',
+  'popup.openManager': 'Mở trang quản lý',
   'popup.emptySessions': 'Chưa có session — bấm Sync now để tạo',
   'popup.restoreProgress': 'Khôi phục {cursor} / {total}',
   'popup.progressAria': 'Progress',
 
   'manager.helpAria': 'Help',
+  'manager.railToggleAria': 'Danh sách phiên',
+  'manager.railToggleTitle': 'Xem danh sách phiên',
   'manager.helpTitle': 'Hướng dẫn sử dụng',
   'manager.settings': 'Settings',
   'manager.newSessionName': 'Session mới',
@@ -223,6 +236,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   'tab.statusClosedSaved': 'đã đóng, đã lưu',
   'tab.moveAria': 'Move tab to group',
   'tab.restoreAria': 'Restore tab',
+  'tab.activateAria': 'Chuyển tới tab {title}',
   'tab.keepOn': 'Giữ lại khi đóng',
   'tab.keepOff': 'Bỏ giữ lại khi đóng',
   'tab.closeAndKeepAria': 'Đóng & giữ',
@@ -250,6 +264,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   'settings.language': 'Ngôn ngữ',
   'settings.languageVi': 'Tiếng Việt',
   'settings.languageEn': 'Tiếng Anh',
+  'settings.saveFailed': 'Không lưu được thiết lập này — hãy thử lại.',
   'settings.apiBaseUrl': 'API base URL',
 
   'state.emptyTitle': 'Chưa có session',
@@ -259,18 +274,26 @@ export const vi: Record<MessageKey, MessageValue> = {
   'state.loggedOutBody': 'Chưa kết nối tài khoản.',
 
   'help.title': 'Hướng dẫn nhanh',
+  // The four titles stay English in every locale on purpose: Sync now, Auto/Manual,
+  // Native/Flat and Bind window are the product's own terms, and the sentences below them
+  // are already Vietnamese. Translating the heading would put a half-English UI in front of
+  // a Vietnamese reader for no gain.
+  'help.syncTitle': 'Sync now',
   'help.syncBody':
     'Chụp tất cả tab đang mở của window vào session đang bind. Dấu chấm xanh cạnh tab nghĩa là tab đang mở; chấm mờ là tab đã đóng nhưng vẫn được lưu.',
+  'help.captureTitle': 'Capture mode: Auto / Manual',
   'help.captureBody':
-    'Auto — tự chụp theo chu kỳ snapshot (đặt trong Cài đặt). Manual — chỉ chụp khi bạn bấm Sync now. Để tiết kiệm RAM, nên dùng Manual.',
+    'Auto — tự chụp theo chu kỳ snapshot (đặt trong Cài đặt).\nManual — chỉ chụp khi bạn bấm Sync now.\nĐể tiết kiệm RAM, nên dùng Manual.',
+  'help.restoreTitle': 'Restore style: Native / Flat',
   'help.restoreBody':
-    'Native — khi restore, tab được mở gom đúng vào group như lúc lưu. Flat — mở trần, không gom group.',
+    'Native — khi restore, tab được mở gom đúng vào group như lúc lưu.\nFlat — mở trần, không gom group.',
   'help.graceTitle': 'Grace period 120 giây',
   'help.graceBody':
     'Tab vừa đóng chưa bị xóa ngay. Trong 120 giây đầu, tab vẫn thuộc về session và nút restore còn hoạt động — đề phòng bạn đóng nhầm. Qua 120 giây, tab bị dọn khỏi session. Bấm Đóng & giữ để "giữ" một tab vĩnh viễn, không bị dọn.',
   'help.keepTitle': 'Giữ tab (Keep)',
   'help.keepBody':
     'Bấm biểu tượng bookmark để giữ tab khi đóng — tab vẫn nằm trong session, không bị cleanup dọn đi dù đã đóng lâu.',
+  'help.bindTitle': 'Bind window ↔ session',
   'help.bindBody':
     'Mỗi cửa sổ Chrome gắn với 1 session. "Sync now" luôn chụp vào session đang bind. Đổi bind (biểu tượng nối) để chuyển cửa sổ sang session khác.',
 
@@ -281,5 +304,6 @@ export const vi: Record<MessageKey, MessageValue> = {
   'error.sessionLoadFailed': 'Không tải được session',
   'error.searchFailed': 'Tìm kiếm thất bại',
   'error.splitFailed': 'Tách group thất bại',
+  'error.tabNotOpen': 'Tab này đã đóng — không có tab nào để chuyển tới.',
   'error.unknownMessage': 'Đã xảy ra lỗi',
 };

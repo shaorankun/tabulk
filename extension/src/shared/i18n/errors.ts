@@ -20,6 +20,7 @@ const ERROR_KEYS: Record<string, MessageKey | undefined> = {
   'session-load-failed': 'error.sessionLoadFailed',
   'search-failed': 'error.searchFailed',
   'split-failed': 'error.splitFailed',
+  'tab-not-open': 'error.tabNotOpen',
   'unknown message': 'error.unknownMessage',
 };
 

@@ -11,7 +11,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 });
 
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === 'capture-flush') void flushIfDirty();
+  if (a.name === 'capture-flush') void flushIfDirty(handleMessage);
 });
 
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {

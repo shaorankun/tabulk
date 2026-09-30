@@ -63,6 +63,87 @@ beforeEach(() => {
   });
 });
 
+/**
+ * Below the responsive breakpoint the rail is an overlay drawer instead of a column, because
+ * 236px of permanent sidebar plus the topbar's min-content width overflowed a 400px window
+ * (measured: 605px of content in a 385px viewport). These pin the behaviour jsdom can see;
+ * the breakpoint itself and the resulting geometry are proved by the Playwright spec.
+ */
+describe('the session rail as a narrow-window drawer', () => {
+  const toggle = () => screen.getByRole('button', { name: /danh sách phiên|rail/i });
+  const rail = () => document.querySelector('.session-rail') as HTMLElement;
+
+  const renderTwoSessions = async () => {
+    (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+      if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+      else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+      else cb?.({ ok: true });
+      return true;
+    });
+    render(<App />);
+    await screen.findByText('Dev Task');
+  };
+
+  test('closed by default, and the toggle reports it', async () => {
+    await renderTwoSessions();
+    expect(rail()).not.toHaveClass('open');
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('the toggle opens and closes the rail', async () => {
+    await renderTwoSessions();
+    fireEvent.click(toggle());
+    expect(rail()).toHaveClass('open');
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle());
+    expect(rail()).not.toHaveClass('open');
+  });
+
+  test('picking a session closes the drawer, so the list the user chose is visible', async () => {
+    await renderTwoSessions();
+    fireEvent.click(toggle());
+    fireEvent.click(within(rail()).getByText('Research').closest('button') as HTMLElement);
+    // Selecting a session is the whole point of opening the rail; leaving it over the content
+    // would cover the very list they just asked for.
+    expect(rail()).not.toHaveClass('open');
+  });
+
+  test('Escape closes the drawer', async () => {
+    await renderTwoSessions();
+    fireEvent.click(toggle());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(rail()).not.toHaveClass('open');
+  });
+
+  test('a modal owns Escape, so the drawer is left alone', async () => {
+    // Help and Settings are aria-modal focus traps. Escape there means "dismiss the dialog";
+    // it must not also toggle a drawer hidden behind it. The dialog does close - that is the
+    // Modal's own handler - which is what makes the rail surviving the interesting half.
+    await renderTwoSessions();
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole('button', { name: 'Help' }));
+    expect(document.querySelector('.modal')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.querySelector('.modal')).not.toBeInTheDocument();
+    expect(rail()).toHaveClass('open');
+  });
+
+
+  test('the scrim is only mounted while the rail is open', async () => {
+    await renderTwoSessions();
+    expect(document.querySelector('.rail-scrim')).not.toBeInTheDocument();
+    fireEvent.click(toggle());
+    expect(document.querySelector('.rail-scrim')).toBeInTheDocument();
+  });
+
+  test('clicking the scrim closes the rail', async () => {
+    await renderTwoSessions();
+    fireEvent.click(toggle());
+    fireEvent.click(document.querySelector('.rail-scrim')!);
+    expect(rail()).not.toHaveClass('open');
+  });
+});
+
 test('drill-down: clicking a group → the tab list appears (aria-expanded)', async () => {
   render(<App />);
   await screen.findByText('Backend');
@@ -380,4 +461,61 @@ test('a tab whose url is in keepUrls → the toggle renders already on (aria-pre
   const btn = await screen.findByRole('button', { name: /bỏ giữ lại khi đóng/i });
   expect(btn).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getAllByRole('button', { name: /đóng.*giữ/i })).toHaveLength(1);
+});
+
+/**
+ * The topbar has advertised a "Ctrl K" badge since 13dc0a6 with no handler behind it. These
+ * make the badge true. Cmd on macOS reports the same physical chord as Ctrl, so both are
+ * accepted rather than hardcoding one platform.
+ */
+describe('the Ctrl K badge is not a lie', () => {
+  const openGroups = async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /backend/i, expanded: false }));
+    return screen.getByRole('searchbox');
+  };
+
+  test('the badge names the key the user actually has', async () => {
+    // The pin against the badge going back to being a hardcoded string: the handler has always
+    // accepted both modifiers, so only the label was platform-blind.
+    Object.defineProperty(globalThis.navigator, 'userAgentData', {
+      value: { platform: 'macOS' },
+      configurable: true,
+    });
+    render(<App />);
+    await screen.findByText('Backend');
+    expect(document.querySelector('.kbd')).toHaveTextContent('⌘ K');
+    delete (globalThis.navigator as { userAgentData?: unknown }).userAgentData;
+  });
+
+  test('Ctrl+K moves focus into the search box', async () => {
+    const search = await openGroups();
+    expect(document.activeElement).not.toBe(search);
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    expect(document.activeElement).toBe(search);
+  });
+
+  test('Cmd+K does the same on macOS', async () => {
+    const search = await openGroups();
+    fireEvent.keyDown(document, { key: 'k', metaKey: true });
+    expect(document.activeElement).toBe(search);
+  });
+
+  test('a bare "k" leaves focus alone', async () => {
+    const search = await openGroups();
+    fireEvent.keyDown(document, { key: 'k' });
+    expect(document.activeElement).not.toBe(search);
+  });
+
+  test('it does not steal focus out of an open dialog', async () => {
+    // A modal is a focus trap by contract: yanking focus to the topbar would put the user
+    // back on the page behind it while the dialog still claims aria-modal.
+    await openGroups();
+    fireEvent.click(screen.getByRole('button', { name: /help/i }));
+    expect(document.querySelector('.modal')).not.toBeNull();
+    const before = document.activeElement;
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    expect(document.activeElement).toBe(before);
+    expect(document.activeElement).not.toBe(screen.getByRole('searchbox'));
+  });
 });

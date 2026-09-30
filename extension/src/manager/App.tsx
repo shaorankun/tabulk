@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StatePayload } from '../shared/protocol';
 import type { BackendSession } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
@@ -7,6 +7,7 @@ import { useTheme } from '../shared/useTheme';
 import { SessionRail } from './SessionRail';
 import { SessionDetail } from './SessionDetail';
 import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
+import { Modal } from './Modal';
 import { SearchBar } from './SearchBar';
 import { SettingsPanel } from './SettingsPanel';
 import { HelpPanel } from './HelpPanel';
@@ -15,6 +16,7 @@ import { EmptyState } from './states/EmptyState';
 import { ErrorState } from './states/ErrorState';
 import { LoggedOut } from './states/LoggedOut';
 import { toast } from '../shared/toast';
+import { modifierKeyLabel } from '../shared/platform';
 
 export function App() {
   const [state, setState] = useState<StatePayload | null>(null);
@@ -28,9 +30,38 @@ export function App() {
   const [error, setError] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [reveal, setReveal] = useState<{ tabId: string; at: number } | null>(null);
+  const [railOpen, setRailOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
   const { t } = useI18n();
 
   useTheme(state?.settings.theme ?? 'system');
+
+  // Backs the "Ctrl K" badge in the topbar, which had been advertising a shortcut that was
+  // never wired up. Ctrl or Cmd, because they are the same physical chord. Skipped while a
+  // modal is open: that dialog is a focus trap, and moving focus out of it would drop the
+  // user on the page behind while the dialog still claims aria-modal.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey)) return;
+      if (document.querySelector('.modal')) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Escape closes the drawer, unless a modal is open: that dialog is the focus trap, and its
+  // own Escape handler dismisses it. Letting the same keypress also toggle a drawer hidden
+  // behind the dialog would be a second, invisible state change on one key.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('.modal')) return;
+      setRailOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   const refreshState = useCallback(async () => {
     const res = await send({ type: 'GET_STATE' });
@@ -131,12 +162,19 @@ export function App() {
 
   return (
     <div className="manager">
+      {/* Mounted only while open, and hidden by CSS above the breakpoint, so the scrim can
+          never cover a wide window even if the state is somehow set there. */}
+      {railOpen && <div className="rail-scrim" onClick={() => setRailOpen(false)} />}
       <SessionRail
+        open={railOpen}
         sessions={state.sessions}
         activeId={activeId}
         liveSessionId={liveSessionId}
         dirty={state.dirty}
-        onSelect={(id) => setActiveId(id)}
+        onSelect={(id) => {
+          setActiveId(id);
+          setRailOpen(false);
+        }}
         onCreated={(id) => {
           setActiveId(id);
           void refreshState();
@@ -148,6 +186,18 @@ export function App() {
       />
       <main className="manager-main">
         <div className="topbar">
+          <button
+            type="button"
+            className="icon-btn rail-toggle"
+            aria-label={t('manager.railToggleAria')}
+            title={t('manager.railToggleTitle')}
+            aria-expanded={railOpen}
+            onClick={() => setRailOpen((o) => !o)}
+          >
+            <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+              <path d="M32 64h192M32 128h192M32 192h192" />
+            </svg>
+          </button>
           <div className="search">
             <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
               <circle cx="112" cy="112" r="72" />
@@ -157,11 +207,14 @@ export function App() {
               <SearchBar
                 sessionId={activeId}
                 session={session}
+                inputRef={searchRef}
                 onReveal={(tabId) => setReveal({ tabId, at: Date.now() })}
               />
             ) : null}
           </div>
-          <span className="kbd">Ctrl K</span>
+          <span className="kbd">
+            {modifierKeyLabel()} K
+          </span>
           <div className="meta">
             <span className="count">
               {activeMeta?.tabCount != null && activeMeta.groupCount != null
@@ -216,8 +269,16 @@ export function App() {
             </button>
           </div>
         </div>
-        {settingsOpen && <SettingsPanel settings={state.settings} />}
-        {helpOpen && <HelpPanel />}
+        {settingsOpen && (
+          <Modal title={t('settings.title')} onClose={() => setSettingsOpen(false)}>
+            <SettingsPanel settings={state.settings} />
+          </Modal>
+        )}
+        {helpOpen && (
+          <Modal title={t('help.title')} onClose={() => setHelpOpen(false)}>
+            <HelpPanel />
+          </Modal>
+        )}
         {sessionLoading && !session ? (
           <LoadingSkeleton />
         ) : session ? (

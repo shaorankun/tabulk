@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import type { BackendSession } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { errorMessage } from '../shared/i18n/errors';
@@ -12,10 +12,12 @@ export function SearchBar({
   sessionId,
   session,
   onReveal,
+  inputRef,
 }: {
   sessionId: string;
   session?: BackendSession | null;
   onReveal?: (tabId: string) => void;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<SearchHit[]>([]);
@@ -69,6 +71,7 @@ export function SearchBar({
   return (
     <div className="search-bar">
       <input
+        ref={inputRef}
         type="search"
         placeholder={t('search.placeholder')}
         aria-label={t('search.aria')}

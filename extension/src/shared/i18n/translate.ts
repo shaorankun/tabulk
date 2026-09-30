@@ -34,6 +34,10 @@ function pick(value: MessageValue, params?: Params): string {
  * override. Kept because it is cheap insurance against a catalog being loaded at
  * runtime later, and because the architecture doc advertises the en-then-key
  * fallback — remove both together if you delete it.
+ *
+ * That static completeness is one-directional. `MessageKey` comes from `en`, so a key
+ * absent from `en` is not a type error, and this fallthrough would then hand the caller
+ * the raw key. `catalogParity.test.ts` is what closes that direction.
  */
 export function resolve(
   lang: Lang,

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TabRow } from './TabRow';
 import { chrome } from 'jest-chrome';
 
@@ -96,4 +96,86 @@ test('closed without keep → the dot is muted', () => {
   render(<TabRow tab={tab} open={false} keep={false} groupId="g1" groups={groups} />);
   const dot = screen.getByLabelText('đã đóng, đã lưu');
   expect(dot).toHaveClass('muted');
+});
+
+/**
+ * Clicking a tab title is the manager's "take me there" gesture: the user is looking at a list
+ * of 200 saved tabs and wants the one they just spotted, not a description of it. The tests
+ * below assert on the default context's locale, which is Vietnamese (I18nProvider's fallback),
+ * matching the surrounding tests in this file.
+ */
+describe('clicking the tab title', () => {
+  const titleButton = () => screen.getByRole('button', { name: 'Chuyển tới tab MDN' });
+  const toasts = () => document.body.querySelectorAll('[data-toast-root] .toast');
+
+  beforeEach(() => {
+    // mockReset, not mockClear: the tests below install their own sendMessage implementations
+    // and a surviving one would decide the next test's outcome.
+    (chrome.runtime.sendMessage as jest.Mock).mockReset();
+    document.querySelectorAll('[data-toast-root]').forEach((el) => el.remove());
+  });
+
+  test('the title button carries the full url, because the inline one is truncated', () => {
+    // The row prints the url next to the title, but that span is capped at 220px and ellipsises.
+    // Hovering is the only place the rest of the url can be read, and the button is now the
+    // thing under the pointer, so the url has to live in its title attribute.
+    render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+    expect(titleButton()).toHaveAttribute('title', 'https://developer.mozilla.org');
+  });
+
+  test('an open tab → dispatches ACTIVATE_TAB with its url', () => {
+    render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+    fireEvent.click(titleButton());
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      { type: 'ACTIVATE_TAB', url: 'https://developer.mozilla.org' },
+      expect.any(Function),
+    );
+  });
+
+  test('a closed tab → a toast explains it, and nothing is dispatched', () => {
+    // The manager already knows from openUrls that this one is shut, so there is no reason to
+    // spend a round trip asking the background to fail the same way.
+    render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+    fireEvent.click(titleButton());
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    expect(toasts()).toHaveLength(1);
+    expect(toasts()[0]).toHaveTextContent(/đã đóng/);
+    expect(toasts()[0]).toHaveClass('toast--error');
+  });
+
+  test('a stale "open" that the background rejects → the same toast, no crash', async () => {
+    // The user can close the tab in the browser after the manager last synced, so openUrls is
+    // a snapshot. The rejection has to be visible, or the click looks like it did nothing.
+    (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+      (_msg: unknown, cb?: (res: unknown) => void) => {
+        cb?.({ ok: false, error: 'tab-not-open' });
+        return true;
+      },
+    );
+    render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+    fireEvent.click(titleButton());
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(toasts()[0]).toHaveTextContent(/đã đóng/);
+  });
+
+  test('an unknown background error is surfaced, not swallowed', async () => {
+    (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+      (_msg: unknown, cb?: (res: unknown) => void) => {
+        cb?.({ ok: false, error: 'something-blew-up' });
+        return true;
+      },
+    );
+    render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+    fireEvent.click(titleButton());
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(toasts()[0]).toHaveTextContent('something-blew-up');
+  });
+
+  test('a thrown sendMessage does not crash the row', () => {
+    (chrome.runtime.sendMessage as jest.Mock).mockImplementation(() => {
+      throw new Error('no receiving end');
+    });
+    render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+    expect(() => fireEvent.click(titleButton())).not.toThrow();
+  });
 });

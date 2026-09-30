@@ -1,17 +1,31 @@
 import type { Settings } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
+import { toast } from '../shared/toast';
 import { send } from './service';
 
+/**
+ * The form only - the panel, title and close button belong to Modal.
+ *
+ * Every control dispatches on change and there is no Save button on purpose: these are
+ * the same values the background reads on every alarm, so a staged edit would only add a
+ * way to forget one. The trade-off is that a failed write shows up as a control that snaps
+ * back, so the rejection is surfaced as a toast instead of being swallowed.
+ */
 export function SettingsPanel({ settings }: { settings: Settings }) {
   const { t } = useI18n();
 
   function dispatch<K extends keyof Settings>(key: K, value: Settings[K]) {
-    void send({ type: 'SET_SETTING', key, value }).catch(() => undefined);
+    void send({ type: 'SET_SETTING', key, value })
+      .then((res) => {
+        if (!res.ok) toast(t('settings.saveFailed'), 'error');
+      })
+      // A rejected send means the background never answered, so nothing will correct the
+      // control by itself. Silence here is what made the dynamic-import bug invisible.
+      .catch(() => toast(t('settings.saveFailed'), 'error'));
   }
 
   return (
     <form className="settings-panel" onSubmit={(e) => e.preventDefault()}>
-      <h2>{t('settings.title')}</h2>
       <label>
         {t('settings.captureMode')}
         <select

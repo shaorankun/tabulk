@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { BackendGroup, BackendTab } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
+import { errorMessage } from '../shared/i18n/errors';
+import { toast } from '../shared/toast';
 import { send } from './service';
 
 export function TabRow({
@@ -30,6 +32,22 @@ export function TabRow({
   const moveTo = (target: string) => {
     if (target === groupId) return;
     void send({ type: 'TAB_MOVE', id: tab.id, groupId: target });
+  };
+
+  // "Take me there", not "tell me about it". A closed tab has nothing to switch to, and the
+  // manager already knows from openUrls that it is shut, so it says so instead of asking the
+  // background to fail. The rejection path covers the other case: the user closed the tab
+  // after the last sync, so openUrls was right when this row rendered and is wrong now.
+  const activate = () => {
+    if (!open) {
+      toast(t('error.tabNotOpen'), 'error');
+      return;
+    }
+    void send({ type: 'ACTIVATE_TAB', url: tab.url })
+      .then((res) => {
+        if (!res.ok) toast(errorMessage(res.error, t), 'error');
+      })
+      .catch(() => toast(t('error.tabNotOpen'), 'error'));
   };
 
   return (
@@ -63,9 +81,18 @@ export function TabRow({
         />
       </span>
       <span className="title-grow">
-        <span className="tab-title" title={tab.url}>
+        <button
+          type="button"
+          className="tab-title"
+          // The url, not a description of the action: the row prints the url inline but caps
+          // it at 220px, so this is the only place the rest of it can be read. The action is
+          // already conveyed by the button itself and by the aria-label below.
+          title={tab.url}
+          aria-label={t('tab.activateAria', { title: tab.title })}
+          onClick={activate}
+        >
           {tab.title}
-        </span>
+        </button>
         <span className="url mono">{tab.url.replace(/^https?:\/\/(www\.)?/, '')}</span>
       </span>
       <span className="actions">

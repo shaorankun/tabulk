@@ -2,6 +2,12 @@ import { render, screen, fireEvent, waitFor, within, act } from '@testing-librar
 import { App } from './App';
 import { chrome } from 'jest-chrome';
 
+// The mocked state carries no `lang`, so these assertions describe the **default locale, vi** —
+// the copy that actually ships. Several matchers here look English ("Sync now", "Bound session")
+// only because those keys were already English in the pre-catalog UI and are deliberately kept
+// vi === en (decisions.md H12/H15). The four labels that were translated on 2026-10-01 are pinned
+// as exact Vietnamese strings rather than /i regexes, so a future copy edit has to be deliberate.
+
 const state = (over: any = {}) => ({
   ok: true,
   data: {
@@ -38,7 +44,7 @@ test('Sync Now has the primary class (the leading orange + higher than the other
   });
   render(<App />);
   const syncBtn = await screen.findByRole('button', { name: /sync now/i });
-  const otherBtn = screen.getByRole('button', { name: /restore missing/i });
+  const otherBtn = screen.getByRole('button', { name: 'Khôi phục tab đã đóng' });
   expect(syncBtn.className).toContain('primary');
   expect(otherBtn.className).not.toContain('primary');
 });
@@ -116,7 +122,7 @@ test('session-list: the live bound session dot is lit and the other sessions are
 
 test('not logged in → only AuthForm is shown', async () => {
   render(<App />);
-  expect(await screen.findByLabelText(/email/i)).toBeInTheDocument();
+  expect(await screen.findByLabelText('Địa chỉ email')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /sync now/i })).not.toBeInTheDocument();
 });
 
@@ -127,9 +133,9 @@ test('logged in + dirty → shows the badge + 4 quick buttons', async () => {
   });
   render(<App />);
   expect(await screen.findByRole('button', { name: /sync now/i })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /restore missing/i })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /close-to-save/i })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /open manager/i })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Khôi phục tab đã đóng' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Đóng & giữ' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Mở trang quản lý' })).toBeInTheDocument();
   expect(screen.getByText(/chưa sync/i)).toBeInTheDocument();
 });
 

@@ -149,5 +149,18 @@
     </div>
     <div class="empty-list">Collapsed — click to expand</div>
   </main>
+  <script>
+    // The badge above is static markup, but the built UI names the user's own modifier key, so a
+    // Mac reviewer comparing this mockup with the real manager would see two different chords.
+    // Mirrors modifierKeyLabel() in src/shared/platform.ts, which stays canonical — this is a
+    // design snapshot, not a second source of truth, so keep the two in step by hand.
+    (() => {
+      const apple = /mac|iphone|ipad|ipod/i;
+      const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+      document.querySelectorAll('.kbd').forEach((el) => {
+        el.textContent = (apple.test(platform) ? '⌘' : 'Ctrl') + ' K';
+      });
+    })();
+  </script>
 </body>
 </html>

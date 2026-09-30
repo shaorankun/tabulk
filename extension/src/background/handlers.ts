@@ -7,6 +7,7 @@ import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
 import { syncBadge } from './badge';
+import { scheduleFlush } from './alarms';
 import {
   getSettings,
   getToken,
@@ -23,6 +24,7 @@ import {
   setKeepTabUrls,
   getClosedSince,
   setClosedSince,
+  setSetting,
 } from '../shared/storage';
 
 const restorationAdapter: RestoreAdapter = {
@@ -303,6 +305,25 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         if (targets.length) await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: { opened: targets.length } };
       }
+      case 'ACTIVATE_TAB': {
+        // No authentication on purpose: this only moves the user's own focus around, and a
+        // logged-out manager still has a rail full of sessions worth browsing.
+        const tabs = await chrome.tabs.query({});
+        const matches = tabs.filter(
+          (t) => t.url === msg.url && /^https?:\/\//.test(t.url ?? ''),
+        );
+        // Duplicate urls are normal (two tabs of the same site), and the tab the user is
+        // already looking at is the one they meant. Tab.id is optional in the API, so a
+        // match without one is not a candidate.
+        const usable = matches.filter((t) => typeof t.id === 'number');
+        const target = usable.find((t) => t.active) ?? usable[0];
+        if (!target) return { ok: false, error: 'tab-not-open' };
+        await chrome.tabs.update(target.id!, { active: true });
+        // tabs.update({active}) only changes the active tab *within* its window; it does not
+        // raise that window. Without this the tab lights up in a window still behind us.
+        await chrome.windows.update(target.windowId, { focused: true });
+        return { ok: true };
+      }
       case 'SESSION_CREATE': {
         const token = await getToken();
         if (!token) return { ok: false, error: 'not-authenticated' };
@@ -435,10 +456,13 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         await chrome.tabs.create({ url: chrome.runtime.getURL('src/manager/index.html') });
         return { ok: true };
       case 'SET_SETTING': {
-        const { setSetting } = await import('../shared/storage');
+        // A static import, deliberately. This used to load both helpers at runtime, to break
+        // a module cycle, which cannot work here: a service worker forbids dynamic import
+        // outright, so the settings panel silently refused to save anything. The cycle is
+        // gone - alarms.ts no longer imports this module - so the plain imports at the top
+        // are safe, and sw-imports.test.ts keeps a runtime load from creeping back.
         await setSetting(msg.key, msg.value as never);
         if (msg.key === 'snapshotIntervalSec') {
-          const { scheduleFlush } = await import('./alarms');
           scheduleFlush(Number(msg.value));
         }
         return { ok: true };

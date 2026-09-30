@@ -139,8 +139,8 @@ h1, h2, h3, p { margin: 0; }
 
 .row--sub {
   padding-left: calc(var(--grid) * 3);
-  gap: calc(var(--grid) * 2);
-}
+gap: calc(var(--grid) * 2); min-width: 0; }
+
 
 .grow { flex: 1; min-width: 0; }
 
@@ -361,6 +361,56 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 
 .manager-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
+/* ---- narrow window: the rail becomes an overlay drawer ----
+
+   At 400px the fixed 236px rail left 149px for the content, and the topbar's own min-content
+   (count + Sync now + two icon buttons) was 251px, so the page scrolled sideways by 220px.
+   Below the breakpoint the rail leaves the flow entirely and slides in over the content, which
+   hands the full window width back to the list the user actually came to read.
+
+   The two "off by default" rules come before the media query on purpose: same specificity, so
+   source order decides, and putting them after would silently win over the query. */
+.rail-toggle { display: none; flex: none; }
+.rail-scrim { display: none; }
+
+@media (max-width: 720px) {
+  .rail-toggle { display: inline-flex; }
+
+  /* The search-shortcut badge (Ctrl K, or ⌘ K on a Mac) advertises a physical keyboard. It is
+     also 60px of the topbar, which at 400px is the difference between fitting and scrolling
+     sideways - and the shortcut itself keeps working either way. */
+  .topbar .kbd { display: none; }
+
+  /* With the badge gone the meta row still has a 251px min-content (count + Sync now + two
+     icon buttons) and it refused to sit beside the new toggle. min-width: 0 on the parent only
+     lets the box shrink - the children still stuck out - so the count has to be allowed to
+     clip. A user with tens of thousands of tabs is not a hypothetical here. */
+  .topbar .meta .count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+  .session-rail {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 40;
+    width: 236px;
+    box-shadow: var(--shadow-2, 0 8px 32px rgba(0, 0, 0, 0.28));
+    /* visibility, not just transform: a rail parked off-screen is still in the tab order, and
+       a keyboard user would tab into a drawer they cannot see. The delay keeps it visible for
+       the length of the slide-out. */
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 160ms ease, visibility 0s linear 160ms;
+  }
+  .session-rail.open {
+    transform: none;
+    visibility: visible;
+    transition: transform 160ms ease, visibility 0s;
+  }
+
+  .rail-scrim {
+    display: block;
+    position: fixed; inset: 0; z-index: 39;
+    background: rgba(0, 0, 0, 0.45);
+  }
+}
+
 .topbar {
   display: flex; align-items: center; gap: calc(var(--grid) * 2);
   padding: var(--grid) calc(var(--grid) * 2);
@@ -370,26 +420,30 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 .topbar .search { flex: 1; max-width: 420px; position: relative; }
 .topbar .search svg { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .topbar .search input { width: 100%; padding-left: 28px; }
+/* min-width: 0 lets the meta group shrink below its min-content width instead of pushing the
+   topbar wider than the window. It was the measured overflow source at narrow widths: the
+   search field had collapsed to 38px while the meta row still needed 251px. */
 .topbar .meta { margin-left: auto; display: flex; align-items: center; gap: calc(var(--grid) * 2); }
 
+/* Inside a 600px modal the two-column form would be a single very wide row, so the
+   controls stack. Changes apply on change, so there is no footer or Save button. */
 .settings-panel {
   display: flex; flex-wrap: wrap; gap: calc(var(--grid) * 2);
-  padding: var(--grid) calc(var(--grid) * 2);
-  border-bottom: 1px solid var(--hairline); background: var(--bg-2);
 }
-.settings-panel h2 { width: 100%; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
-.settings-panel label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 11px; }
+.settings-panel label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 11px; flex: 1 1 200px; }
+.settings-panel select { width: 100%; }
 
-.help-panel {
-  display: grid; grid-template-columns: auto 1fr; gap: 6px var(--grid);
-  padding: var(--grid) calc(var(--grid) * 2);
-  border-bottom: 1px solid var(--hairline); background: var(--bg-2);
-  max-height: 45vh; overflow-y: auto;
-}
-.help-panel h2 { grid-column: 1 / -1; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
-.help-panel dt { font-weight: 600; color: var(--ink); white-space: nowrap; }
-.help-panel dd { margin: 0; color: var(--muted); }
-.help-panel dd b, .help-panel dd em { color: var(--ink); font-style: normal; }
+/* One column, heading above body: the old auto/1fr grid needed `nowrap` on the dt, which a
+   long catalog heading no longer fits (the capture-mode one is the widest). */
+.help-list { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.help-list dt { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.help-list dd { margin: 0; color: var(--ink); font-size: 12px; line-height: 1.55; }
+/* The separating space belongs *after* a description, not after its heading. Putting it on
+   the dt pushed the heading away from the text it introduces and jammed the text up against
+   the next heading, so nothing read as a pair. */
+.help-list dd:not(:last-of-type) { margin-bottom: calc(var(--grid) * 3); }
+/* Two catalog bodies list the modes as separate lines; pre-line is what makes that real. */
+.help-list dd { white-space: pre-line; }
 
 .session-detail { padding: calc(var(--grid) * 2); display: flex; flex-direction: column; gap: var(--grid); }
 .session-detail h1 { font-size: 18px; font-weight: 600; }
@@ -464,7 +518,15 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--bg-2); font-size: 10px; text-transform: uppercase;
 }
-.tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The title is the "take me there" control, so it has to look like text until the pointer is
+   on it - a permanently button-shaped title would compete with the real actions on the row. */
+.tab-title {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: inherit; color: inherit; text-align: left;
+  background: none; border: 0; padding: 0; margin: 0;
+}
+.tab-title:hover { text-decoration: underline; text-underline-offset: 2px; }
+.tab-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .tab-row .actions { display: flex; opacity: 0; transition: opacity 120ms ease; }
 .tab-row:hover .actions { opacity: 1; }
 .tab-row .url { max-width: 220px; }
@@ -512,25 +574,41 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 .add-group { padding: var(--grid) 0; }
 .add-group input { width: 100%; font: inherit; }
 
-/* ConfirmDialog */
-.dialog-overlay {
+/* Modal — the one overlay primitive (ConfirmDialog, Settings, Help) */
+.modal-overlay {
   position: fixed; inset: 0; z-index: 50;
   background: rgba(0, 0, 0, 0.32);
   display: flex; align-items: center; justify-content: center;
   padding: var(--grid) * 2;
+  animation: modal-fade 120ms ease-out;
 }
-.dialog {
-  width: 100%; max-width: 360px;
+.modal {
+  width: 100%; max-width: 600px; max-height: 80vh;
+  display: flex; flex-direction: column;
   background: var(--bg);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-ctl);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
-  padding: calc(var(--grid) * 2);
-  display: flex; flex-direction: column; gap: var(--grid);
+  animation: modal-rise 140ms ease-out;
 }
-.dialog-title { font-size: 14px; font-weight: 600; }
-.dialog-message { font-size: 12px; color: var(--muted); line-height: 1.5; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: var(--grid); }
+/* A confirmation is one sentence plus two buttons; the roomy default would leave a band of
+   empty panel around it. */
+.modal--narrow { max-width: 360px; }
+/* tabIndex={-1} makes the panel focusable for the focus move; it must not draw a ring. */
+.modal:focus { outline: none; }
+.modal-head {
+  display: flex; align-items: center; gap: var(--grid);
+  padding: calc(var(--grid) * 2) calc(var(--grid) * 2) var(--grid);
+  border-bottom: 1px solid var(--hairline);
+}
+.modal-title { flex: 1; font-size: 14px; font-weight: 600; }
+.modal-body { overflow-y: auto; padding: calc(var(--grid) * 2); }
+
+@keyframes modal-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.dialog-message { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: var(--grid); margin-top: calc(var(--grid) * 2); }
 .dialog-actions button.danger { background: #b91c1c; border-color: #b91c1c; }
 .dialog-actions button.danger:hover { background: #991b1b; border-color: #991b1b; }
 

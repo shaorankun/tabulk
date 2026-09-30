@@ -510,3 +510,70 @@ test('deleteTab rejects → CAPTURE_NOW is still ok (sync does not fail), it ret
   const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
   expect(res.ok).toBe(true);
 });
+
+/**
+ * ACTIVATE_TAB: the manager sends a backend tab's URL, never a chrome tab id, because the id
+ * in the database is not the id Chrome assigned. Matching on the URL is the only bridge, so
+ * these pin the two places that can go wrong: picking the wrong one of several identical
+ * URLs, and reporting success for a tab that is not there any more.
+ */
+describe('ACTIVATE_TAB', () => {
+  beforeEach(() => {
+    (chrome.tabs.update as jest.Mock).mockResolvedValue({});
+    (chrome.windows.update as jest.Mock).mockResolvedValue({});
+  });
+
+  test('an open tab becomes active and its window comes to the front', async () => {
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 10, url: 'https://a.com', active: false, windowId: 1 },
+      { id: 11, url: 'https://target.com', active: false, windowId: 7 },
+    ]);
+    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://target.com' });
+    expect(res).toEqual({ ok: true });
+    expect(chrome.tabs.update).toHaveBeenCalledWith(11, { active: true });
+    // tabs.update({active}) does NOT focus the window - the docs say so explicitly - so a
+    // click that only called it would light the tab in a window still behind the manager.
+    expect(chrome.windows.update).toHaveBeenCalledWith(7, { focused: true });
+  });
+
+  test('the tab already active in its window wins over an earlier duplicate', async () => {
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 10, url: 'https://mail.com', active: false, windowId: 1 },
+      { id: 11, url: 'https://mail.com', active: true, windowId: 2 },
+    ]);
+    await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://mail.com' });
+    expect(chrome.tabs.update).toHaveBeenCalledWith(11, { active: true });
+    expect(chrome.windows.update).toHaveBeenCalledWith(2, { focused: true });
+  });
+
+  test('no match -> tab-not-open, and nothing is activated or focused', async () => {
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 10, url: 'https://a.com', active: true, windowId: 1 },
+    ]);
+    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://gone.com' });
+    expect(res).toEqual({ ok: false, error: 'tab-not-open' });
+    expect(chrome.tabs.update).not.toHaveBeenCalled();
+    expect(chrome.windows.update).not.toHaveBeenCalled();
+  });
+
+  test('a non-http tab is never activated even on an exact url match', async () => {
+    // Capture only ever stores http(s) urls, so a stored tab can never legitimately be a
+    // chrome:// page - but an exact match would happily jump the user into Settings.
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 10, url: 'chrome://settings', active: false, windowId: 1 },
+    ]);
+    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'chrome://settings' });
+    expect(res).toEqual({ ok: false, error: 'tab-not-open' });
+  });
+
+  test('a match with no tab id is skipped rather than calling update(undefined)', async () => {
+    // Tab.id is optional per the API: a tab can be returned without one.
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { url: 'https://a.com', active: true, windowId: 1 },
+      { id: 12, url: 'https://a.com', active: false, windowId: 1 },
+    ]);
+    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://a.com' });
+    expect(res).toEqual({ ok: true });
+    expect(chrome.tabs.update).toHaveBeenCalledWith(12, { active: true });
+  });
+});

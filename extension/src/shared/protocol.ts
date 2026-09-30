@@ -24,6 +24,10 @@ export type UiToSw =
   | { type: 'TAB_MOVE'; id: string; groupId: string }
   | { type: 'TAB_KEEP'; url: string; keep: boolean }
   | { type: 'TAB_CLOSE_KEEP'; url: string }
+  // Sent by URL, not by tab id: the id in the backend is a database id, not the one Chrome
+  // assigned, so there is nothing to send but the url. The background matches it against the
+  // live tabs and activates the winner.
+  | { type: 'ACTIVATE_TAB'; url: string }
   | { type: 'GROUP_SPLIT'; sessionId: string; groupId: string }
   | { type: 'SEARCH'; sessionId: string; q: string }
   | { type: 'OPEN_MANAGER' };

@@ -4,6 +4,7 @@ import { useI18n } from '../shared/i18n/I18nProvider';
 import { send } from './service';
 
 export function SessionRail({
+  open,
   sessions,
   activeId,
   liveSessionId,
@@ -13,6 +14,8 @@ export function SessionRail({
   onDelete,
   onBind,
 }: {
+  /** Narrow-window drawer state. Purely a class hook - the wide layout is unaffected. */
+  open?: boolean;
   sessions: SessionMeta[];
   activeId: string | null;
   liveSessionId: string | null;
@@ -40,7 +43,7 @@ export function SessionRail({
   }
 
   return (
-    <aside className="session-rail">
+    <aside className={open ? 'session-rail open' : 'session-rail'}>
       <div className="rail-head">
         <span className="logo">
           <span className="logo-mark">T</span> Tabulk

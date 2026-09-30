@@ -39,9 +39,17 @@ test('Escape → onCancel', () => {
   expect(onCancel).toHaveBeenCalled();
 });
 
+test('uses the narrow panel, not the roomy default', () => {
+  // Guards the design decision, not the pixels: jsdom has no layout, so all this can pin is
+  // that this dialog opts out of the wide default its siblings inherit.
+  render(<ConfirmDialog spec={spec} onCancel={jest.fn()} />);
+  expect(screen.getByRole('dialog').className).toBe('modal modal--narrow');
+});
+
 test('clicking the overlay → onCancel', () => {
   const onCancel = jest.fn();
   render(<ConfirmDialog spec={spec} onCancel={onCancel} />);
-  fireEvent.click(document.querySelector('.dialog-overlay')!);
+  // The backdrop now belongs to the shared Modal primitive, not to this component.
+  fireEvent.click(document.querySelector('.modal-overlay')!);
   expect(onCancel).toHaveBeenCalled();
 });
