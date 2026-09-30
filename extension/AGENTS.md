@@ -19,7 +19,12 @@
 
 - **Do NOT call `chrome.*` APIs directly inside UI components.** Wrap them in a service (`service.ts`/`SendMessage`); the UI only sends message types defined in `protocol.ts` (type-safe).
 - Communication between popup/manager ↔ background: `chrome.runtime.sendMessage(msg, cb)` — ALWAYS 2-arg, even for fire-and-forget (RTL tests require a callback fn).
-- **H1 token convention:** every major task/commit writes a one-line summary (the H1 token) into the "Session plan" section of the root `AGENTS.md` file — it lets the next agent pick up the context without re-reading the whole plan.
+- **H1 token convention:** every major task/commit writes a one-line summary into the matching
+  `History of ...` block of the root `AGENTS.md`, and adds a row to `docs/decisions.md` if it
+  changed a product or architecture decision — that is how the next agent (or a CV writer) picks
+  up the context without re-reading the whole plan. There is deliberately no separate "Session
+  plan" section: an earlier version of this rule pointed at one that never existed, so the token
+  had nowhere to go and two rounds of work went unrecorded.
 - E2E dispatch via popup page evaluate: open `chrome-extension://<id>/src/popup/index.html` → `chrome.runtime.sendMessage`. The SW only wakes on an event; the profile context must use a fresh mkdtemp every time (an old profile keeps the old SW → invalid token).
 - **Icon paths in the manifest must point at real files** — only declare `icons` when the file already exists in `public/icons/`.
 - **All code, comments and test names are English.** Only the strings in

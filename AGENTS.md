@@ -9,11 +9,20 @@ Monorepo with 3 packages: `extension/` (TS, Manifest V3), `backend/` (NestJS), `
 (Python/FastAPI). Full details: see `CLAUDE.md` at the root and in each package, plus
 `docs/architecture.md`.
 
+When you need to know **what was built, why, and how it was verified** — not just how the code is
+shaped — read `docs/decisions.md` (one row per deliberate ruling, each with its reason) plus the
+`History of ...` blocks below (one per round of work, with the real bugs, the process, and the
+final test counts). Those two files are written to be self-sufficient: quote them when summarising
+the project or writing a CV, and do not claim anything they do not record.
+
 ## General rules for agents editing code
 - Conventional Commits — **message in English** (user decision 2026-09-27, see `a7e6e8c`)
 - Never change the API contract between packages (extension ↔ backend, backend ↔ ai-service)
   without updating both sides at the same time
 - Never commit secrets — use `.env`
+- The 4 root `*.zip` archives are backup copies of the packages, gitignored on purpose. An
+  earlier `git add -A` swept them into the tree. Never `git add -f` them; the guard skips them
+  as binary, so nothing else will stop you.
 
 ## How to work — mandatory
 - **Work in small steps, stopping for the user to review before moving to the next step.**
@@ -51,6 +60,7 @@ starting (directory `.agents/skills/`):
 | Writing/adjusting a plan | `writing-plans` | Before coding in many steps |
 | Reviewing code / merging | `requesting-code-review` → `receiving-code-review` | A fresh reviewer for the whole branch |
 | Auditing UI to avoid "AI slop" | `avoid-ai-design` / `redesign-existing-projects` | Only applies to extension/UI |
+| Writing anything against a Chrome/Firefox API | `chrome-extensions` | Check the real API semantics in the official docs before relying on them — e.g. `tabs.update({active})` does **not** raise the window, which is why `ACTIVATE_TAB` also calls `windows.update` |
 
 History of what was actually applied (backend plan 2026-09-21):
 - Tasks 1-9: `executing-plans` + `test-driven-development` (each task: RED → review → GREEN → full suite → commit)
@@ -69,9 +79,9 @@ History of the extension plan 2026-09-22 (15-task plan, TDD RED→GREEN per task
 - Stack decided during the process: jest 27 + ts-jest + TS 4.9 (peer dep jest-chrome); the Chromium bundle instead of real Chrome for Playwright E2E (Chrome has dropped the side-load flag).
 - Bugs caught thanks to E2E: apiClient login/register read `r.token` while the backend returns `accessToken` (the unit test mock hid it); the manifest was missing the `tabGroups` permission (jest-chrome exposes the whole API namespace so unit tests did not surface it).
 - Conventions drawn out: sendMessage is always 2-arg (msg, cb); protocol message types do not change fields shared by the UI/background; icons are only declared in the manifest once the real files exist; the Playwright profile uses a fresh mkdtemp every time (an old profile caches the old SW).
-- H1 token convention: every major task writes a one-line summary into this section so the next agent can pick up quickly.
+- H1 token convention: every major task writes a one-line summary into its matching `History of ...` block below, plus a `docs/decisions.md` row if it changed a product or architecture decision. The next agent — or you, writing a CV from this repo months later — should be able to learn what happened and why from these two files alone, without reading the diff.
 
-History of Task F — AI auto-split group (2026-09-23, 6-task plan, subagent-driven, commits 18fba22..dc0f4e7, not yet pushed):
+History of Task F — AI auto-split group (2026-09-23, 6-task plan, subagent-driven, commits 18fba22..dc0f4e7):
 - Skills: `brainstorming` (4 decisions settled), `writing-plans` + `ponytail` (spec+plan 909 lines), `subagent-driven-development` (per task: brief → implementer subagent TDD RED→GREEN→commit → fresh reviewer → approve). 5/5 tasks Approved, 0 Critical/0 Important.
 - Ruling in Task 2: drop `Field(min_length=2)`, the range check in `_validate` returns 400 (the spec requires 400, pydantic's min_length gives 422).
 - Standardised contract: ai-service `POST /cluster {vectors,titles,k?}` → `{labels,names}` (K=2 fixed client-side); backend `POST /groups/:id/split` → session; the extension variant `GROUP_SPLIT {sessionId, groupId}` → the handler writes `storage.local.set({lastSplitAt})` to trigger a manager refresh. Naming: pick a selective keyword from the title (score `freq_in/(1+freq_out)`, fallback "Tach N").
@@ -80,7 +90,7 @@ History of Task F — AI auto-split group (2026-09-23, 6-task plan, subagent-dri
 
 Task F post-review fix (`d4c5d17`, inline TDD): the final review found 1 Important — after the split the manager did not re-fetch the session (the result was invisible, D2 not met) + 409/403 errors were silent. Fixed in 2 places: (1) the App.tsx onChanged listener is wrapped, `changes.lastSplitAt` → `setSessionTick(t+1)`, and that dependency is added to the GET_SESSION effect; (2) GroupRow `send(GROUP_SPLIT).then(res => !res.ok && alert(res.error))`. 2 new tests, verified 84/84 + tsc + build + playwright 1/1. The ledger was updated at Task 7.
 
-Task G — UI round 1 (2026-09-23, commits `e523f9e` extension + `b4535e0` backend, not yet pushed):
+Task G — UI round 1 (2026-09-23, commits `e523f9e` extension + `b4535e0` backend):
 - Skills: `brainstorming` (3 decisions settled), `test-driven-development` (RED→GREEN per item), `verification-before-completion`.
 - User decisions: (1) New session is only the text "+ New session", no icon/box; (2) "switch session" = swapping the live bound window; removing a tab must delete it from the UI immediately; distinguish close-clean vs close-restorable tabs → **Phase 2 as a separate matter** (it touches capture/merge semantics, not done yet); (3) hybrid search vector + keyword fallback.
 - Popup matching the mock: Sync now `primary` (orange --accent), added a `.binding` section (name + count + select → `BIND_SESSION`).
@@ -97,7 +107,7 @@ History of Phase 2 — close-clean/close-restorable (2026-09-24, 7-task plan, co
 
 (The detailed per-task todo for the extension → `.superpowers/sdd/2026-09-22-extension/progress.md`; Task F → `.superpowers/sdd/2026-09-23-split/progress.md`; Phase 2 → `.superpowers/sdd/2026-09-24-tab-close/progress.md`)
 
-History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a fix wave, commits f97b1ac..06295ce, not yet pushed):
+History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a fix wave, commits f97b1ac..06295ce):
 - Root bugs: the embed worker was not in the compose stack → of ~74k tabs only ~1.1k had an embedding → the AI split died silently
   (keyword fallback); INTERNAL_API_KEY differed between the 2 .env files → 403 on callback.
 - New contract: backend POST /groups/:id/split → **201** `{ session, mode }` (mode='ai' when the clustering is real, 'keyword'
@@ -111,18 +121,20 @@ History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a
   Alpine OpenSSL 3 → binaryTargets `linux-musl-openssl-3.0.x` + env PRISMA_QUERY_ENGINE_LIBRARY pointing at the openssl-3 engine.
 - Final verification: backend e2e 58/58 + unit 14/14 + tsc 0; extension jest 160/160 + tsc + build ✓; ai-service pytest 21/21;
   compose smoketest: real embedding through the worker container + split mode='ai' ✓ (the first time the AI actually ran).
-- New backlog: the BullMQ failed list has 156 old jobs (embed 401) + ~74k tabs awaiting backfill → propose a separate small plan.
+- New backlog at the time: the BullMQ failed list had 156 old jobs (embed 401) + ~74k tabs awaiting backfill → **resolved by the separate backfill plan, Owed item 2** (embedded 74,310/74,310, wait=0 failed=0).
 
 ## Owed / not done yet (priority order)
-(All the recent plans are finished — committed at `f28c775`.)
+(All the plans are finished. The most recent round of work is committed at `7e19237`; the only
+open item is number 3, and it is a deliberate non-goal rather than an oversight.)
 1. AI auto-split v2 COMPLETED 2026-09-26 — plan: docs/superpowers/plans/2026-09-26-split-v2.md, spec: docs/superpowers/specs/2026-09-26-split-v2-design.md.
 2. Embed backfill COMPLETED 2026-09-26 — plan: docs/superpowers/plans/2026-09-26-embed-backfill.md, ledger: .superpowers/sdd/2026-09-26-embed-backfill/progress.md.
    Real verification: DB embedded=74,310/74,310 (missing 0), Redis wait=0 failed=0 (re-running the CLI idempotently already recovered the last 15 stragglers).
-3. HelpPanel copy, 2 items left open on purpose 2026-09-27 (both recorded in `docs/decisions.md` H13, neither is a regression against base):
-   - **6 inline emphasis spans are gone** — bold on the two capture-mode names (`Auto`, `Manual`), bold on the two restore-style names (`Native`, `Flat`), one italic phrase in the grace-period paragraph, and bold on the close-and-keep button name inside it. Moving the body text into the catalog flattened them to plain text, so the default-locale help panel lost its bold. The exact spans are in `git diff 2e70f27..HEAD -- extension/src/manager/HelpPanel.tsx`. Restoring means either HTML in the catalog rendered with `dangerouslySetInnerHTML`, or widening `MessageValue` into segments; both were judged not worth it for six words. If it is ever done, it needs a test that pins the markup.
-   - **4 `<dt>` headings are still hardcoded English** — "Sync now", "Capture mode: Auto / Manual", "Restore style: Native / Flat", "Bind window ↔ session" — while the other two (`help.graceTitle`, `help.keepTitle`) go through `t()`. Base was the same, so nothing regressed, but the panel is now half-localised: switch to Vietnamese and the `<dd>` bodies follow while those headings stay English. Fixing it means 4 new `help.*` keys with `vi === en` (correct per H12, no pixel change).
+3. HelpPanel copy, **1 item left open on purpose** 2026-09-27 (recorded in `docs/decisions.md` H13, not a regression against base):
+   - **6 inline emphasis spans are gone** — bold on the two capture-mode names (`Auto`, `Manual`), bold on the two restore-style names (`Native`, `Flat`), one italic phrase in the grace-period paragraph, and bold on the close-and-keep button name inside it. Moving the body text into the catalog flattened them to plain text, so the default-locale help panel lost its bold. `HelpPanel.tsx` today has **zero** `<b>`/`<em>`/`<strong>`/`<i>` tags, which is the quick way to confirm the state; the base version is `git show 2e70f27:extension/src/manager/HelpPanel.tsx` (do **not** diff `2e70f27..HEAD` for this any more — the file has changed a lot since, so that range is now mostly unrelated noise). Restoring means either HTML in the catalog rendered with `dangerouslySetInnerHTML`, or widening `MessageValue` into segments; both were judged not worth it for six words. If it is ever done, it needs a test that pins the markup.
+   - ~~The 4 `<dt>` headings were hardcoded English~~ — **DONE 2026-10-01.** All 6 now go through `t()` (`help.syncTitle`, `help.captureTitle`, `help.restoreTitle`, `help.graceTitle`, `help.keepTitle`, `help.bindTitle`), with `vi === en` on the four technical-term titles per H12. Pinned by `HelpPanel.test.tsx` and by `catalogParity.test.ts` (both catalogs must carry the same keys). This bullet used to describe it as outstanding; it is not.
+4. **The 6 lost HelpPanel emphasis spans are the only open item from 2026-10-01** — that round is committed at `7e19237` (extension) and in the docs commit that follows it, so nothing about it is uncommitted. Restoring the bold/italic is a deliberate non-goal, recorded in `docs/decisions.md` H13; if it is ever done it needs a test that pins the markup.
 
-History of the i18n English-sync plan (2026-09-27, 12 tasks + 5 review rounds, commits `a7e6e8c`..`708b8bd`, merged into local `main` 2026-09-29, not yet pushed):
+History of the i18n English-sync plan (2026-09-27, 12 tasks + 5 review rounds, commits `a7e6e8c`..`708b8bd`, merged into `main` 2026-09-29):
 - Decision: every comment/test name/document in the repo is English; user-facing strings come from `extension/src/shared/i18n/messages.ts`, with Vietnamese as the default locale and English as the fallback. No `chrome.i18n` — the catalog is a plain TS module.
 - Task 12 guard: `scripts/check-english.mjs`, run from the repo root (there is no root `package.json`). Two deliberate deviations from the plan's pseudocode, both because the pseudocode did not work: its character range `[\u00C0-\u1EF9]` also matches × ÷ · and all Greek/Cyrillic (flagging `128×128` in clean English), and its allowlist filter was inverted (`.filter(f => ALLOWLIST.has(f))`), so it scanned nothing.
 - The guard uses an explicit list of Vietnamese-only characters, and test files are scanned at test-name and comment positions only — the expected Vietnamese in a vi-locale assertion is legitimate. A diacritic scan cannot see a romanized test name, so `ROMANIZED_VI` is a second net; it is the net that caught the last straggler, `restore.spec.ts`'s `qua real Chrome` → `via real Chrome`.
@@ -130,3 +142,12 @@ History of the i18n English-sync plan (2026-09-27, 12 tasks + 5 review rounds, c
 - Five review rounds, each one finding real defects in the previous round's *fix*: the test-name backward walk, `isComment` quote-state, and the doc/benchmark numbers were all wrong first and corrected after review. Round 5 reviewed the guard adversarially for false positives on clean English and found that I had deleted a self-test case while leaving a duplicate behind — the case count stayed flat, so the suite was quietly weaker. The durable lesson: **assert the case count and the case names, not just that the suite is green**, and prove every pin by mutation (revert the fix in a scratch copy, confirm the suite then fails). Round 5's own first repair of a broken pin was also wrong (it used an English string, which passes whether or not the guard marks it) and only the mutation check exposed it. Self-test: 34 cases, 4/4 mutations caught.
 - Documented as deliberate decisions rather than left as surprises: a vi-valued `it.each` table row is rejected (a line scanner cannot tell it from a vi test name — which is why `viSettingsCopy.test.ts` is a plain loop), an opener inside a comment no longer anchors a name, and a block comment in a test file whose content lines lack a leading `*` is invisible. H12 is about rendered *text*, not markup: moving HelpPanel copy into the catalog flattened 6 `<b>`/`<em>` spans, judged not worth re-introducing HTML in the catalog.
 - Final verification at `708b8bd`: guard clean 202 files, self-test 34/34, extension jest 243/243 (33 suites) + tsc + build + Playwright 1/1, backend unit 28 + tsc + E2E 59/59 (9 suites), ai-service pytest 32. The 202 vs 198 file difference between `main` and the worktree is the 4 untracked backup zips at the repo root — the guard scans and correctly skips them as binary.
+
+History of the 2026-10-01 UX round (inline, TDD per item, commit `7e19237`; decisions in `docs/decisions.md` I1–I6):
+- Skills: `systematic-debugging` (the settings snapback, then the layout overflow), `test-driven-development` (RED→GREEN per item, 21 new tests), `verification-before-completion`, `chrome-extensions` (the `tabs.update` / `windows.update` semantics were looked up in the official docs before the handler was written, per the "look it up, then explain it" rule).
+- **Bug 1, shipped broken: the Settings panel could not save.** The selects are controlled by `GET_STATE`, so when the handler threw, every dropdown snapped straight back and the panel swallowed the rejection — a dead feature behind a green unit test that only asserted a message was *sent*. Two real causes: `handlers.ts` loaded `setSetting` and `scheduleFlush` through `await import(...)`, which **a service worker forbids outright**, and the panel never checked `{ ok: false }`. Fixed with static imports (the module cycle that motivated them is gone) plus a save-failure toast, and pinned by `sw-imports.test.ts` (asserts no runtime import creeps back) and `e2e/settings.spec.ts` (a real profile: change a setting, read it back out of storage, switch the language and watch the UI repaint). Mutation: reintroducing the dynamic import makes the E2E fail.
+- **Bug 2, layout: the manager scrolled sideways in a narrow window.** Measured at a 400px viewport — 605px of content in a 385px client width, so `Sync now` was off-screen. Root cause was *not* only the rail; `min-width: 0` on `.topbar .meta` let the box shrink while the children kept their own min-content and still stuck out 22px. Both fixes are in I2/I3, and the E2E reports which elements exceed `clientWidth` on failure so the next one is a two-minute fix.
+- The lesson that cost the most time, worth keeping: **the new layout E2E passed when run alone and failed inside the full suite** (407 vs 386px). A green run of a test you just wrote is not evidence. Every pin in this round was proved by mutation instead — the badge, the tab `title`, `min-width: 0`, the breakpoint, and the badge-hiding rule were each reverted in turn and confirmed to fail.
+- Other traps hit: PowerShell 5.1 `Add-Content` writes **ANSI, not UTF-8**, so a Vietnamese literal in a test file came out as `?` and the test failed while the code was correct — write such files with the editor tool, not the shell. And `Add-Content`-style appends also broke the test file structurally once, which is why the file is now rewritten whole.
+- Two backlog items closed in a follow-up pass the same day: the 4 last `vi === en` copy keys were translated in the `vi` catalog (`popup.restoreMissing`, `popup.closeToSave`, `popup.openManager`, `auth.email`), and the static `mockup/manager.html` stopped hardcoding `Ctrl K`. The copy pass exposed something worth knowing: **five assertions in `popup/App.test.tsx` had been silently riding on `vi === en`** — they matched the English text in the default Vietnamese locale, so the test suite proved the wiring but not the copy. They are now exact literals in the shipping locale, with a comment at the top of the file explaining that the mocked state carries no `lang` and therefore describes that locale. Recounting with `node` (not by reading the table) showed H15's "28 of 118" was stale: the catalog is 125 keys now and 28 are identical, so the same "28" is a coincidence of the count, not the same set of keys — H15 records that. Note this is also why **the docs above never quote Vietnamese**: only the catalog is exempt from H9, so a translated string is cited by key + `en` value.
+- Verified: extension jest **293/293 (37 suites)**, `tsc --noEmit` 0, build ✓, Playwright **3/3**; guard clean 206 files + self-test; backend 28/28 + tsc 0; ai-service 32. Backend E2E was not re-run — nothing outside `extension/` changed.
