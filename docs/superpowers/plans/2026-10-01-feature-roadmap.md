@@ -19,6 +19,10 @@ in task-level detail (`2026-10-01-command-palette.md`); see "Why one plan at a t
 | 5 | **P4** | Cross-session, time-filtered search | `2026-10-03-cross-session-search.md` | M | backend query + extension UI |
 | 3 | **P5** | Undo for the operations that mutate tabs | `2026-10-03-undo.md` | L | backend table + every mutating path |
 
+**The Plan file column names files that do not exist yet.** Only P1 has one, because a task-level
+plan is written immediately before its phase starts (see *Why one plan at a time* below) - the names
+are the filenames each phase will get, not links. Do not go looking for them.
+
 **Why this order.** P1 first because it needs no contract change, no migration and no new
 permission - the cheapest way to find out whether the keyboard-first idea holds up. P2 before P3
 because P3's "Archive" group needs the group colour work to already exist, and because both write
