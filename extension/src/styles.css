@@ -14,6 +14,22 @@
   /* 4.5:1 on --bg, --bg-2 and the group hover. #78716c measured 4.40/4.40/4.17, i.e. it failed AA
      on two of the three surfaces it is actually used on. */
   --muted: #726b67;
+  /* The nine group swatches, standing in for the nine chrome.tabGroups colours. These are NOT
+     Chrome's sRGB values: Chrome resolves those through its own ColorProvider and they move with
+     the theme, so no hex here could honestly be called the Chrome colour. They are the manager's
+     own, named after the colour they stand for. The bar is 3px x 24px of pure graphics, so the
+     threshold is the WCAG 3:1 for a graphical object, not the 4.5:1 for text; measured against
+     --bg and against the .group-title hover surface (#f0efec), lowest of the nine on each:
+     orange 4.08:1 and 3.71:1. Light set spans 4.08 to 6.37. */
+  --swatch-grey: #6b6560;
+  --swatch-blue: #2f6bb0;
+  --swatch-red: #c02626;
+  --swatch-yellow: #8a6100;
+  --swatch-green: #2f7a35;
+  --swatch-pink: #b3317f;
+  --swatch-purple: #6d3fc4;
+  --swatch-cyan: #0b6e86;
+  --swatch-orange: #d1520a;
   --font-ui: "Geist", "Outfit", system-ui, sans-serif;
   --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
   --radius-ctl: 4px;
@@ -33,6 +49,18 @@ html[data-theme="dark"] {
   --accent-ink: #f0763a;
   --on-accent: #141110;
   --muted: #a8a29e;
+  /* Same nine swatches, lightened for the dark surface rather than reused: on --bg #141110 the
+     light-theme values sit between 1.6:1 and 2.2:1, i.e. invisible. Dark set spans 6.58 to 9.04 on
+     --bg and 5.13 to 8.45 on the dark hover surface (#2b2826). */
+  --swatch-grey: #a8a29e;
+  --swatch-blue: #7cb0ea;
+  --swatch-red: #ef8a8a;
+  --swatch-yellow: #d9ae4a;
+  --swatch-green: #6fbd7c;
+  --swatch-pink: #f090c0;
+  --swatch-purple: #bb96f0;
+  --swatch-cyan: #5cb9cf;
+  --swatch-orange: #f0763a;
 }
 
 html[data-theme="dark"] .toast--error { border-left-color: #f87171; }
