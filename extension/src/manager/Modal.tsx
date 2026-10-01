@@ -41,7 +41,14 @@ export function Modal({ title, onClose, children, size }: ModalProps) {
     const previous = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     panel?.focus();
-    return () => previous?.focus?.();
+    return () => {
+      // Only if the focus is still ours. A child that moved focus elsewhere on purpose - the
+      // command palette handing it to the topbar search field - would otherwise have it taken
+      // straight back on unmount, which is a bug in the primitive, not in the child.
+      if (!panel || panel.contains(document.activeElement) || document.activeElement === document.body) {
+        previous?.focus?.();
+      }
+    };
   }, []);
 
   return (

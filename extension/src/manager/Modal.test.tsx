@@ -91,6 +91,30 @@ test('focus moves into the dialog on open and returns to the opener on close', (
   document.body.removeChild(opener);
 });
 
+test('closing does not steal the focus a child moved on purpose', () => {
+  // The opener must be a real focusable element and must hold focus before the modal mounts.
+  // Otherwise `previous` is `<body>`, jsdom ignores `body.focus()`, and the unfixed cleanup
+  // passes this test too - a pin that cannot fail. Verified: with the unconditional restore,
+  // `opener.focus()` runs and steals focus, so the final assertion goes red.
+  const opener = document.createElement('button');
+  document.body.appendChild(opener);
+  opener.focus();
+  const { rerender } = render(
+    <Modal title="x" onClose={jest.fn()}>
+      <button type="button">go</button>
+    </Modal>,
+  );
+  // A command inside the panel moves focus to a different element, then the panel unmounts.
+  const outside = document.createElement('button');
+  document.body.appendChild(outside);
+  outside.focus();
+  expect(outside).toHaveFocus();
+  rerender(<div />);
+  expect(outside).toHaveFocus();
+  document.body.removeChild(opener);
+  document.body.removeChild(outside);
+});
+
 test('the panel is wide by default and only opt-in narrow', () => {
   // Settings and Help have a row of controls and a wall of prose, so the default has to be
   // the roomy one. A confirmation is one sentence, and inheriting 600px would render a 141px
