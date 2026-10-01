@@ -4,8 +4,9 @@
 software on its own. One plan document per feature, written immediately before the phase it
 covers.
 
-**Status:** this is the planning artefact for all five. Only the first feature's plan is written
-in task-level detail (`2026-10-01-command-palette.md`); see "Why one plan at a time" below.
+**Status:** this is the planning artefact for all five. P1 and P2 have task-level plans and have
+shipped; P3 to P5 do not, and get theirs immediately before they start. See "Why one plan at a time"
+below.
 
 ---
 
@@ -13,20 +14,21 @@ in task-level detail (`2026-10-01-command-palette.md`); see "Why one plan at a t
 
 | # | Phase | Feature | Plan file | Size | Touches |
 |---|---|---|---|---|---|
-| 4 | **P1** | Command palette (Ctrl/Cmd+P) | `2026-10-01-command-palette.md` | S | extension only |
-| 1 | **P2** | Real Chrome tab groups + a real group colour | `2026-10-02-chrome-tab-groups.md` | M | extension + migration + DTO |
+| 4 | **P1** | Command palette (Ctrl/Cmd+P) | `2026-10-01-command-palette.md` | S | extension only | **done** |
+| 1 | **P2** | Real Chrome tab groups + a real group colour | `2026-10-02-chrome-tab-groups.md` | M | extension only | **done** |
 | 2 | **P3** | Tab age: dedupe + stale archive | `2026-10-02-tab-age-and-dedupe.md` | M | extension + migration + a sweep |
 | 5 | **P4** | Cross-session, time-filtered search | `2026-10-03-cross-session-search.md` | M | backend query + extension UI |
 | 3 | **P5** | Undo for the operations that mutate tabs | `2026-10-03-undo.md` | L | backend table + every mutating path |
 
-**The Plan file column names files that do not exist yet.** Only P1 has one, because a task-level
-plan is written immediately before its phase starts (see *Why one plan at a time* below) - the names
-are the filenames each phase will get, not links. Do not go looking for them.
+**The Plan file column names files that do not exist yet.** P1 and P2 have theirs; P3 to P5 do not,
+because a task-level plan is written immediately before its phase starts (see *Why one plan at a
+time* below) - those names are the filenames each phase will get, not links. Do not go looking for
+them.
 
 **Why this order.** P1 first because it needs no contract change, no migration and no new
 permission - the cheapest way to find out whether the keyboard-first idea holds up. P2 before P3
-because P3's "Archive" group needs the group colour work to already exist, and because both write
-to `Group`. P4 after P3 because P3 adds `Tab.lastAccessedAt` and the "what was I doing last week"
+because P3's "Archive" group needs the group colour work to already exist, and because both touch
+`Group`. P4 after P3 because P3 adds `Tab.lastAccessedAt` and the "what was I doing last week"
 question is exactly what that column makes answerable. **P5 last, deliberately**: undo is a set
 of inverse operations for everything that mutates tabs, and P2/P3 are still adding such
 operations. Writing its plan first would guarantee a rewrite.
@@ -72,24 +74,40 @@ catalog keys -> styles + contrast -> HelpPanel copy + Playwright E2E.
 **Goal:** the groups show up in the browser's own tab strip, coloured, and the colour is the same
 colour the manager shows.
 
+**Status: shipped 2026-10-02** (`a9589f2`, `f0d436f`, `4779c65`, `0eedf1e`, `ee15509`). This
+section was written before the phase and got the mechanism wrong in four places; the corrections
+are the point of the rewrite, so the reasoning that produced them is kept.
+
 **Decisions**
-- **One-way, not two-way.** The extension writes `chrome.tabGroups` on capture/restore; it does
-  not import edits the user makes in the browser. Two-way sync is a distributed-systems problem
-  (which side wins on a rename?) and the manifest already asks for `tabGroups`.
-- The colour becomes **data**: `Group.color` in Prisma, in the DTO, in `protocol.ts`'s
-  `BackendGroup`, and in the `GroupRow` swatch that is currently hardcoded `#e8590c` (this is what
-  `docs/decisions.md` J9 deferred as "not a colour feature"). Assigned deterministically from the
-  group's id so a capture is idempotent - no stored randomness - and overridable per group later.
-- Chrome's 12 tab-group colours map to `--accent`-like tokens, so the manager's swatch is the
-  real colour rather than a decoration.
-- Migration: `Group.color Int @default(0)`, so existing rows are valid immediately.
+- **One-way, not two-way.** The extension writes `chrome.tabGroups`; it does not import edits the
+  user makes in the browser. Two-way sync is a distributed-systems problem (which side wins on a
+  rename?), and the manifest already asks for `tabGroups`. Still true.
+- **The colour is derived, not stored.** The plan called for `Group.color` in Prisma, in the DTO and
+  in `protocol.ts`, plus a migration. That was dropped: the colour is a pure function of the group
+  id, so a column would be a value nothing can override yet, carried through two package contracts
+  and a migration. `schema.prisma` is untouched and `git diff` over `backend/` is empty for the whole
+  phase. The cost is that changing the palette size recolours every group once, which is why the
+  indices are pinned per id in `tabGroupColor.test.ts`.
+- **Chrome has 9 tab-group colours, not 12.** `grey, blue, red, yellow, green, pink, purple, cyan,
+  orange`, in that order, verified against the extension API docs, MDN and Chromium's
+  `tab_group_color.cc`. The palette shipped with 8 for months and `orange` was unreachable - nothing
+  caught it because the only colour test range-checked the index.
+- **The manager's swatch is a token, not a hex.** Chrome resolves its group colours through its
+  `ColorProvider` and moves them with the theme, so no sRGB value here could honestly be called "the
+  Chrome colour". Nine `--swatch-*` tokens are named after the colour they stand in for and follow
+  light/dark like every other token, and `styles.test.ts` requires a dark counterpart and 3:1
+  contrast for each.
 
-**Tasks:** migration + `color` on the DTO -> assign the colour on capture -> `GroupRow` renders it
--> mirror to `chrome.tabGroups` on capture -> mirror on restore (`RestoreGroupPlan.colorIndex`
-already exists!) -> the swatch test.
+**Capture is not in this phase.** The plan listed "mirror to `chrome.tabGroups` on capture" as a
+task. Capture is flat by construction - `captureWindow()` returns `CapturedTab[]` with no group id
+and `syncMerge` posts a flat tab list - so grouping on capture means changing that contract on both
+sides, which is P2b and its own decision. Restore was already mirroring to Chrome, so P2 only had to
+share its colour rule.
 
-**Risk:** medium. A migration plus two packages' contracts. The restore path is the delicate one:
-`chrome.tabs.group` during a restore must not fight the user's own tab groups.
+**Risk, as it turned out:** low, and not for the reason predicted. The delicate part named here -
+`chrome.tabs.group` during a restore fighting the user's own tab groups - never changed, because
+that path already existed. The real work was that a 3x24px swatch is invisible to jsdom, which
+pushed the colour verification into a real browser.
 
 ---
 
@@ -174,5 +192,7 @@ transaction boundary and the 409 are the two things the tests must pin.
 - Every pin is proved by mutation before it counts, per the lesson in the 2026-10-01 rounds.
 - `node scripts/check-english.mjs` from the repo root, plus the full suite of every package the
   task touched. Backend and ai-service are only re-run when they were touched.
-- P2 and P3 close open item C in the 2026-10-02 `AGENTS.md` owed list - the swatch becomes real
-  data instead of a hardcoded colour, and the owed note is updated in the same commit that does it.
+- P2 does what `docs/decisions.md` J9 declined for that round, and it turned out not to need the
+  contract change J9 assumed. J9 was a deliberate non-goal at the time, not an owed item - so P2
+  supersedes J9's reasoning rather than closing a debt, and J9 is kept as the record of why it looked
+  expensive then. P3 is the next phase.

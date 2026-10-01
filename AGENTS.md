@@ -124,14 +124,27 @@ History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a
 - New backlog at the time: the BullMQ failed list had 156 old jobs (embed 401) + ~74k tabs awaiting backfill → **resolved by the separate backfill plan, Owed item 2** (embedded 74,310/74,310, wait=0 failed=0).
 
 ## Owed / not done yet (priority order)
-(Every plan that has been written is finished. The most recent round of work is the 2026-10-01
-Command Palette round (item 0); its History block is the last one in this file. The only other open
-thing is number 3, and it is a deliberate non-goal rather than an oversight.)
+(Every plan that has been written is finished. The most recent round of work is the 2026-10-02 Chrome
+tab-group colour round (P2, items 0 and 5); its History block is the last one in this file. The only
+other open thing is number 3, and it is a deliberate non-goal rather than an oversight.)
 0. **P1 of the 5-feature roadmap COMPLETED 2026-10-01** — the Command Palette round (`Ctrl/Cmd+P`).
    Plan: docs/superpowers/plans/2026-10-01-command-palette.md (read its Outcome table first), ledger:
-   .superpowers/sdd/2026-10-01-command-palette/progress.md. **P2 to P5 are specced but have no
-   task-level plan yet** — the agreement is to write that plan immediately before each one starts,
-   not in advance, so the plan is written against the code that exists at that moment.
+   .superpowers/sdd/2026-10-01-command-palette/progress.md.
+5. **P2 of the 5-feature roadmap COMPLETED 2026-10-02** — the Chrome tab-group colour round.
+   Plan: docs/superpowers/plans/2026-10-02-chrome-tab-groups.md, ledger:
+   .superpowers/sdd/2026-10-02-chrome-tab-groups/progress.md, decisions D1–D5. Backend and
+   ai-service untouched (`git diff` empty on both), so the whole phase is `extension/` plus docs.
+   **Two things from P2 are deliberately still open:**
+   - **P2b, capture-side grouping.** The colour rule is shared and `chrome.tabGroups` is already
+     written on restore, but grouping tabs *as they are captured* needs a group id on `CapturedTab`
+     and a matching change to `syncMerge` on both sides. Deferred, not forgotten (D1).
+   - The roadmap's P2 section was rewritten rather than deleted, because it was wrong in four
+     places — 12 colours instead of 9, a `Group.color` migration that is no longer wanted, capture
+     in scope, and a token mapping that assumed an sRGB value Chrome does not publish. The wrong
+     version is part of the record, so the corrections can be checked against it.
+   **P3 to P5 are specced but have no task-level plan yet** — the agreement is to write that plan
+   immediately before each one starts, not in advance, so the plan is written against the code that
+   exists at that moment.
 1. AI auto-split v2 COMPLETED 2026-09-26 — plan: docs/superpowers/plans/2026-09-26-split-v2.md, spec: docs/superpowers/specs/2026-09-26-split-v2-design.md.
 2. Embed backfill COMPLETED 2026-09-26 — plan: docs/superpowers/plans/2026-09-26-embed-backfill.md, ledger: .superpowers/sdd/2026-09-26-embed-backfill/progress.md.
    Real verification: DB embedded=74,310/74,310 (missing 0), Redis wait=0 failed=0 (re-running the CLI idempotently already recovered the last 15 stragglers).
@@ -178,3 +191,14 @@ History of the 2026-10-01 Command Palette round (P1 of the 5-feature roadmap; de
 - Traps hit: the plan's `matchScore('nc','Sync now')` example was wrong (`nc` *is* a subsequence), `foldCase` had to fold U+0111 by hand, a reset-highlight test that pressed ArrowDown twice wrapped to index 0 and pinned nothing, `autoFocus` loses the race to `Modal`'s passive `panel?.focus()` so the palette needs its own effect, and the gear's accessible name is `Settings` (H12), not the settings dialog title.
 - Environment: the backend container was `Up` but its published port was dead — `curl` returned `000` while the container answered `401` on its own listener. `docker restart tab-manager-backend-1` restored the forwarding. The symptom in the E2E is `TypeError: fetch failed`, which reads like a spec bug and is not one. PowerShell also ate the double quotes inside `git commit -m '…'` twice, splitting the message into pathspecs; commit messages here carry no quotes.
 - Verified: extension jest **322/322 (42 suites)**, `tsc --noEmit` 0, build ✓, Playwright **6/6** (5 existing + `e2e/palette.spec.ts`), guard clean **217 files** + self-test all pass. Backend and ai-service untouched, so neither was re-run.
+
+History of the 2026-10-02 Chrome tab-group colour round (P2 of the 5-feature roadmap; decisions in `docs/decisions.md` D1–D5; commits `a9589f2` plan, then `f0d436f`/`4779c65`/`0eedf1e`/`ee15509`; ledger `.superpowers/sdd/2026-10-02-chrome-tab-groups/progress.md`):
+- Skills: `writing-plans` (the plan, after 5 decisions were settled with the user), `test-driven-development` (RED → GREEN → mutation → commit per task), `verification-before-completion`, `chrome-extensions` (the `tabGroups.Color` enum checked against the API docs, MDN **and** Chromium's `tab_group_color.cc` before a palette was written).
+- **What shipped**: `GroupRow`'s swatch went from one hardcoded `#e8590c` to `var(--swatch-*)`, where the colour comes from the same pure rule (`src/shared/tabGroupColor.ts`) the restore engine hands to `chrome.tabGroups.update`, so the preview cannot drift from what Chrome is given. **Restore was already mirroring to Chrome** — the only thing missing was sharing the rule, not writing the mirror. `git diff --stat` on `backend/` and `ai-service/` is empty for the whole phase: `Group.color` and its migration were dropped (D2), because the colour is a pure function of the group id and nothing can override it yet.
+- **Four ways the plan was wrong**, all found by checking the code instead of the plan: Chrome has **9** group colours, not 12; `captureWindow()` is **flat** (`CapturedTab[]`, no group id) so grouping on capture is a two-package contract change and went to P2b (D1); the roadmap's "12 colours map to `--accent`-like tokens" assumed an sRGB value exists to copy, and Chrome resolves its group colours through `ColorProvider`, so there is none — the tokens are the manager's own, named by colour (D4); and the roadmap's risk note named the delicate part as `tabs.group` during restore, which was already working.
+- **jsdom cannot observe the swatch at all, and the reason is worth writing down**: cssstyle 16.7 drops a `var()` reference from **every** colour property it parses, shorthand and longhand alike, so `element.style.background` comes back as `""`. The first version of the unit test passed — green against nothing. The unit test now pins the *wiring* only (mock the shared rule, assert the DOM gets its value) and says why in a comment; `e2e/manager.spec.ts` is what proves the real chain, inline reference → cascade → dark override. This is the same jsdom-blindness the legibility round already recorded, found a second way.
+- **The E2E passed with a deliberately broken dark token.** It picked two groups at random, so it only ever exercised 2 of the 9 tokens; setting the dark `--swatch-green` to the light value left the spec fully green. Fixed by auditing all nine off the cascade in both themes and insisting each one *changes*. Worth keeping: the first version of the reachability sweep had the same hole — it compared the reached set against `[...CHROME_GROUP_COLORS]`, so truncating the palette shrank **both** sides and stayed equal, which is how an 8-colour palette survives a guard that appears to check for it. Both sides are spelled out literally now.
+- A third of the same shape, in a test written *after* the code: the restore colour name had **no test at all** — the plan carries an index, `executeRestore` turns it into a name, and the adapter passed that name to `tabGroups.update` untested. A wrong name is not cosmetic: Chrome rejects a value outside its nine colours, so the group silently keeps the default colour exactly when the user is watching the window fill up. `restore.test.ts` now pins the names by literal (`0→grey`, `3→yellow`, `8→orange`, `grp_7→8`) rather than reading them back from the list.
+- Traps hit: PowerShell 5.1 `Set-Content -Encoding UTF8` **adds a BOM**, which broke ts-jest into reporting `0 total` tests — and it was used to make a mutation, so the failure looked like a dead suite rather than an encoding problem. `Add-Content -Encoding UTF8` and `Get-Content`/`WriteAllText` round trips are the same family of trap the legibility round hit. `.map(tokenName)` passed the colour *name* where the index was wanted, so all nine tokens resolved to garbage names. Clicking `.name` to expand a group opens the rename input and `stopPropagation`s, so the accordion toggle must be clicked on `.group-title` itself.
+- One loose thread left deliberately: `CHROME_GROUP_COLORS[g.colorIndex]` has no out-of-range guard, so a stale `RestoreCursor` in `storage.session` written by an older palette would hand Chrome `undefined`. It needs the browser open across an extension update, and `storage.session` dies with the browser, so it is recorded rather than patched.
+- Verified: extension jest **336/336 (43 suites)**, `tsc --noEmit` 0, build ✓, Playwright **7/7** (6 existing + `e2e/manager.spec.ts`), guard clean **220 files** + self-test. Backend and ai-service untouched, so neither was re-run.
