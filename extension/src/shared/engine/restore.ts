@@ -1,21 +1,5 @@
 import { BackendSession, RestoreCursor, RestoreGroupPlan } from '../types';
-
-export const CHROME_GROUP_COLORS = [
-  'grey',
-  'blue',
-  'red',
-  'yellow',
-  'green',
-  'pink',
-  'purple',
-  'cyan',
-] as const;
-
-function stableHash(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return Math.abs(h);
-}
+import { CHROME_GROUP_COLORS, groupColorIndex } from '../tabGroupColor';
 
 export function planRestore(
   session: BackendSession,
@@ -42,7 +26,7 @@ export function planRestore(
       plan.push({
         backendGroupId: g.id,
         name: g.name,
-        colorIndex: stableHash(g.id) % CHROME_GROUP_COLORS.length,
+        colorIndex: groupColorIndex(g.id),
         urls,
         titles,
       });

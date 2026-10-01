@@ -1,4 +1,5 @@
-import { planRestore, executeRestore, CHROME_GROUP_COLORS } from './restore';
+import { planRestore, executeRestore } from './restore';
+import { CHROME_GROUP_COLORS, groupColorIndex } from '../tabGroupColor';
 import { BackendSession, RestoreCursor } from '../types';
 
 const session: BackendSession = {
@@ -36,7 +37,7 @@ test('mode all does not filter', () => {
   expect(plan.flatMap((g) => g.urls).sort()).toEqual(['https://a.com', 'https://b.com', 'https://d.com']);
 });
 
-test('colorIndex always falls inside the 8 Chrome colors (Review Focus #4)', () => {
+test('colorIndex always falls inside the 9 Chrome colors (Review Focus #4)', () => {
   const plan = planRestore(session, [], 'missing');
   for (const g of plan) {
     expect(g.colorIndex).toBeGreaterThanOrEqual(0);
