@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { HelpPanel } from './HelpPanel';
 
-// dd order: 0 sync, 1 capture mode, 2 restore style, 3 grace period, 4 keep, 5 bind.
+// dd order: 0 sync, 1 capture mode, 2 restore style, 3 grace period, 4 keep, 5 bind,
+// 6 command palette.
 function bodies(container: HTMLElement) {
   return [...container.querySelectorAll('.help-list dd')].map((el) => el.textContent ?? '');
 }
@@ -13,6 +14,10 @@ test('renders every help item', () => {
   expect(screen.getByText(/capture mode: auto \/ manual/i)).toBeInTheDocument();
   expect(screen.getByText(/restore style: native \/ flat/i)).toBeInTheDocument();
   expect(screen.getByText(/bind window ↔ session/i)).toBeInTheDocument();
+  // The chord, not the placeholder: a catalog value that keeps its `{key}` would render the
+  // braces and document a shortcut nobody can press. modifierKeyLabel() returns "Ctrl" off a
+  // Mac, and jsdom reports no Mac platform.
+  expect(screen.getByText(/Ctrl P mở bảng lệnh/)).toBeInTheDocument();
 });
 
 // "Auto - captures on an interval. Manual - only when you press Sync now." reads as one
@@ -49,7 +54,7 @@ test('the two modes are explained on their own lines, not run together', () => {
  * So what this pins is that a heading is *catalogued* — not that it reads differently per
  * locale, which is exactly what must stop being true here.
  */
-test('all six headings come from the catalog, four of them untranslated by design', () => {
+test('all seven headings come from the catalog, four of them untranslated by design', () => {
   render(<HelpPanel />);
   const headings = screen.getAllByRole('term').map((el) => el.textContent);
   expect(headings).toEqual([
@@ -59,8 +64,10 @@ test('all six headings come from the catalog, four of them untranslated by desig
     'Grace period 120 giây',
     'Giữ tab (Keep)',
     'Bind window ↔ session',
+    'Bảng lệnh',
   ]);
-  // The two that are genuinely prose, and are therefore translated.
+  // The ones that are genuinely prose, and are therefore translated.
   expect(headings).toContain('Grace period 120 giây');
   expect(headings).toContain('Giữ tab (Keep)');
+  expect(headings).toContain('Bảng lệnh');
 });

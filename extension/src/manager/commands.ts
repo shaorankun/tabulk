@@ -60,7 +60,15 @@ export function buildCommands(ctx: CommandContext, t: TFn): Command[] {
       hint: ctx.theme === theme.value ? t('palette.themeCurrent') : undefined,
       run: () => actions.setTheme(theme.value),
     })),
-    { id: 'action:settings', label: t('manager.settings'), run: actions.openSettings },
+    {
+      id: 'action:settings',
+      label: t('manager.settings'),
+      // The gear's label is deliberately the English word ("Settings" in every locale), but the
+      // dialog it opens is titled `settings.title`, which is Vietnamese. Without this keyword a
+      // user typing "cai dat" - the name the app itself shows two seconds later - finds nothing.
+      keywords: t('settings.title'),
+      run: actions.openSettings,
+    },
     { id: 'action:help', label: t('manager.helpTitle'), run: actions.openHelp },
     {
       id: 'action:delete-session',

@@ -1,4 +1,5 @@
 import { useI18n } from '../shared/i18n/I18nProvider';
+import { modifierKeyLabel } from '../shared/platform';
 
 /**
  * Content only: the panel, the backdrop, the close button and the title all belong to
@@ -25,6 +26,11 @@ export function HelpPanel() {
       <dd>{t('help.keepBody')}</dd>
       <dt>{t('help.bindTitle')}</dt>
       <dd>{t('help.bindBody')}</dd>
+      {/* A dt/dd pair of its own, not a bare dd hung under another term: a shortcut for a
+          different feature filed under "Capture mode" reads as part of it. And the key comes
+          from the platform, so a Mac is told ⌘ P rather than Ctrl P. */}
+      <dt>{t('help.paletteTitle')}</dt>
+      <dd>{t('help.paletteBody', { key: modifierKeyLabel() })}</dd>
     </dl>
   );
 }

@@ -1,6 +1,6 @@
 import { buildCommands, filterCommands, type CommandContext, type TFn } from './commands';
 import type { MessageKey } from '../shared/i18n/messages';
-import type { Params } from '../shared/i18n/translate';
+import { translate, type Params } from '../shared/i18n/translate';
 import type { SessionMeta } from '../shared/protocol';
 
 // Keys, never English: the default locale is Vietnamese, so a test that matched copy would pass
@@ -100,10 +100,33 @@ test('the destructive command is hidden until something is typed', () => {
 
 test('filterCommands ranks by label and by keywords together', () => {
   const list = buildCommands(ctx(), t);
-  // "settings" matches the catalog key the label carries under the test's `t`; the diacritic case
-  // ("cai dat" -> "Cài đặt") is pinned in matchScore.test.ts and exercised against the real
-  // catalog in the Task 7 E2E, because a key-returning `t` has no Vietnamese to fold.
+  // "settings" matches the catalog key the label carries under the test's `t`; the diacritic
+  // case is pinned in matchScore.test.ts and exercised against the real catalog in the palette
+  // E2E, because a key-returning `t` has no Vietnamese to fold.
   expect(filterCommands(list, 'settings').map((c) => c.id)).toEqual(['action:settings']);
   expect(filterCommands(list, 'docker').map((c) => c.id)).toEqual(['session:s1']);
   expect(filterCommands(list, 'nothing here at all')).toEqual([]);
+});
+
+/**
+ * The E2E types "cai dat" and asserts exactly one row comes back. That assertion is only
+ * meaningful if the shipped catalog really produces exactly one row, and a key-returning `t`
+ * has no Vietnamese in it to fold - so the fixture here is the real translator plus the same
+ * single session the browser spec creates. A wrong count would otherwise be discovered by a
+ * three-minute browser run instead of in a second.
+ *
+ * It is the one assertion that needs both halves at once: a matcher that only folded ASCII
+ * would return nothing, and the gear's English label with no `settings.title` keyword would
+ * also return nothing.
+ */
+test("the E2E's own queries match exactly one command against the real catalog", () => {
+  const realT: TFn = (key, params) => translate('vi', key, params);
+  const list = buildCommands(
+    ctx({ sessions: [{ id: 's1', name: 'Main', updatedAt: 1, tabCount: 3, groupCount: 1 }] }),
+    realT,
+  );
+  // Both queries are typed in the browser spec with `toHaveCount(1)`, so the counts are pinned
+  // here rather than discovered by a three-minute run.
+  expect(filterCommands(list, 'cai dat').map((c) => c.id)).toEqual(['action:settings']);
+  expect(filterCommands(list, 'tim trong phien').map((c) => c.id)).toEqual(['action:search']);
 });

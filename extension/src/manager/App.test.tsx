@@ -557,7 +557,8 @@ test('Ctrl+P does not open a second dialog while the settings modal is up', asyn
   render(<App />);
   await screen.findByText('Backend');
   // `manager.settings` is deliberately English in every locale, so the gear's accessible name is
-  // "Settings" (not "Cài đặt"), exactly like the pre-existing gear test above.
+  // "Settings" and not the settings dialog's own title, exactly like the pre-existing gear test
+  // above.
   fireEvent.click(screen.getByRole('button', { name: /settings/i }));
   await screen.findByText(/cài đặt/i);
   fireEvent.keyDown(document, { key: 'p', ctrlKey: true });

@@ -13,16 +13,18 @@
 const SEPARATORS = new Set([' ', '-', '_', '/', '.', ':', ',', '(', ')', '[', ']', "'"]);
 
 /** Latin letters carrying a diacritic decompose into a base letter plus a mark, so the mark
- *  range can be dropped. The default locale is Vietnamese, so "cai dat" has to reach "Cài đặt".
+ *  range can be dropped. The default locale is Vietnamese, so a query typed without diacritics
+ *  has to reach the accented catalog copy.
  *  The explicit range is used rather than /\p{Diacritic}/u because the project targets a lib
  *  that predates the unicode property escapes. */
 export function foldCase(input: string): string {
   return input
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    // The stroke on đ/Đ is a letter shape, not a combining mark, so NFD leaves it in place; fold
-    // it explicitly or "cai dat" can never reach "Cài đặt".
-    .replace(/đ/gi, 'd')
+    // The stroke on U+0111 - the Vietnamese d - is a letter shape, not a combining mark, so NFD
+    // leaves it in place and folding it is a separate step. Spelled as an escape so this file
+    // carries no Vietnamese of its own; see scripts/check-english.mjs.
+    .replace(/\u0111/gi, 'd')
     .toLowerCase();
 }
 

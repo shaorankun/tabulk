@@ -137,6 +137,9 @@ export const en = {
   'help.bindTitle': 'Bind window ↔ session',
   'help.bindBody':
     'Each Chrome window is bound to one session. Sync now always captures into the bound session. Change the binding (the link icon) to move the window to a different session.',
+  'help.paletteTitle': 'Command palette',
+  'help.paletteBody':
+    'Everything from the keyboard: {key} P opens the command palette. Type to filter, the arrow keys to move, Enter to run, Escape to dismiss.',
 
   'palette.title': 'Commands',
   'palette.placeholder': 'Search commands and sessions',
@@ -308,6 +311,9 @@ export const vi: Record<MessageKey, MessageValue> = {
   'help.bindTitle': 'Bind window ↔ session',
   'help.bindBody':
     'Mỗi cửa sổ Chrome gắn với 1 session. "Sync now" luôn chụp vào session đang bind. Đổi bind (biểu tượng nối) để chuyển cửa sổ sang session khác.',
+  'help.paletteTitle': 'Bảng lệnh',
+  'help.paletteBody':
+    'Mọi thứ bằng bàn phím: {key} P mở bảng lệnh. Gõ để lọc, dùng phím mũi tên để chọn, Enter để chạy, Escape để đóng.',
 
   'palette.title': 'Lệnh',
   'palette.placeholder': 'Tìm lệnh hoặc phiên',
