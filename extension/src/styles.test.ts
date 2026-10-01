@@ -55,3 +55,14 @@ test('the dark overrides that exist are real, not empty rules', () => {
   expect(darkBorderRules.length).toBeGreaterThan(0);
   expect(darkBorderRules.filter((r) => !hardcodesHexBorder(r.body)).map((r) => r.selector)).toEqual([]);
 });
+
+test('the highlighted palette row carries a shape cue, not only a tint', () => {
+  // Same reason as the guard above, different bug: the palette's rows are picked with the arrow
+  // keys, and --accent-soft on --bg measures 1.06:1 in the light theme and 1.13:1 in the dark one.
+  // A 1.06:1 highlight is not a highlight, so the active row also has to differ in shape. jsdom
+  // renders no contrast either way, so this reads the declaration instead.
+  const active = all.filter((r) => r.selector.includes('.palette-item.is-active'));
+  expect(active.length).toBeGreaterThan(0);
+  const withShape = active.filter((r) => /box-shadow|border[a-z-]*\s*:|outline/.test(r.body));
+  expect(withShape.map((r) => r.selector)).not.toEqual([]);
+});
