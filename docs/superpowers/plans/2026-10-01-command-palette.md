@@ -15,6 +15,28 @@ worker's contract does not change.
 
 **Spec:** `docs/superpowers/plans/2026-10-01-feature-roadmap.md`, section "P1 - Command palette".
 
+## Outcome - read this before trusting a step below
+
+This plan was executed task-by-task, six tasks, six commits `b2e6a96` .. `79ae25e`. The record of
+what actually happened is `.superpowers/sdd/2026-10-01-command-palette/progress.md` (one entry per
+task, with its rulings and its mutation proofs) and `docs/decisions.md` K1-K8.
+
+The steps below are left **exactly as they were written**, including the parts that turned out to be
+wrong - that is the evidence, and rewriting them would hide it. Six of them had to be ruled on:
+
+| Step | What it said | What shipped |
+|---|---|---|
+| Task 1 | `matchScore('nc', 'Sync now')` is null | `nc` **is** a subsequence of that string (n@2, c@3). The example was wrong; the matcher was not |
+| Task 1 | the fold handles Latin diacritics | It has to fold U+0111 (the Vietnamese d) by hand as well: it is a letter shape, not a combining mark, so NFD leaves it in place |
+| Task 1 | dropping the gap term breaks two tests | It breaks one (the consecutive case). The word-start test does not use the gap |
+| Task 3 | `autoFocus` gives the palette the input | `Modal`'s passive `panel?.focus()` effect runs after the child's, so `autoFocus` loses the race. The palette claims the input from its own effect |
+| Task 4 | click the gear with `{ name: /cài đặt/i }` | The gear's accessible name is `manager.settings`, which is deliberately "Settings" in every locale |
+| Task 6 | type `cai dat` and expect exactly one row | That query matched **zero** commands, for the same reason as the row above. `action:settings` now carries `settings.title` as a keyword (K5) |
+| Task 6 | add one `<dd>` to the help panel | A definition-list entry with no term files a keyboard chord under an unrelated heading. It is a full `<dt>`/`<dd>` pair (K7) |
+
+Two further numbers in Task 6 Step 5 are stale: the suite ended at **322** (42 suites), not 297, and
+the plan calls the browser spec "Task 7" in one comment when the E2E is Task 6.
+
 ## Global Constraints
 
 - The chords are `Ctrl/Cmd+P` for the palette and `Ctrl/Cmd+K` for the topbar search, which is
