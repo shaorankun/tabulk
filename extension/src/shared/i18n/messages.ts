@@ -138,6 +138,18 @@ export const en = {
   'help.bindBody':
     'Each Chrome window is bound to one session. Sync now always captures into the bound session. Change the binding (the link icon) to move the window to a different session.',
 
+  'palette.title': 'Commands',
+  'palette.placeholder': 'Search commands and sessions',
+  'palette.empty': 'No matching command',
+  'palette.goToSession': 'Go to {name}',
+  'palette.searchThisSession': 'Search in this session',
+  'palette.themeLight': 'Light',
+  'palette.themeDark': 'Dark',
+  'palette.themeSystem': 'System',
+  'palette.themeCurrent': 'current',
+  'palette.boundSession': 'bound to this window',
+  'palette.hint': 'Up/Down to move, Enter to run, Esc to close',
+
   'error.notAuthenticated': 'Not signed in',
   'error.noSessionBinding': 'This window is not bound to a session',
   'error.sessionExpired': 'Your session expired, please sign in again',
@@ -296,6 +308,18 @@ export const vi: Record<MessageKey, MessageValue> = {
   'help.bindTitle': 'Bind window ↔ session',
   'help.bindBody':
     'Mỗi cửa sổ Chrome gắn với 1 session. "Sync now" luôn chụp vào session đang bind. Đổi bind (biểu tượng nối) để chuyển cửa sổ sang session khác.',
+
+  'palette.title': 'Lệnh',
+  'palette.placeholder': 'Tìm lệnh hoặc phiên',
+  'palette.empty': 'Không có lệnh phù hợp',
+  'palette.goToSession': 'Đến {name}',
+  'palette.searchThisSession': 'Tìm trong phiên này',
+  'palette.themeLight': 'Sáng',
+  'palette.themeDark': 'Tối',
+  'palette.themeSystem': 'Hệ thống',
+  'palette.themeCurrent': 'đang dùng',
+  'palette.boundSession': 'đang gắn với cửa sổ này',
+  'palette.hint': 'Lên/Xuống để chọn, Enter để chạy, Esc để đóng',
 
   'error.notAuthenticated': 'Chưa đăng nhập',
   'error.noSessionBinding': 'Cửa sổ này chưa gắn với session nào',
