@@ -7,6 +7,7 @@ import { TabRow } from './TabRow';
 import { send } from './service';
 import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
 import { toast } from '../shared/toast';
+import { groupColorIndex, groupSwatchVar } from '../shared/tabGroupColor';
 
 /** Which group action is waiting for confirmation. Never holds translated text. */
 type PendingAction = 'close' | 'split' | 'delete';
@@ -128,7 +129,9 @@ export function GroupRow({
           }
         }}
       >
-        <span className="swatch" aria-hidden="true" style={{ background: '#e8590c' }} />
+        {/* The token stands for this group's Chrome colour, so the preview cannot drift from the
+            name the restore engine hands to chrome.tabGroups.update. */}
+        <span className="swatch" aria-hidden="true" style={{ background: groupSwatchVar(groupColorIndex(group.id)) }} />
         <span className="name">
           {editingName ? (
             <input

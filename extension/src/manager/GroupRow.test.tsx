@@ -234,3 +234,62 @@ test('a revealTabId outside this group → does not open the wrong one', () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} revealTabId="nope" revealNonce={1} />);
   expect(screen.queryByText('MDN')).not.toBeInTheDocument();
 });
+
+/* The swatch is the only place the manager shows which Chrome colour a group will get, and it was a
+ * hardcoded accent hex: every group wore the same colour regardless of its id, and the value ignored
+ * the theme because it was an inline constant rather than a token.
+ *
+ * These tests mock the shared rule because jsdom cannot observe the result otherwise. cssstyle 16.7
+ * drops a var() reference from every colour property it parses - the shorthand and the longhand
+ * alike - so the inline style comes back empty and there is nothing left to assert. What is provable
+ * here is the wiring: whatever the shared rule returns is what reaches the DOM, which is exactly the
+ * part that regressed. The real token names are pinned in tabGroupColor.test.ts, and that the token
+ * resolves to a real colour in a real browser is the job of e2e/manager.spec.ts. */
+
+jest.mock('../shared/tabGroupColor', () => ({
+  CHROME_GROUP_COLORS: ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'],
+  groupColorIndex: jest.fn(() => 4),
+  groupSwatchVar: jest.fn(() => 'rgb(1, 2, 3)'),
+}));
+
+const groupColorIndex = jest.requireMock('../shared/tabGroupColor').groupColorIndex as jest.Mock;
+const groupSwatchVar = jest.requireMock('../shared/tabGroupColor').groupSwatchVar as jest.Mock;
+
+beforeEach(() => {
+  groupColorIndex.mockReturnValue(4);
+  groupSwatchVar.mockReturnValue('rgb(1, 2, 3)');
+});
+
+function swatchBackgrounds() {
+  return [...document.querySelectorAll('.swatch')].map((el) => (el as HTMLElement).style.background);
+}
+
+test('the swatch colour is whatever the shared rule returns, not a literal in the JSX', () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  expect(groupColorIndex).toHaveBeenCalledWith('g1');
+  expect(groupSwatchVar).toHaveBeenCalledWith(4);
+  expect(swatchBackgrounds()).toEqual(['rgb(1, 2, 3)']);
+});
+
+test('two groups go through the rule separately, so they can differ', () => {
+  groupColorIndex.mockImplementation((id: string) => (id === 'g1' ? 2 : 3));
+  groupSwatchVar.mockImplementation((i: number) => `rgb(1, ${i}, 3)`);
+  render(
+    <>
+      <GroupRow group={g1} sessionId="s1" groups={[g1, g2]} openUrls={[]} />
+      <GroupRow group={g2} sessionId="s1" groups={[g1, g2]} openUrls={[]} />
+    </>,
+  );
+  expect(swatchBackgrounds()).toEqual(['rgb(1, 2, 3)', 'rgb(1, 3, 3)']);
+});
+
+test('expanding the group does not change its swatch', () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  const collapsed = swatchBackgrounds()[0];
+  expect(collapsed).not.toBe('');
+  // The name span opens the rename input and stops propagation, so the accordion toggle has to be
+  // clicked on the title row itself.
+  fireEvent.click(document.querySelector('.group-title') as HTMLElement);
+  expect(screen.getByText('MDN')).toBeInTheDocument();
+  expect(swatchBackgrounds()[0]).toBe(collapsed);
+});
