@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { SessionMeta } from '../shared/protocol';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { LogoMark } from '../shared/Logo';
-import { send } from './service';
+import { createSession, send } from './service';
 
 export function SessionRail({
   open,
@@ -32,9 +32,9 @@ export function SessionRail({
 
   async function createNew() {
     setCreating(true);
-    const res = await send({ type: 'SESSION_CREATE', name: t('manager.newSessionName') });
+    const id = await createSession(t('manager.newSessionName'));
     setCreating(false);
-    if (res.ok && res.data) onCreated((res.data as { id: string }).id);
+    if (id) onCreated(id);
   }
 
   function commitRename(id: string, name: string) {

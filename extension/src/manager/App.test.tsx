@@ -519,3 +519,60 @@ describe('the Ctrl K badge is not a lie', () => {
     expect(document.activeElement).not.toBe(screen.getByRole('searchbox'));
   });
 });
+
+test('Ctrl+P opens the palette, Enter runs the highlighted command, Escape closes it', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+
+  // Not a dialog yet: the palette must not exist before the chord.
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
+  const input = await screen.findByRole('combobox');
+
+  // Every session except the active one is offered, plus the actions.
+  expect(screen.getAllByRole('option').length).toBeGreaterThan(5);
+
+  // "focus search" hands the other chord to the topbar field. The query is the default locale's
+  // copy, folded: the manager opens in Vietnamese, so an English "search in" would match nothing
+  // and the palette would never close.
+  fireEvent.change(input, { target: { value: 'tim trong phien' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(screen.queryByRole('combobox')).not.toBeInTheDocument());
+  expect(document.querySelector('.topbar .search input')).toHaveFocus();
+
+  // And Escape closes without running anything.
+  fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
+  await screen.findByRole('combobox');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('combobox')).not.toBeInTheDocument());
+});
+
+test('Ctrl+P does not open a second dialog while the settings modal is up', async () => {
+  render(<App />);
+  await screen.findByText('Backend');
+  // `manager.settings` is deliberately English in every locale, so the gear's accessible name is
+  // "Settings" (not "Cài đặt"), exactly like the pre-existing gear test above.
+  fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+  await screen.findByText(/cài đặt/i);
+  fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
+  // Cannot use `getByRole('combobox')` here: SettingsPanel's <select>s have that role too, so the
+  // query would match the open settings dialog and the assertion would pass for the wrong reason.
+  expect(document.querySelector('.palette-input')).toBeNull();
+});
+
+test('the palette is deliberately unreachable with no sessions: that state owns its own actions', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: { ...twoSessionsState(), sessions: [] } });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+});

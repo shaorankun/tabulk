@@ -8,3 +8,9 @@ export function send(msg: UiToSw): Promise<SwResponse> {
     });
   });
 }
+
+/** Creates a session and returns its id, or null when the worker refused. */
+export async function createSession(name: string): Promise<string | null> {
+  const res = await send({ type: 'SESSION_CREATE', name });
+  return res.ok && res.data ? (res.data as { id: string }).id : null;
+}

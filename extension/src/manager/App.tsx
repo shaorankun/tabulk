@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StatePayload } from '../shared/protocol';
 import type { BackendSession } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
-import { send } from './service';
+import { createSession, send } from './service';
+import { CommandPalette } from './CommandPalette';
+import { buildCommands, type Command } from './commands';
 import { useTheme } from '../shared/useTheme';
 import { SessionRail } from './SessionRail';
 import { SessionDetail } from './SessionDetail';
@@ -31,6 +33,7 @@ export function App() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [reveal, setReveal] = useState<{ tabId: string; at: number } | null>(null);
   const [railOpen, setRailOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const { t } = useI18n();
 
@@ -46,6 +49,19 @@ export function App() {
       if (document.querySelector('.modal')) return;
       e.preventDefault();
       searchRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Ctrl/Cmd+P opens the palette. Same shape as the Ctrl K handler above, and skipped for the
+  // same reason: an open modal is the focus trap, so a second dialog on top of it is wrong.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'p' || !(e.ctrlKey || e.metaKey)) return;
+      if (document.querySelector('.modal')) return;
+      e.preventDefault();
+      setPaletteOpen(true);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -101,6 +117,60 @@ export function App() {
       cancelled = true;
     };
   }, [activeId, state?.tokenPresent, sessionTick]);
+
+  // Derived above the early returns so the hook order never changes. The bound session is read
+  // from state here, not from the shell's own `liveSessionId` below, which is computed after the
+  // early returns this hook cannot sit past.
+  const boundSessionId =
+    state?.bindings.find((b) => b.windowId === state.currentWindowId)?.sessionId ?? null;
+
+  const paletteCommands = useMemo<Command[]>(
+    () =>
+      state
+        ? buildCommands(
+            {
+              sessions: state.sessions,
+              activeSessionId: activeId,
+              liveSessionId: boundSessionId,
+              theme: state.settings.theme ?? 'system',
+              actions: {
+                sync: () => {
+                  setSyncing(true);
+                  void send({ type: 'CAPTURE_NOW' })
+                    .then((res) => {
+                      if (res?.ok) toast(t('popup.syncDone'), 'success');
+                      else toast(t('popup.syncFailed'), 'error');
+                    })
+                    .finally(() => {
+                      setSyncing(false);
+                      void refreshState();
+                    });
+                },
+                closeToSave: () => {
+                  const target = boundSessionId ?? activeId;
+                  if (target) void send({ type: 'CLOSE_TO_SAVE', sessionId: target });
+                },
+                newSession: () => {
+                  void createSession(t('manager.newSessionName')).then((id) => {
+                    if (id) {
+                      setActiveId(id);
+                      void refreshState();
+                    }
+                  });
+                },
+                deleteActiveSession: () => activeId && setDeleteConfirmId(activeId),
+                switchSession: (id) => setActiveId(id),
+                setTheme: (theme) => void send({ type: 'SET_SETTING', key: 'theme', value: theme }),
+                openSettings: () => setSettingsOpen(true),
+                openHelp: () => setHelpOpen(true),
+                focusSearch: () => searchRef.current?.focus(),
+              },
+            },
+            t,
+          )
+        : [],
+    [state, activeId, boundSessionId, refreshState, t],
+  );
 
   if (!state) return <LoadingSkeleton />;
   if (!state.tokenPresent) return <LoggedOut />;
@@ -278,6 +348,16 @@ export function App() {
           <Modal title={t('help.title')} onClose={() => setHelpOpen(false)}>
             <HelpPanel />
           </Modal>
+        )}
+        {paletteOpen && (
+          <CommandPalette
+            commands={paletteCommands}
+            onClose={() => setPaletteOpen(false)}
+            onRun={(command) => {
+              setPaletteOpen(false);
+              command.run();
+            }}
+          />
         )}
         {sessionLoading && !session ? (
           <LoadingSkeleton />
