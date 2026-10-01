@@ -181,3 +181,64 @@ test('flat style creates no groups', async () => {
   expect(groupCalls).toHaveLength(0);
   expect(final.status).toBe('done');
 });
+
+/**
+ * The colour reaches Chrome as a *name*, and nothing above tested that string: the plan carried an
+ * index, executeRestore turned it into a name, and the adapter threw it at tabGroups.update
+ * untested. A wrong name is not a cosmetic slip - chrome.tabGroups rejects a value outside its nine
+ * colours, so the whole group silently fails to take its colour at restore time, which is exactly
+ * when the user is watching the window fill up and cannot see a report.
+ */
+
+const restoreWithColor = async (colorIndex: number) => {
+  const { adapter, groupCalls } = mkAdapter();
+  const urls = ['https://a0.com'];
+  const cursor: RestoreCursor = {
+    ...cursorOf(urls),
+    groups: [{ backendGroupId: 'g1', name: 'G', colorIndex, urls, titles: ['t0'] }],
+  };
+  await executeRestore(adapter, cursor, {});
+  expect(groupCalls).toHaveLength(1);
+  return groupCalls[0];
+};
+
+test('the colour handed to tabGroups.update is the Chrome name for that index', async () => {
+  // Spelled out rather than read back from the list: repeating CHROME_GROUP_COLORS[3] here would
+  // only restate the implementation and stay green if the list itself were wrong.
+  expect((await restoreWithColor(3)).color).toBe('yellow');
+  expect((await restoreWithColor(0)).color).toBe('grey');
+  expect((await restoreWithColor(8)).color).toBe('orange');
+});
+
+test('grp_7 resolves to orange, and the plan carries the index that says so', () => {
+  expect(groupColorIndex('grp_7')).toBe(8);
+  expect(CHROME_GROUP_COLORS[groupColorIndex('grp_7')]).toBe('orange');
+  const plan = planRestore(
+    {
+      ...session,
+      groups: [
+        {
+          id: 'grp_7',
+          name: 'Backend',
+          tabs: [{ id: '1', title: 'a', url: 'https://a.com', groupId: 'grp_7' }],
+        },
+      ],
+    },
+    [],
+    'missing',
+  );
+  expect(plan[0].colorIndex).toBe(8);
+});
+
+test('every one of the nine colours is reachable from some group id', () => {
+  // The palette was eight long once and orange was appended. Truncating it again would not fail the
+  // reachability sweep if both sides were read from the same array - they would shrink together and
+  // still agree - so the nine names are spelled out here. The question this answers is separate from
+  // the palette test's: not what the list contains, but whether the hash actually lands on all of it.
+  // Compared as sets, because the sweep finds them in whatever order the hash hands them over.
+  const reached = new Set<string>();
+  for (let i = 0; i < 500; i += 1) reached.add(CHROME_GROUP_COLORS[groupColorIndex(`grp_${i}`)]);
+  expect(reached).toEqual(
+    new Set(['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange']),
+  );
+});
