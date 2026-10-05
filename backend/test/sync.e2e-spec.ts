@@ -290,4 +290,52 @@ describe('Sync (e2e)', () => {
       .expect(200);
     expect(after.body.groups.map((g: { name: string }) => g.name)).toEqual(['Synced']);
   });
+
+  it('keeps the same group name in two sessions apart', async () => {
+    const first = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Same name A' });
+    const second = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Same name B' });
+
+    // Created up front: the second session's group then has to be its own, because a lookup
+    // that ignored sessionId would hand that tab to this group instead of resolving its own.
+    await request(app.getHttpServer())
+      .post(`/sessions/${first.body.id}/groups`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Research' })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post(`/sessions/${first.body.id}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'A', url: 'https://xa.example.com', groupTitle: 'Research' }] })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post(`/sessions/${second.body.id}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'B', url: 'https://xb.example.com', groupTitle: 'Research' }] })
+      .expect(200);
+
+    const firstAfter = await request(app.getHttpServer())
+      .get(`/sessions/${first.body.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    const secondAfter = await request(app.getHttpServer())
+      .get(`/sessions/${second.body.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    // One name, two sessions: two distinct rows, and each tab is in its own session's group.
+    // The ids carry the claim - the names are identical by construction here.
+    expect(firstAfter.body.groups.map((g: { name: string }) => g.name)).toEqual(['Research']);
+    expect(secondAfter.body.groups.map((g: { name: string }) => g.name)).toEqual(['Research']);
+    expect(firstAfter.body.groups[0].id).not.toBe(secondAfter.body.groups[0].id);
+    expect(firstAfter.body.groups[0].tabs.map((t: any) => t.url)).toEqual(['https://xa.example.com']);
+    expect(secondAfter.body.groups[0].tabs.map((t: any) => t.url)).toEqual(['https://xb.example.com']);
+  });
 });
