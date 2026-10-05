@@ -2,6 +2,8 @@ export interface CapturedTab {
   title: string;
   url: string;
   favIconUrl?: string;
+  /** Title of the Chrome tab group this tab was in, absent when ungrouped. */
+  groupTitle?: string;
 }
 
 export interface BackendTab {

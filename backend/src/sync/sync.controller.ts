@@ -21,6 +21,12 @@ class TabInputDto {
   @IsString()
   @MaxLength(2048)
   favIconUrl?: string;
+
+  @ApiProperty({ example: 'Research', required: false })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  groupTitle?: string;
 }
 
 class SyncTabsDto {

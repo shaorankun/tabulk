@@ -149,4 +149,39 @@ describe('Sync (e2e)', () => {
       .send({ tabs: 'not-an-array' })
       .expect(400);
   });
+
+  it('accepts groupTitle on the payload and still files ungrouped tabs into Synced', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Grouped sync' });
+    const sid = sess.body.id;
+
+    const res = await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        tabs: [
+          { title: 'A', url: 'https://a.example.com', groupTitle: 'Research' },
+          { title: 'B', url: 'https://b.example.com' },
+        ],
+      })
+      .expect(200);
+
+    // The field is accepted (200, not a 400 from whitelist stripping) but not yet honoured.
+    expect(res.body).toEqual({ added: 2, duplicates: 0, total: 2 });
+    const after = await request(app.getHttpServer())
+      .get(`/sessions/${sid}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(after.body.groups.map((g: { name: string }) => g.name)).toEqual(['Synced']);
+  });
+
+  it('rejects a non-string groupTitle', async () => {
+    await request(app.getHttpServer())
+      .post(`/sessions/${sessionId}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'A', url: 'https://a.example.com', groupTitle: 42 }] })
+      .expect(400);
+  });
 });

@@ -8,6 +8,8 @@ export interface SyncTabInput {
   title: string;
   url: string;
   favIconUrl?: string;
+  /** Chrome tab group title. Absent for an ungrouped tab. */
+  groupTitle?: string;
 }
 
 @Injectable()
@@ -56,8 +58,15 @@ export class SyncService {
       if (toAdd.length > 0) {
         if (!syncGroup) syncGroup = await tx.group.create({ data: { name: 'Synced', sessionId } });
         for (const t of toAdd) {
+          // The wire tab carries groupTitle, which is not a Tab column - so the fields are
+          // listed rather than spread, otherwise Prisma rejects the unknown argument.
           const tab = await tx.tab.create({
-            data: { ...t, favIconUrl: t.favIconUrl ?? null, groupId: syncGroup!.id },
+            data: {
+              title: t.title,
+              url: t.url,
+              favIconUrl: t.favIconUrl ?? null,
+              groupId: syncGroup!.id,
+            },
           });
           created.push(tab);
         }
