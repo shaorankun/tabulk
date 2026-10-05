@@ -99,3 +99,11 @@ test('a refreshed tab carries groupTitle so the backend moves it too', () => {
   const incoming = [{ title: 'New title', url: 'https://a.com', groupTitle: 'Docs' }];
   expect(mergeTabs(existing, incoming).toRefresh[0].groupTitle).toBe('Docs');
 });
+
+test('an ungrouped refresh does not carry a groupTitle key (keeps key absent)', () => {
+  const existing = [{ url: 'https://a.com', title: 'Old title', groupName: 'Research' }];
+  const incoming = [{ title: 'New title', url: 'https://a.com' }];
+  const r = mergeTabs(existing, incoming);
+  expect(r.toRefresh).toHaveLength(1);
+  expect('groupTitle' in r.toRefresh[0]).toBe(false);
+});
