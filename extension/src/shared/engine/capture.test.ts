@@ -50,6 +50,10 @@ test('maps each tab groupId to the group title', async () => {
     1,
   );
   expect(tabs.map((t) => t.groupTitle)).toEqual(['Research', undefined]);
+  // Absent, not present-and-undefined: types.ts documents the contract that way, and a consumer
+  // using `'groupTitle' in tab` or Object.keys must be able to tell ungrouped from grouped.
+  expect('groupTitle' in tabs[0]).toBe(true);
+  expect('groupTitle' in tabs[1]).toBe(false);
 });
 
 test('an untitled Chrome group is treated as ungrouped, not as a group named empty', async () => {
@@ -58,6 +62,7 @@ test('an untitled Chrome group is treated as ungrouped, not as a group named emp
     1,
   );
   expect(tabs[0].groupTitle).toBeUndefined();
+  expect(Object.keys(tabs[0])).not.toContain('groupTitle');
 });
 
 test('a failing tabGroups.query degrades to ungrouped instead of failing the capture', async () => {
@@ -70,6 +75,7 @@ test('a failing tabGroups.query degrades to ungrouped instead of failing the cap
   const tabs = await captureWindow(adapter, 1);
   expect(tabs).toHaveLength(1);
   expect(tabs[0].groupTitle).toBeUndefined();
+  expect('groupTitle' in tabs[0]).toBe(false);
 });
 
 test('queryWindowGroups is called once per capture, not once per tab', async () => {
