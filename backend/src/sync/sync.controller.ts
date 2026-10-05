@@ -1,4 +1,4 @@
-﻿import { Body, Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsArray, IsOptional, IsString, IsUrl, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -47,7 +47,7 @@ export class SyncController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Merge tabs into a session. Creates tabs that are new, refreshes title/favIconUrl on known ones, files each new or moved tab into the group named by its groupTitle (Synced when absent). Never deletes tabs.',
+      'Merge tabs into a session. Creates tabs that are new, refreshes title/favIconUrl on known ones, and files each tab into the group named by its groupTitle, with one asymmetry: a new tab with no groupTitle goes to Synced, a known tab with no groupTitle stays where it is. A known tab is moved only when groupTitle names a different group. Never deletes tabs.',
   })
   syncTabs(
     @Param('id') id: string,

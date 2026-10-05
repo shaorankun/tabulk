@@ -2,12 +2,14 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 
 describe('Sync (e2e)', () => {
   let app: INestApplication;
   let token: string;
   let otherToken: string;
   let sessionId: string;
+  let prisma: PrismaService;
   const uid = Date.now();
 
   beforeAll(async () => {
@@ -18,6 +20,7 @@ describe('Sync (e2e)', () => {
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     await app.init();
+    prisma = app.get(PrismaService);
 
     const r1 = await request(app.getHttpServer())
       .post('/auth/register')
@@ -375,26 +378,61 @@ describe('Sync (e2e)', () => {
       .send({ name: 'No move' });
     const sid = sess.body.id;
 
-    await request(app.getHttpServer())
-      .post(`/sessions/${sid}/sync`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ tabs: [{ title: 'A', url: 'https://nomove.example.com', groupTitle: 'Research' }] })
-      .expect(200);
+    const sync = (groupTitle: string) =>
+      request(app.getHttpServer())
+        .post(`/sessions/${sid}/sync`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ tabs: [{ title: 'A', url: 'https://nomove.example.com', groupTitle }] })
+        .expect(200);
 
-    const res = await request(app.getHttpServer())
-      .post(`/sessions/${sid}/sync`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ tabs: [{ title: 'A', url: 'https://nomove.example.com', groupTitle: 'Research' }] })
-      .expect(200);
+    const groupsNow = async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/sessions/${sid}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      return res.body.groups;
+    };
+
+    // xmin is a Postgres system column that changes on every UPDATE, so it tells
+    // "was written" apart from "was not written". The API response cannot: a
+    // redundant update sets the same groupId, so the row reads back identically
+    // and Tab has no updatedAt to bump. Keyed by id, not by url: this file runs
+    // against a database that already holds rows with the same urls from earlier
+    // runs, so a url lookup can return a stale row that nothing ever writes again.
+    const rowVersion = async (tabId: string) => {
+      const rows = await prisma.$queryRaw<{ xmin: string; embedded: boolean }[]>`
+        SELECT "xmin"::text AS xmin, embedding IS NOT NULL AS embedded
+        FROM "Tab" WHERE id = ${tabId}
+      `;
+      return rows[0];
+    };
+
+    await sync('Research');
+    const tabId = (await groupsNow())[0].tabs[0].id;
+
+    // The embed pipeline is a second writer on this row: ai-client.service.ts runs
+    // UPDATE "Tab" SET embedding = ... when the callback lands, about 100ms after
+    // the create, and that bumps xmin too. Wait for that one writer to finish, or
+    // the assertion below would be racing it instead of testing the move guard.
+    for (let waited = 0; waited < 5000 && !(await rowVersion(tabId)).embedded; waited += 50) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const versionAfterCreate = (await rowVersion(tabId)).xmin;
+
+    const res = await sync('Research');
 
     // Still one tab, still one group: the second sync was a pure duplicate.
     expect(res.body).toEqual({ added: 0, duplicates: 1, total: 1 });
-    const after = await request(app.getHttpServer())
-      .get(`/sessions/${sid}`)
-      .set('Authorization', `Bearer ${token}`)
-      .expect(200);
-    expect(after.body.groups).toHaveLength(1);
-  });
+    expect(await groupsNow()).toHaveLength(1);
+    // The pin this test was named for: naming the group the tab is already in
+    // must not write the row at all.
+    expect((await rowVersion(tabId)).xmin).toBe(versionAfterCreate);
+
+    // Control, so the assertion above cannot pass vacuously: xmin really does
+    // change once the tab is genuinely written.
+    await sync('Docs');
+    expect((await rowVersion(tabId)).xmin).not.toBe(versionAfterCreate);
+  }, 20000);
 
   it('two sessions may each hold a group with the same name', async () => {
     const one = await request(app.getHttpServer())
