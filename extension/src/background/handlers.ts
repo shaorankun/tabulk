@@ -136,11 +136,16 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const client = apiClientFor(settings.apiBaseUrl);
         const session = await client.getSession(token, sessionId);
         const existing = session.groups.flatMap((g) =>
-          g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl })),
+          g.tabs.map((t) => ({
+            url: t.url,
+            title: t.title,
+            favIconUrl: t.favIconUrl,
+            groupName: g.name,
+          })),
         );
-        const { toAdd, toRefresh } = mergeTabs(existing, tabs);
+        const { toAdd, toRefresh, toMove } = mergeTabs(existing, tabs);
         try {
-          const result = await client.syncMerge(token, sessionId, [...toAdd, ...toRefresh]);
+          const result = await client.syncMerge(token, sessionId, [...toAdd, ...toRefresh, ...toMove]);
           await setBindings(
             bindings.map((b) =>
               b.windowId === win.id ? { ...b, dirty: false, lastSyncAt: Date.now() } : b,

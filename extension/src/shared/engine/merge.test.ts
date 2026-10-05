@@ -52,3 +52,50 @@ test('all-new urls are all added with 0 duplicates', () => {
   expect(r.toAdd).toHaveLength(2);
   expect(r.duplicates).toBe(0);
 });
+
+test('a tab moved to another Chrome group is queued for a move even when nothing else changed', () => {
+  const existing = [{ url: 'https://a.com', title: 'A', groupName: 'Old' }];
+  const incoming = [{ title: 'A', url: 'https://a.com', groupTitle: 'New' }];
+  const { toMove } = mergeTabs(existing, incoming);
+  expect(toMove.map((t) => t.url)).toEqual(['https://a.com']);
+});
+
+test('a tab whose group did not change is not queued for a move', () => {
+  const existing = [{ url: 'https://a.com', title: 'A', groupName: 'Research' }];
+  const incoming = [{ title: 'A', url: 'https://a.com', groupTitle: 'Research' }];
+  expect(mergeTabs(existing, incoming).toMove).toEqual([]);
+});
+
+test('a tab that became ungrouped in Chrome is not moved', () => {
+  const existing = [{ url: 'https://a.com', title: 'A', groupName: 'Research' }];
+  const incoming = [{ title: 'A', url: 'https://a.com' }];
+  expect(mergeTabs(existing, incoming).toMove).toEqual([]);
+});
+
+test('toMove carries the new group title so the backend knows where to put it', () => {
+  const existing = [{ url: 'https://a.com', title: 'A', groupName: 'Old' }];
+  const incoming = [{ title: 'A', url: 'https://a.com', groupTitle: 'Docs' }];
+  expect(mergeTabs(existing, incoming).toMove[0].groupTitle).toBe('Docs');
+});
+
+test('a new tab in a group is added, not moved', () => {
+  const { toAdd, toMove } = mergeTabs([], [
+    { title: 'A', url: 'https://a.com', groupTitle: 'Research' },
+  ]);
+  expect(toAdd.map((t) => t.url)).toEqual(['https://a.com']);
+  expect(toMove).toEqual([]);
+});
+
+test('a tab that both moved and changed title is sent once, never in both buckets', () => {
+  const existing = [{ url: 'https://a.com', title: 'Old title', groupName: 'Old' }];
+  const incoming = [{ title: 'New title', url: 'https://a.com', groupTitle: 'Docs' }];
+  const { toRefresh, toMove } = mergeTabs(existing, incoming);
+  expect(toRefresh.map((t) => t.url)).toEqual(['https://a.com']);
+  expect(toMove).toEqual([]);
+});
+
+test('a refreshed tab carries groupTitle so the backend moves it too', () => {
+  const existing = [{ url: 'https://a.com', title: 'Old title', groupName: 'Old' }];
+  const incoming = [{ title: 'New title', url: 'https://a.com', groupTitle: 'Docs' }];
+  expect(mergeTabs(existing, incoming).toRefresh[0].groupTitle).toBe('Docs');
+});
