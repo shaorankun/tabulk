@@ -28,3 +28,66 @@ test('keeps favIconUrl (the favicon is tracked on its own)', async () => {
   const tabs = await captureWindow(adapter, 1);
   expect(tabs[0].favIconUrl).toBe('https://facebook.com/favicon.ico');
 });
+
+const withGroups = (
+  tabs: { title: string; url: string; groupId: number }[],
+  groups: { id: number; title: string }[],
+): ChromeAdapter =>
+  ({
+    queryWindowTabs: async () => tabs,
+    queryWindowGroups: async () => groups,
+  }) as unknown as ChromeAdapter;
+
+test('maps each tab groupId to the group title', async () => {
+  const tabs = await captureWindow(
+    withGroups(
+      [
+        { title: 'A', url: 'https://a.com', groupId: 7 },
+        { title: 'B', url: 'https://b.com', groupId: -1 },
+      ],
+      [{ id: 7, title: 'Research' }],
+    ),
+    1,
+  );
+  expect(tabs.map((t) => t.groupTitle)).toEqual(['Research', undefined]);
+});
+
+test('an untitled Chrome group is treated as ungrouped, not as a group named empty', async () => {
+  const tabs = await captureWindow(
+    withGroups([{ title: 'A', url: 'https://a.com', groupId: 3 }], [{ id: 3, title: '' }]),
+    1,
+  );
+  expect(tabs[0].groupTitle).toBeUndefined();
+});
+
+test('a failing tabGroups.query degrades to ungrouped instead of failing the capture', async () => {
+  const adapter = {
+    queryWindowTabs: async () => [{ title: 'A', url: 'https://a.com', groupId: 7 }],
+    queryWindowGroups: async () => {
+      throw new Error('no tabGroups permission');
+    },
+  } as unknown as ChromeAdapter;
+  const tabs = await captureWindow(adapter, 1);
+  expect(tabs).toHaveLength(1);
+  expect(tabs[0].groupTitle).toBeUndefined();
+});
+
+test('queryWindowGroups is called once per capture, not once per tab', async () => {
+  let calls = 0;
+  const adapter = {
+    queryWindowTabs: async () => [
+      { title: 'A', url: 'https://a.com', groupId: 7 },
+      { title: 'B', url: 'https://b.com', groupId: 7 },
+      { title: 'C', url: 'https://c.com', groupId: 9 },
+    ],
+    queryWindowGroups: async () => {
+      calls += 1;
+      return [
+        { id: 7, title: 'Research' },
+        { id: 9, title: 'Docs' },
+      ];
+    },
+  } as unknown as ChromeAdapter;
+  await captureWindow(adapter, 1);
+  expect(calls).toBe(1);
+});
