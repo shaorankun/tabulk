@@ -40,11 +40,24 @@ export class SyncService {
     });
     const duplicates = tabs.length - toAdd.length;
 
-    let syncGroup: { id: string } | null = existingGroups.find((g) => g.name === 'Synced') ?? null;
     const created: { id: string; title: string; url: string }[] = [];
     const refreshed = tabs.filter((t) => existingByUrl.has(t.url));
 
     await this.prisma.$transaction(async (tx) => {
+      // A group is identified by its name inside one session. Two sessions may
+      // each have a "Research"; that is not a collision.
+      const cache = new Map<string, { id: string }>(
+        existingGroups.map((g) => [g.name, { id: g.id }]),
+      );
+      const resolveGroup = async (name: string): Promise<{ id: string }> => {
+        const hit = cache.get(name);
+        if (hit) return hit;
+        const found = await tx.group.findFirst({ where: { sessionId, name } });
+        const group = found ?? (await tx.group.create({ data: { sessionId, name } }));
+        cache.set(name, group);
+        return group;
+      };
+
       // upsert-light: the URL already exists → update title/favIconUrl (do not create a new row)
       for (const t of refreshed) {
         const saved = existingByUrl.get(t.url)!;
@@ -55,21 +68,14 @@ export class SyncService {
           });
         }
       }
-      if (toAdd.length > 0) {
-        if (!syncGroup) syncGroup = await tx.group.create({ data: { name: 'Synced', sessionId } });
-        for (const t of toAdd) {
-          // The wire tab carries groupTitle, which is not a Tab column - so the fields are
-          // listed rather than spread, otherwise Prisma rejects the unknown argument.
-          const tab = await tx.tab.create({
-            data: {
-              title: t.title,
-              url: t.url,
-              favIconUrl: t.favIconUrl ?? null,
-              groupId: syncGroup!.id,
-            },
-          });
-          created.push(tab);
-        }
+      for (const t of toAdd) {
+        const group = await resolveGroup(t.groupTitle || 'Synced');
+        const tab = await tx.tab.create({
+          // Explicit shape, not {...t}: groupTitle is not a column on Tab and
+          // Prisma rejects the unknown field.
+          data: { title: t.title, url: t.url, favIconUrl: t.favIconUrl ?? null, groupId: group.id },
+        });
+        created.push(tab);
       }
     });
     if (created.length > 0) {

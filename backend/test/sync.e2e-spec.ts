@@ -168,13 +168,17 @@ describe('Sync (e2e)', () => {
       })
       .expect(200);
 
-    // The field is accepted (200, not a 400 from whitelist stripping) but not yet honoured.
+    // The field is accepted (200, not a 400 from whitelist stripping) and the response shape is unchanged.
     expect(res.body).toEqual({ added: 2, duplicates: 0, total: 2 });
     const after = await request(app.getHttpServer())
       .get(`/sessions/${sid}`)
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
-    expect(after.body.groups.map((g: { name: string }) => g.name)).toEqual(['Synced']);
+    // Task 3 honours the title: the grouped tab gets its own group, the other stays in Synced.
+    expect(after.body.groups.map((g: { name: string }) => g.name).sort()).toEqual([
+      'Research',
+      'Synced',
+    ]);
   });
 
   it('rejects a non-string groupTitle', async () => {
@@ -183,5 +187,107 @@ describe('Sync (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ tabs: [{ title: 'A', url: 'https://a.example.com', groupTitle: 42 }] })
       .expect(400);
+  });
+
+  it('files a tab with groupTitle into a group of that name and reuses it across syncs', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Group resolution' });
+    const sid = sess.body.id;
+
+    await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'A', url: 'https://ga.example.com', groupTitle: 'Research' }] })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'B', url: 'https://gb.example.com', groupTitle: 'Research' }] })
+      .expect(200);
+
+    const after = await request(app.getHttpServer())
+      .get(`/sessions/${sid}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    // One group, not two: the second sync reused the group the first one created.
+    expect(after.body.groups.map((g: { name: string }) => g.name)).toEqual(['Research']);
+    expect(after.body.groups[0].tabs).toHaveLength(2);
+  });
+
+  it('reuses a group that already exists in the session instead of creating a second one', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Reuse' });
+    const sid = sess.body.id;
+    const grp = await request(app.getHttpServer())
+      .post(`/sessions/${sid}/groups`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Research' });
+
+    await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'A', url: 'https://reuse.example.com', groupTitle: 'Research' }] })
+      .expect(200);
+
+    const after = await request(app.getHttpServer())
+      .get(`/sessions/${sid}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(after.body.groups).toHaveLength(1);
+    expect(after.body.groups[0].id).toBe(grp.body.id);
+  });
+
+  it('ungrouped tabs still land in Synced when other tabs are grouped', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Mixed' });
+    const sid = sess.body.id;
+
+    await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        tabs: [
+          { title: 'A', url: 'https://ma.example.com', groupTitle: 'Research' },
+          { title: 'B', url: 'https://mb.example.com' },
+        ],
+      })
+      .expect(200);
+
+    const after = await request(app.getHttpServer())
+      .get(`/sessions/${sid}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    const names = after.body.groups.map((g: { name: string }) => g.name).sort();
+    expect(names).toEqual(['Research', 'Synced']);
+    const ungrouped = after.body.groups.find((g: { name: string }) => g.name === 'Synced');
+    expect(ungrouped.tabs.map((t: any) => t.url)).toEqual(['https://mb.example.com']);
+  });
+
+  it('treats an empty groupTitle as ungrouped rather than creating a group named empty', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Empty title' });
+    const sid = sess.body.id;
+
+    await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'A', url: 'https://empty.example.com', groupTitle: '' }] })
+      .expect(200);
+
+    const after = await request(app.getHttpServer())
+      .get(`/sessions/${sid}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(after.body.groups.map((g: { name: string }) => g.name)).toEqual(['Synced']);
   });
 });
