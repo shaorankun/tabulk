@@ -8,6 +8,11 @@ jest.mock('../shared/chromeAdapter', () => ({
       { title: 'b', url: 'https://b.com' },
       { title: 'c', url: 'https://c.com' },
     ]),
+    // Empty by default so every captured tab stays ungrouped, exactly as before
+    // this method existed. Without the method at all, capture.ts throws inside
+    // its try/catch and degrades - which is the path the other CAPTURE_NOW tests
+    // would silently end up testing instead of the grouped one.
+    queryWindowGroups: jest.fn().mockResolvedValue([]),
   },
 }));
 jest.mock('../shared/apiClient', () => ({
@@ -576,4 +581,40 @@ describe('ACTIVATE_TAB', () => {
     expect(res).toEqual({ ok: true });
     expect(chrome.tabs.update).toHaveBeenCalledWith(12, { active: true });
   });
+});
+
+test('CAPTURE_NOW delivers a tab whose Chrome group changed to the backend', async () => {
+  // The tab is already known to the backend under group 'Old' and Chrome now
+  // reports it in group 10 'Docs', with title and favicon unchanged. That is a
+  // pure move: merge.ts has to put it in the third bucket and handlers.ts has to
+  // forward it, or the move is silently dropped and every CAPTURE_NOW reports a
+  // healthy duplicate.
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  const ca = (await import('../shared/chromeAdapter')).chromeAdapter;
+  (ca.queryWindowTabs as jest.Mock).mockResolvedValueOnce([
+    { title: 'a', url: 'https://a.com', groupId: 10 },
+  ]);
+  (ca.queryWindowGroups as jest.Mock).mockResolvedValueOnce([{ id: 10, title: 'Docs' }]);
+  (client.getSession as jest.Mock).mockResolvedValueOnce({
+    id: 's1',
+    name: 'S1',
+    updatedAt: 0,
+    groups: [{ id: 'g', name: 'Old', tabs: [{ id: 't1', title: 'a', url: 'https://a.com' }] }],
+  });
+  (client.syncMerge as jest.Mock).mockClear();
+
+  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  // Only the delivery is asserted here. res.data is whatever syncMerge resolved
+  // to, and that client is mocked, so asserting on it would pin the mock.
+  expect(res.ok).toBe(true);
+
+  const calls = (client.syncMerge as jest.Mock).mock.calls;
+  expect(calls).toHaveLength(1);
+  expect(calls[0][0]).toBe('tok');
+  expect(calls[0][1]).toBe('s1');
+  // Exactly one tab delivered, carrying the Chrome group title: the move is in
+  // the payload and the tab was not also counted as an add or a refresh.
+  expect(calls[0][2]).toHaveLength(1);
+  expect(calls[0][2][0]).toMatchObject({ url: 'https://a.com', groupTitle: 'Docs' });
 });
