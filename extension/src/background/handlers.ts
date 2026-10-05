@@ -157,7 +157,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           return { ok: true, data: { ...result } };
         } catch (e: any) {
           if (e?.kind === 'network' || e?.kind === 'auth') {
-            await pushBuffer({ sessionId, tabs: [...toAdd, ...toRefresh], queuedAt: Date.now() });
+            await pushBuffer({ sessionId, tabs: [...toAdd, ...toRefresh, ...toMove], queuedAt: Date.now() });
             if (e.kind === 'auth') await clearToken();
             return { ok: false, error: e.kind === 'auth' ? 'session-expired' : 'queued-offline' };
           }
@@ -197,11 +197,14 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           const head = buf[0];
           try {
             const session = await client.getSession(token, head.sessionId);
+            // Same shape as the CAPTURE_NOW mapping above, and it has to be: merge.ts
+            // can only tell a move from a duplicate when the backend group name is known,
+            // so a replay without it resends every grouped buffered tab as a move.
             const existing = session.groups.flatMap((g) =>
-              g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl })),
+              g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl, groupName: g.name })),
             );
-            const { toAdd, toRefresh } = mergeTabs(existing, head.tabs);
-            await client.syncMerge(token, head.sessionId, [...toAdd, ...toRefresh]);
+            const { toAdd, toRefresh, toMove } = mergeTabs(existing, head.tabs);
+            await client.syncMerge(token, head.sessionId, [...toAdd, ...toRefresh, ...toMove]);
             await replaceBuffer(buf.slice(1));
             flushed++;
           } catch (e: any) {

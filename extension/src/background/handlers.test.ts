@@ -618,3 +618,156 @@ test('CAPTURE_NOW delivers a tab whose Chrome group changed to the backend', asy
   expect(calls[0][2]).toHaveLength(1);
   expect(calls[0][2][0]).toMatchObject({ url: 'https://a.com', groupTitle: 'Docs' });
 });
+
+/**
+ * Offline buffer: a move computed during a capture has to survive the failure that
+ * made the capture queue, or the grouping is silently lost for every tab the user
+ * moved while the network was down. These pin both halves of the round trip: what
+ * goes into the buffer, and what the flush alarm sends back out of it.
+ *
+ * chrome.storage.local serialises, so an absent key stays absent across the round
+ * trip while mockStorage would keep it in memory. Every buffer seed below is pushed
+ * through JSON on purpose — no test here may pass on a key the browser drops.
+ */
+describe('offline buffer', () => {
+  /** pushBuffer takes one item, and the JSON round trip is what the real storage does. */
+  const queue = (tabs: unknown[]) =>
+    jest.requireMock('../shared/storage').pushBuffer(
+      JSON.parse(JSON.stringify({ sessionId: 's1', tabs, queuedAt: 1 })),
+    );
+  const client = () =>
+    jest.requireMock('../shared/apiClient').apiClientFor('http://localhost:3000');
+
+  beforeEach(async () => {
+    // The mock storage area is module state shared by the whole file, and the
+    // AUTH_LOGOUT test above deliberately leaves a buffered item behind, so a test
+    // that reads the buffer has to start from an empty one.
+    await jest.requireMock('../shared/storage').replaceBuffer([]);
+  });
+
+  test('CAPTURE_NOW queues a moved tab with its groupTitle when the sync is offline', async () => {
+    const { chromeAdapter } = jest.requireMock('../shared/chromeAdapter');
+    (chromeAdapter.queryWindowTabs as jest.Mock).mockResolvedValue([
+      { title: 'A', url: 'https://a.com', groupId: -1 },
+      { title: 'B', url: 'https://b.com', groupId: 7 },
+    ]);
+    (chromeAdapter.queryWindowGroups as jest.Mock).mockResolvedValue([
+      { id: 7, title: 'Docs' },
+    ]);
+
+    const c = client();
+    // The session already holds b.com inside a differently named group, so the
+    // only thing to send for it is a move.
+    (c.getSession as jest.Mock).mockResolvedValue({
+      id: 's1',
+      name: 'S1',
+      updatedAt: 0,
+      groups: [{ id: 'g', name: 'Old', tabs: [{ url: 'https://b.com', title: 'B' }] }],
+    });
+    (c.syncMerge as jest.Mock).mockRejectedValue({ kind: 'network' });
+
+    const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+    expect(res).toEqual({ ok: false, error: 'queued-offline' });
+
+    const buf = await jest.requireMock('../shared/storage').getBuffer();
+    const moved = buf[0].tabs.find((t: any) => t.url === 'https://b.com');
+    expect(moved.groupTitle).toBe('Docs');
+  });
+
+  test('CAPTURE_NOW queues the same moved tab when the sync fails with an auth error, and drops the token', async () => {
+    const { chromeAdapter } = jest.requireMock('../shared/chromeAdapter');
+    (chromeAdapter.queryWindowTabs as jest.Mock).mockResolvedValue([
+      { title: 'A', url: 'https://a.com', groupId: -1 },
+      { title: 'B', url: 'https://b.com', groupId: 7 },
+    ]);
+    (chromeAdapter.queryWindowGroups as jest.Mock).mockResolvedValue([{ id: 7, title: 'Docs' }]);
+
+    const c = client();
+    (c.getSession as jest.Mock).mockResolvedValue({
+      id: 's1',
+      name: 'S1',
+      updatedAt: 0,
+      groups: [{ id: 'g', name: 'Old', tabs: [{ url: 'https://b.com', title: 'B' }] }],
+    });
+    (c.syncMerge as jest.Mock).mockRejectedValue({ kind: 'auth' });
+    const { clearToken, getBuffer } = jest.requireMock('../shared/storage');
+
+    const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+    expect(res).toEqual({ ok: false, error: 'session-expired' });
+    expect(clearToken).toHaveBeenCalled();
+    // The ungrouped add still queues as well — the move is the new part.
+    const buf = await getBuffer();
+    expect(buf[0].tabs).toEqual([
+      { title: 'A', url: 'https://a.com' },
+      expect.objectContaining({ url: 'https://b.com', groupTitle: 'Docs' }),
+    ]);
+  });
+
+  test('SYNC_FLUSH delivers a buffered tab whose Chrome group changed', async () => {
+    await queue([{ title: 'B', url: 'https://b.com', groupTitle: 'Docs' }]);
+    const c = client();
+    // The backend still holds b.com in a differently named group, so the replay has
+    // to recognise the move and send the tab with the Chrome group title.
+    (c.getSession as jest.Mock).mockResolvedValue({
+      id: 's1',
+      name: 'S1',
+      updatedAt: 0,
+      groups: [{ id: 'g', name: 'Old', tabs: [{ id: 't1', url: 'https://b.com', title: 'B' }] }],
+    });
+    // Restored because the offline test above leaves syncMerge rejecting.
+    (c.syncMerge as jest.Mock).mockResolvedValue({ added: 0, duplicates: 0, total: 1 });
+
+    const res = await handleMessage({ type: 'SYNC_FLUSH' });
+    expect(res).toEqual({ ok: true, data: { flushed: 1 } });
+
+    const calls = (c.syncMerge as jest.Mock).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe('tok');
+    expect(calls[0][1]).toBe('s1');
+    expect(calls[0][2]).toEqual([{ title: 'B', url: 'https://b.com', groupTitle: 'Docs' }]);
+    expect(await jest.requireMock('../shared/storage').getBuffer()).toEqual([]);
+  });
+
+  test('SYNC_FLUSH sends no move for a buffered tab already in its named group', async () => {
+    // Same url, same title, and the Chrome group title is the backend group name: a
+    // duplicate, so the replay sends nothing. This is what the groupName on the
+    // flush existing mapping buys — without it the comparison can never match, so
+    // every replay resends the tab as a redundant move.
+    await queue([{ title: 'B', url: 'https://b.com', groupTitle: 'Docs' }]);
+    const c = client();
+    (c.getSession as jest.Mock).mockResolvedValue({
+      id: 's1',
+      name: 'S1',
+      updatedAt: 0,
+      groups: [{ id: 'g', name: 'Docs', tabs: [{ id: 't1', url: 'https://b.com', title: 'B' }] }],
+    });
+    (c.syncMerge as jest.Mock).mockResolvedValue({ added: 0, duplicates: 0, total: 0 });
+
+    const res = await handleMessage({ type: 'SYNC_FLUSH' });
+    expect(res).toEqual({ ok: true, data: { flushed: 1 } });
+    const calls = (c.syncMerge as jest.Mock).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][2]).toEqual([]);
+  });
+
+  test('SYNC_FLUSH: a buffered tab with no groupTitle → no move, the tab stays where the backend has it', async () => {
+    // The capture could not read the Chrome groups, or the tab was ungrouped. An
+    // absent groupTitle means no information, never move it to Synced, so a replay
+    // must leave the tab exactly where the backend already has it.
+    await queue([{ title: 'B', url: 'https://b.com' }]);
+    const c = client();
+    (c.getSession as jest.Mock).mockResolvedValue({
+      id: 's1',
+      name: 'S1',
+      updatedAt: 0,
+      groups: [{ id: 'g', name: 'Old', tabs: [{ id: 't1', url: 'https://b.com', title: 'B' }] }],
+    });
+    (c.syncMerge as jest.Mock).mockResolvedValue({ added: 0, duplicates: 0, total: 0 });
+
+    const res = await handleMessage({ type: 'SYNC_FLUSH' });
+    expect(res).toEqual({ ok: true, data: { flushed: 1 } });
+    const calls = (c.syncMerge as jest.Mock).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][2]).toEqual([]);
+  });
+});
