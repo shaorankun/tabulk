@@ -27,9 +27,13 @@ export class SyncService {
       where: { sessionId },
       include: { tabs: true },
     });
-    const existingByUrl = new Map<string, { id: string; title: string }>();
+    const existingByUrl = new Map<
+      string,
+      { id: string; title: string; groupId: string; groupName: string }
+    >();
     for (const g of existingGroups) {
-      for (const t of g.tabs) existingByUrl.set(t.url, { id: t.id, title: t.title });
+      for (const t of g.tabs)
+        existingByUrl.set(t.url, { id: t.id, title: t.title, groupId: t.groupId, groupName: g.name });
     }
 
     const seen = new Set<string>();
@@ -58,6 +62,19 @@ export class SyncService {
         return group;
       };
 
+      // A tab whose Chrome group title names a different group has moved in
+      // Chrome: file it into the group of that name. No groupTitle is no
+      // information, not a move to Synced, so a failed group read never scatters.
+      for (const t of refreshed) {
+        const saved = existingByUrl.get(t.url)!;
+        const target = t.groupTitle;
+        if (target && target !== saved.groupName) {
+          await tx.tab.update({
+            where: { id: saved.id },
+            data: { groupId: (await resolveGroup(target)).id },
+          });
+        }
+      }
       // upsert-light: the URL already exists → update title/favIconUrl (do not create a new row)
       for (const t of refreshed) {
         const saved = existingByUrl.get(t.url)!;

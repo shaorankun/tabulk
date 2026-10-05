@@ -338,4 +338,126 @@ describe('Sync (e2e)', () => {
     expect(firstAfter.body.groups[0].tabs.map((t: any) => t.url)).toEqual(['https://xa.example.com']);
     expect(secondAfter.body.groups[0].tabs.map((t: any) => t.url)).toEqual(['https://xb.example.com']);
   });
+
+  it('moves an existing tab into the group its Chrome group title names', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Move' });
+    const sid = sess.body.id;
+
+    await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'A', url: 'https://move.example.com', groupTitle: 'Old' }] })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'A', url: 'https://move.example.com', groupTitle: 'New' }] })
+      .expect(200);
+
+    const after = await request(app.getHttpServer())
+      .get(`/sessions/${sid}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    const inNew = after.body.groups.find((g: { name: string }) => g.name === 'New');
+    expect(inNew.tabs.map((t: any) => t.url)).toEqual(['https://move.example.com']);
+    const inOld = after.body.groups.find((g: { name: string }) => g.name === 'Old');
+    expect(inOld.tabs).toHaveLength(0);
+  });
+
+  it('does not move a tab when the group title is unchanged', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'No move' });
+    const sid = sess.body.id;
+
+    await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'A', url: 'https://nomove.example.com', groupTitle: 'Research' }] })
+      .expect(200);
+
+    const res = await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'A', url: 'https://nomove.example.com', groupTitle: 'Research' }] })
+      .expect(200);
+
+    // Still one tab, still one group: the second sync was a pure duplicate.
+    expect(res.body).toEqual({ added: 0, duplicates: 1, total: 1 });
+    const after = await request(app.getHttpServer())
+      .get(`/sessions/${sid}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(after.body.groups).toHaveLength(1);
+  });
+
+  it('two sessions may each hold a group with the same name', async () => {
+    const one = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'One' });
+    const two = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Two' });
+
+    for (const s of [one, two]) {
+      await request(app.getHttpServer())
+        .post(`/sessions/${s.body.id}/sync`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ tabs: [{ title: 'A', url: 'https://shared.example.com', groupTitle: 'Research' }] })
+        .expect(200);
+    }
+
+    const a = await request(app.getHttpServer())
+      .get(`/sessions/${one.body.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    const b = await request(app.getHttpServer())
+      .get(`/sessions/${two.body.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(a.body.groups.map((g: { name: string }) => g.name)).toEqual(['Research']);
+    expect(b.body.groups.map((g: { name: string }) => g.name)).toEqual(['Research']);
+    expect(a.body.groups[0].tabs).toHaveLength(1);
+  });
+
+  it('never deletes or moves a tab that is not in the capture', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Closed tab' });
+    const sid = sess.body.id;
+
+    await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        tabs: [
+          { title: 'A', url: 'https://open.example.com', groupTitle: 'Research' },
+          { title: 'B', url: 'https://closed.example.com', groupTitle: 'Research' },
+        ],
+      })
+      .expect(200);
+
+    // B is closed in Chrome, so it is absent from the next capture.
+    await request(app.getHttpServer())
+      .post(`/sessions/${sid}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'A', url: 'https://open.example.com', groupTitle: 'Docs' }] })
+      .expect(200);
+
+    const after = await request(app.getHttpServer())
+      .get(`/sessions/${sid}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    const research = after.body.groups.find((g: { name: string }) => g.name === 'Research');
+    expect(research.tabs.map((t: any) => t.url)).toEqual(['https://closed.example.com']);
+    expect(after.body.groups.flatMap((g: any) => g.tabs)).toHaveLength(2);
+  });
 });
