@@ -281,8 +281,13 @@ async function api(path: string, init?: RequestInit) {
         });
       }, { sessionId });
       // added 0 proves all three URLs were already known, so the tab can only have
-      // arrived at Docs through the move path and not by being re-added.
-      expect(captured2).toMatchObject({ ok: true, data: { added: 0, total: FIXTURE.length } });
+      // arrived at Docs through the move path and not by being re-added. The backend
+      // answers duplicates = (known rows it was given) = exactly the one moved tab;
+      // a dropped move sends an empty payload and would answer 0 here.
+      expect(captured2).toMatchObject({
+        ok: true,
+        data: { added: 0, duplicates: 1, total: FIXTURE.length },
+      });
 
       const afterMove = (await api(`/sessions/${sessionId}`, { headers: auth })).body as {
         groups: { name: string; tabs: { url: string }[] }[];
@@ -299,6 +304,49 @@ async function api(path: string, init?: RequestInit) {
       // No groupTitle is no information, not a move to Synced: the two tabs that
       // were never grouped are known rows and must have stayed exactly where they were.
       expect(urlsInAfter('Synced')).toEqual([FIXTURE[1].url, FIXTURE[2].url].sort());
+
+      // The real discriminator for that invariant, and the reason the line above is
+      // not enough. Those two tabs were ALREADY in Synced, so "stayed put" and
+      // "moved to Synced" are the same observable outcome there and every broken
+      // rule passes. Only a KNOWN tab sitting in a named group tells them apart:
+      // leave Docs in Chrome so the next capture reports no groupTitle at all, and
+      // the row must still be in Docs, never reset to Synced.
+      await popup.evaluate(async ({ tabId }) => {
+        await chrome.tabs.ungroup(tabId);
+      }, { tabId: tabIds[0] });
+
+      const afterUngroup = await chromeState();
+      const ungrouped = afterUngroup.tabs.find((t) => t.url === FIXTURE[0].url)!;
+      expect(
+        ungrouped.groupId,
+        'Chrome must really see the tab as ungrouped (TAB_GROUP_ID_NONE = -1)',
+      ).toBe(-1);
+      expect(
+        afterUngroup.groups.map((g) => g.title),
+        'Chrome destroys a group whose last tab left, so Docs is gone there too',
+      ).not.toContain('Docs');
+
+      const captured3 = await popup.evaluate(async ({ sessionId }) => {
+        return await new Promise((resolve) => {
+          chrome.runtime.sendMessage({ type: 'CAPTURE_NOW', sessionId } as any, (res: any) => resolve(res));
+        });
+      }, { sessionId });
+      expect(captured3).toMatchObject({ ok: true, data: { added: 0, duplicates: 0 } });
+
+      const afterUngroupSync = (await api(`/sessions/${sessionId}`, { headers: auth })).body as {
+        groups: { name: string; tabs: { url: string }[] }[];
+      };
+      const urlsFinal = (name: string) =>
+        (afterUngroupSync.groups.find((g) => g.name === name)?.tabs ?? []).map((t) => t.url).sort();
+      // duplicates 0 above means the row was not re-added either.
+      expect(
+        urlsFinal('Docs'),
+        'an absent groupTitle is no information: the known row stays in Docs',
+      ).toEqual([FIXTURE[0].url]);
+      expect(
+        urlsFinal('Synced'),
+        'and the absent groupTitle never scatters the others back to Synced',
+      ).toEqual([FIXTURE[1].url, FIXTURE[2].url].sort());
     } finally {
       await context.close();
       rmSync(profileDir, { recursive: true, force: true });
