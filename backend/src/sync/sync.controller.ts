@@ -1,6 +1,6 @@
 import { Body, Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsArray, IsOptional, IsString, IsUrl, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { IsArray, IsISO8601, IsOptional, IsString, IsUrl, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { SyncService } from './sync.service.js';
@@ -27,6 +27,11 @@ class TabInputDto {
   @IsString()
   @MaxLength(200)
   groupTitle?: string;
+
+  @ApiProperty({ example: '2026-10-01T12:00:00.000Z', required: false })
+  @IsOptional()
+  @IsISO8601()
+  lastAccessedAt?: string;
 }
 
 class SyncTabsDto {

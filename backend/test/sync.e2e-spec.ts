@@ -393,45 +393,40 @@ describe('Sync (e2e)', () => {
       return res.body.groups;
     };
 
-    // xmin is a Postgres system column that changes on every UPDATE, so it tells
-    // "was written" apart from "was not written". The API response cannot: a
-    // redundant update sets the same groupId, so the row reads back identically
-    // and Tab has no updatedAt to bump. Keyed by id, not by url: this file runs
-    // against a database that already holds rows with the same urls from earlier
-    // runs, so a url lookup can return a stale row that nothing ever writes again.
-    const rowVersion = async (tabId: string) => {
-      const rows = await prisma.$queryRaw<{ xmin: string; embedded: boolean }[]>`
-        SELECT "xmin"::text AS xmin, embedding IS NOT NULL AS embedded
-        FROM "Tab" WHERE id = ${tabId}
-      `;
+    // P3-D5: every sync where the tab is present increments accessCount, so
+    // the row is written even when the group title is unchanged — xmin can no
+    // longer prove "nothing happened". The pin this test is named for moves
+    // one level up: the write must not MOVE the tab (groupId must not change).
+    const readTab = async (tabId: string) => {
+      const rows = await prisma.$queryRaw<
+        { groupId: string; accessCount: number }[]
+      >`SELECT "groupId", "accessCount" FROM "Tab" WHERE id = ${tabId}`;
       return rows[0];
     };
 
     await sync('Research');
-    const tabId = (await groupsNow())[0].tabs[0].id;
-
-    // The embed pipeline is a second writer on this row: ai-client.service.ts runs
-    // UPDATE "Tab" SET embedding = ... when the callback lands, about 100ms after
-    // the create, and that bumps xmin too. Wait for that one writer to finish, or
-    // the assertion below would be racing it instead of testing the move guard.
-    for (let waited = 0; waited < 5000 && !(await rowVersion(tabId)).embedded; waited += 50) {
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    const versionAfterCreate = (await rowVersion(tabId)).xmin;
+    const first = await groupsNow();
+    const tabId = first[0].tabs[0].id;
+    const groupIdAfterCreate = (await readTab(tabId)).groupId;
 
     const res = await sync('Research');
 
     // Still one tab, still one group: the second sync was a pure duplicate.
     expect(res.body).toEqual({ added: 0, duplicates: 1, total: 1 });
-    expect(await groupsNow()).toHaveLength(1);
-    // The pin this test was named for: naming the group the tab is already in
-    // must not write the row at all.
-    expect((await rowVersion(tabId)).xmin).toBe(versionAfterCreate);
+    const after = await groupsNow();
+    expect(after).toHaveLength(1);
+    expect(after[0].name).toBe('Research');
+    expect(after[0].tabs[0].id).toBe(tabId);
+    // The row was written — but only for access data, never for the group:
+    // groupId is byte-identical, accessCount proves the write path ran.
+    const afterTab = await readTab(tabId);
+    expect(afterTab.groupId).toBe(groupIdAfterCreate);
+    expect(afterTab.accessCount).toBe(2);
 
-    // Control, so the assertion above cannot pass vacuously: xmin really does
-    // change once the tab is genuinely written.
+    // Control, so the two assertions above cannot pass vacuously: a genuinely
+    // different groupTitle does move the row.
     await sync('Docs');
-    expect((await rowVersion(tabId)).xmin).not.toBe(versionAfterCreate);
+    expect((await readTab(tabId)).groupId).not.toBe(groupIdAfterCreate);
   }, 20000);
 
   it('two sessions may each hold a group with the same name', async () => {
@@ -497,5 +492,39 @@ describe('Sync (e2e)', () => {
     const research = after.body.groups.find((g: { name: string }) => g.name === 'Research');
     expect(research.tabs.map((t: any) => t.url)).toEqual(['https://closed.example.com']);
     expect(after.body.groups.flatMap((g: any) => g.tabs)).toHaveLength(2);
+  });
+
+  it('stores lastAccessedAt on a newly created tab', async () => {
+    const iso = new Date('2026-10-01T12:00:00Z').toISOString();
+    const url = `https://age-${uid}.example.com`;
+    await request(app.getHttpServer())
+      .post(`/sessions/${sessionId}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'Age test', url, lastAccessedAt: iso }] })
+      .expect(200);
+    const tab = await prisma.tab.findFirst({ where: { url } });
+    expect(tab!.lastAccessedAt!.toISOString()).toBe(iso);
+    expect(tab!.accessCount).toBe(1);
+  });
+
+  it('updates lastAccessedAt and increments accessCount on refresh', async () => {
+    const iso1 = new Date('2026-10-01T12:00:00Z').toISOString();
+    const iso2 = new Date('2026-10-02T12:00:00Z').toISOString();
+    // Unique per run: this suite reuses a database where an earlier run of the
+    // same test would otherwise leave a row whose accessCount is already > 1.
+    const url = `https://refresh-${uid}.example.com`;
+    await request(app.getHttpServer())
+      .post(`/sessions/${sessionId}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'Refresh test', url, lastAccessedAt: iso1 }] })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post(`/sessions/${sessionId}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'Refresh test', url, lastAccessedAt: iso2 }] })
+      .expect(200);
+    const tab = await prisma.tab.findFirst({ where: { url } });
+    expect(tab!.lastAccessedAt!.toISOString()).toBe(iso2);
+    expect(tab!.accessCount).toBe(2);
   });
 });

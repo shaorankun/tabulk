@@ -10,6 +10,8 @@ export interface SyncTabInput {
   favIconUrl?: string;
   /** Chrome tab group title. Absent for an ungrouped tab. */
   groupTitle?: string;
+  /** ISO timestamp of when Chrome last used the tab. Drives the stale sweep. */
+  lastAccessedAt?: string;
 }
 
 @Injectable()
@@ -78,19 +80,31 @@ export class SyncService {
       // upsert-light: the URL already exists → update title/favIconUrl (do not create a new row)
       for (const t of refreshed) {
         const saved = existingByUrl.get(t.url)!;
-        if (saved.title !== t.title || t.favIconUrl !== undefined) {
-          await tx.tab.update({
-            where: { id: saved.id },
-            data: { title: t.title, favIconUrl: t.favIconUrl ?? null },
-          });
-        }
+        const metadataChanged = saved.title !== t.title || t.favIconUrl !== undefined;
+        // Every tab present in the capture counts as one access, even when its
+        // title did not change — that is the point of accessCount.
+        await tx.tab.update({
+          where: { id: saved.id },
+          data: {
+            ...(metadataChanged ? { title: t.title, favIconUrl: t.favIconUrl ?? null } : {}),
+            ...(t.lastAccessedAt ? { lastAccessedAt: new Date(t.lastAccessedAt) } : {}),
+            accessCount: { increment: 1 },
+          },
+        });
       }
       for (const t of toAdd) {
         const group = await resolveGroup(t.groupTitle || 'Synced');
         const tab = await tx.tab.create({
           // Explicit shape, not {...t}: groupTitle is not a column on Tab and
           // Prisma rejects the unknown field.
-          data: { title: t.title, url: t.url, favIconUrl: t.favIconUrl ?? null, groupId: group.id },
+          data: {
+            title: t.title,
+            url: t.url,
+            favIconUrl: t.favIconUrl ?? null,
+            groupId: group.id,
+            lastAccessedAt: t.lastAccessedAt ? new Date(t.lastAccessedAt) : null,
+            accessCount: 1,
+          },
         });
         created.push(tab);
       }
