@@ -724,3 +724,38 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 .tab-row.keep .dot {
   color: var(--accent);
 }
+
+/* Maintenance panel: two sections, hairline cards inside. The head wraps at narrow widths
+   (the modal is the only scrollable surface the manager has). Borders are hairline tokens,
+   never a literal hex, so both themes need no override. */
+.maintenance-panel { display: flex; flex-direction: column; gap: calc(var(--grid) * 3); }
+.maintenance-section { display: flex; flex-direction: column; gap: var(--grid); }
+.maintenance-section-head { display: flex; align-items: center; gap: var(--grid); flex-wrap: wrap; }
+.maintenance-section-title {
+  margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--muted); font-weight: 600;
+}
+.maintenance-count { color: var(--muted); font-size: 11px; }
+.maintenance-section-head button { margin-left: auto; }
+.maintenance-empty { margin: 0; color: var(--muted); font-size: 12px; }
+.maintenance-cluster {
+  border: 1px solid var(--hairline); border-radius: var(--radius-ctl);
+  padding: var(--grid); display: flex; flex-direction: column; gap: 4px;
+}
+.maintenance-cluster-url { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.maintenance-tab { display: flex; align-items: center; gap: var(--grid); font-size: 12px; }
+.maintenance-tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maintenance-tab--keep { color: var(--ink); }
+/* The duplicate is still readable - the badge and the cluster card carry the meaning - but it
+   must not look like a row the user should act on. */
+.maintenance-tab--dup { color: var(--muted); }
+.maintenance-badge {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600;
+  color: var(--accent-ink); background: var(--accent-soft);
+  border-radius: 999px; padding: 1px 6px; flex: none;
+}
+.maintenance-tab--stale {
+  border: 1px solid var(--hairline); border-radius: var(--radius-ctl); padding: var(--grid);
+}
+.maintenance-tab-date { color: var(--muted); font-size: 11px; flex: none; }
+.maintenance-tab--stale button { flex: none; }

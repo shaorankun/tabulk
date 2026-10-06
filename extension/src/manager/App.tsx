@@ -13,6 +13,8 @@ import { Modal } from './Modal';
 import { SearchBar } from './SearchBar';
 import { SettingsPanel } from './SettingsPanel';
 import { HelpPanel } from './HelpPanel';
+import { MaintenancePanel } from './MaintenancePanel';
+import type { MaintenanceReport } from '../shared/engine/maintenance';
 import { LoadingSkeleton } from './states/LoadingSkeleton';
 import { EmptyState } from './states/EmptyState';
 import { ErrorState } from './states/ErrorState';
@@ -28,6 +30,8 @@ export function App() {
   const [sessionTick, setSessionTick] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+  const [maintenanceReport, setMaintenanceReport] = useState<MaintenanceReport | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
@@ -96,10 +100,22 @@ export function App() {
     const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
       void refreshState();
       if (changes.sessionTouchedAt) setSessionTick((n) => n + 1);
+      if (changes.maintenanceReport) {
+        setMaintenanceReport((changes.maintenanceReport.newValue as MaintenanceReport) ?? null);
+      }
     };
     chrome.storage.onChanged.addListener(listener);
     return () => chrome.storage.onChanged.removeListener(listener);
   }, [refreshState]);
+
+  // The report is written by the background, so unlike the session it has no message to
+  // answer with - seed it from storage once, then the listener above keeps it current.
+  useEffect(() => {
+    void chrome.storage.local.get('maintenanceReport').then((stored) => {
+      const report = stored.maintenanceReport as MaintenanceReport | undefined;
+      if (report) setMaintenanceReport(report);
+    });
+  }, []);
 
   useEffect(() => {
     if (!activeId || !state?.tokenPresent) return;
@@ -163,6 +179,7 @@ export function App() {
                 setTheme: (theme) => void send({ type: 'SET_SETTING', key: 'theme', value: theme }),
                 openSettings: () => setSettingsOpen(true),
                 openHelp: () => setHelpOpen(true),
+                openMaintenance: () => setMaintenanceOpen(true),
                 focusSearch: () => searchRef.current?.focus(),
               },
             },
@@ -327,6 +344,17 @@ export function App() {
             <button
               type="button"
               className="icon-btn"
+              aria-label={t('maintenance.title')}
+              title={t('maintenance.title')}
+              onClick={() => setMaintenanceOpen((o) => !o)}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
               aria-label={t('manager.settings')}
               title={t('manager.settings')}
               onClick={() => setSettingsOpen((o) => !o)}
@@ -347,6 +375,21 @@ export function App() {
         {helpOpen && (
           <Modal title={t('help.title')} onClose={() => setHelpOpen(false)}>
             <HelpPanel />
+          </Modal>
+        )}
+        {maintenanceOpen && (
+          <Modal title={t('maintenance.title')} onClose={() => setMaintenanceOpen(false)}>
+            <MaintenancePanel
+              report={
+                maintenanceReport ?? {
+                  duplicates: [],
+                  staleTabs: [],
+                  staleThresholdDays: state.settings.staleThresholdDays,
+                  generatedAt: 0,
+                }
+              }
+              onRefresh={() => void refreshState()}
+            />
           </Modal>
         )}
         {paletteOpen && (

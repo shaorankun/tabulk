@@ -29,6 +29,7 @@ export interface CommandActions {
   setTheme: (theme: 'light' | 'dark' | 'system') => void;
   openSettings: () => void;
   openHelp: () => void;
+  openMaintenance: () => void;
   /** Hands focus to the topbar search, which is the other chord. */
   focusSearch: () => void;
 }
@@ -70,6 +71,7 @@ export function buildCommands(ctx: CommandContext, t: TFn): Command[] {
       run: actions.openSettings,
     },
     { id: 'action:help', label: t('manager.helpTitle'), run: actions.openHelp },
+    { id: 'action:maintenance', label: t('palette.maintenance'), run: actions.openMaintenance },
     {
       id: 'action:delete-session',
       label: t('manager.deleteSessionTitle'),
