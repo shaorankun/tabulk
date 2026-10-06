@@ -33,6 +33,7 @@ User decisions taken during the review:
 | M4 | New setting `autoArchiveStale: boolean`, default `true`, shown directly under the stale-threshold select | The user chose "on by default", with an off switch because the feature mutates the browser window on its own |
 | M5 | Live duplicates are matched on the **exact raw URL**, across all windows (`chrome.tabs.query({})`), with no URL filtering (`chrome://newtab/` copies count like any other) | Exact-URL collapse is precisely what sync does, so this is the same fact seen from the window side. `TAB_CLOSE_KEEP` already queries all windows. A filter list would be a rule to justify and test for no clear benefit |
 | M6 | The stored `maintenanceReport` gains a `liveDuplicates` array. The shape is extension-internal (storage.local) and does not change any backend contract | The user chose the no-backend-change path; rows and live tabs are two different facts and the panel can render both from one report |
+| M7 | A stale row leaves the panel's stale list only when it was really archived (or already sits in an `Archived` group); a row whose window-group step throws stays in `staleTabs` (`failedRows`) | Reporting only `plan.listed` would hide a stale tab forever while Chrome refuses to group it - neither archived nor deleted - with the manual Archive button out of reach; the failed row stays visible and the next sweep retries |
 
 ## Scope
 
@@ -133,10 +134,16 @@ The existing `sweepAndStoreReport()` grows one stage. Order of operations:
    - `plan = planStaleArchive(staleRows, liveTabs, titles, true)`.
    - Execute `plan.archive`, grouped **per window** (see below).
 5. Write one report:
-   `{ ...rowReport, staleTabs: plan.listed, liveDuplicates, staleThresholdDays, generatedAt }`
-   to `storage.local.maintenanceReport`.
+   `{ ...rowReport, staleTabs: [...plan.listed, ...failedRows], liveDuplicates, staleThresholdDays, generatedAt }`
+   to `storage.local.maintenanceReport`, where `failedRows` are the rows whose window-group
+   step threw (see below). Only a row that was actually archived - or was already in an
+   `Archived` group - leaves the stale list; a row whose archiving failed stays visible with
+   its manual Archive button, because the alternative would hide a stale tab from the panel
+   forever while Chrome keeps refusing to group it.
 
-Archive execution (step 4), per archive entry:
+Archive execution (step 4), per archive entry; the whole step **returns the rows it could not
+fully archive** (`failedRows` above), so a row is only removed from the stale list when its
+copies are really inside a titled `Archived` group:
 
 - Partition the entry's tab ids by `windowId`.
 - For each window: look up `windowArchivedId` in a run-local `Map<windowId, number>`; on a miss
@@ -148,8 +155,8 @@ Archive execution (step 4), per archive entry:
   path sits right after GET_SESSION, where the existing catch would misreport an offline sync
   (the Task 6 lesson). A failed `update(title)` rolls the group back with
   `chrome.tabs.ungroup(tabIds)` (best effort, also swallowed) so the user is never left with an
-  untitled group this feature half-created. Failures are not surfaced anywhere; the next sweep
-  retries.
+  untitled group this feature half-created. Failures are not surfaced anywhere; the failed row
+  stays in the report's stale list (with its manual Archive button) and the next sweep retries.
 - No colour is set: Chrome's default group colour is fine until a user decision says otherwise.
 
 ### 3. Protocol (`extension/src/shared/protocol.ts`)
@@ -215,7 +222,8 @@ sweep reruns -> the cluster is gone from the same still-open panel.
   sweep and the message both resolve `ok` rather than throwing (offline-misreport lesson).
 - `tabGroups.get` failures resolve to "unknown title" -> row listed, tab untouched.
 - A row whose live copies span windows is archived per window; a partial failure leaves the
-  remaining copies untouched and the next sweep retries them.
+  remaining copies untouched, keeps that row in `staleTabs` (`failedRows`), and the next sweep
+  retries it.
 - `chrome.tabs.query` itself throwing must leave the sweep able to write the row-only report
   (live section simply absent/empty) - the row-level P3 behaviour never regresses because of the
   live stage.
