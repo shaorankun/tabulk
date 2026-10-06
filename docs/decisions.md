@@ -156,3 +156,28 @@ It is the reference source for agents/contributors before they change code.
 | D3 | **Chrome has 9 tab-group colours** | `grey, blue, red, yellow, green, pink, purple, cyan, orange` in that order, verified against the extension API docs, the MDN `tabGroups.Color` page and Chromium `components/tab_groups/tab_group_color.cc`. The roadmap said 12. This palette shipped with 8 entries for months, `orange` unreachable, and no test caught it because the only colour test range-checked the index |
 | D4 | **The swatch is a `--swatch-*` token named after its colour, not a hex** | Chrome resolves its group colours through its `ColorProvider` and they shift with the theme, so no sRGB value in this repo could honestly be called the Chrome colour. Nine tokens follow light/dark like every other token, and `styles.test.ts` requires a dark counterpart for each - the same rule that caught the lone hardcoded `#f5c3a8` in the legibility round |
 | D5 | **A swatch is a graphical object, so the bar is 3:1 against both the resting and the hover surface** | The bar measures 3x24px, which is a WCAG 2.2 non-text contrast case at 3:1 rather than text at 4.5:1. Measured: the light set spans 4.08-6.37 on `--bg` and 3.71-5.78 on `.group-title:hover`; the dark set 6.58-9.04 and 5.13-8.45. The guard re-derives the ratios instead of trusting the numbers in the comment, because a guard that copies its own answer is not a guard |
+
+## P2b - Capture-side grouping (2026-10-02)
+
+| ID | Decision | Reason |
+|---|---|---|
+| P2b-D1 | **The contract carries a group title per captured tab, never a colour** | `CapturedTab` gains `groupTitle?: string` and nothing else. The backend colour stays a pure function of the group id (P2 D2), so Chrome's own group colour - the one value the capture knows for certain - is deliberately discarded: sending it would put a second, overridable source of truth next to the derived one and undo the migration P2 refused to write |
+| P2b-D2 | **Within a session a group's identity is its title; across sessions titles are unrelated** | `syncTabs` looks for a group with that name **in this session** and reuses it, else creates it. Two sessions may each hold a `Research` and that is not a collision. No `@@unique([sessionId, name])` was added because this round is explicitly no-migration - which is also why the concurrency race below is deferred rather than closed |
+| P2b-D3 | **A tab the user moved in Chrome is moved in the backend, scoped to the tabs in the capture - sync stops being append-only** | Otherwise the manager gradually disagrees with the window the user is actually looking at. Scope is bounded: only tabs present in the capture are moved; a closed tab is not in the capture, is not moved and is not deleted. The OpenAPI summary was rewritten to say the endpoint is no longer append-only |
+| P2b-D4 | **A captured tab with no `groupTitle` lands in `Synced`, and an absent title never means "move to `Synced`"** | Ungrouped = the existing behaviour, which is what makes the feature safe to ship with no setting: a window without groups behaves exactly as before. The move guard is on truthiness, so one failed `tabGroups.query` degrades that capture to ungrouped instead of dragging every grouped tab out of its group |
+| P2b-D5 | **No new setting** | `captureMode` already separates an automatic background capture from a deliberate manual sync. A `groupOnCapture` toggle would add a catalog key, a SettingsPanel row and another state to keep in sync, for a behaviour nobody asked to switch off |
+| P2b-D6 | **`mergeTabs` gains a `toMove` bucket - the spec's claim that it was unchanged was wrong, and shipping that claim would have shipped a dead feature** | The old diff queued a refresh only when the title or favicon changed, so a pure drag into another group produced **no payload at all**: the tab read as a duplicate and was dropped before the request was built. Exactly one bucket per tab - a tab that both moved and changed title goes to `toRefresh` carrying `groupTitle` - so no URL is sent twice and the response's `duplicates` stays honest |
+
+Deferred from this round, recorded here because the round's rule was no locking and no migration:
+
+- **Concurrent `findFirst`-then-`create` can create two groups with the same name in one session**
+  (reproduced 4 of 5 times in the Task 3 review). `existingGroups` is read before the transaction, so
+  two syncs creating the same new name can both miss and both create. The race pre-exists P2b - the
+  `Synced` lookup always had it - but the exposure widens from one fixed name to every group name the
+  user's window produces. Accepted and deferred: the UI tolerates a duplicate because grouping is by
+  title, and the durable fix (`@@unique([sessionId, name])` + upsert, or an advisory lock) is
+  migration work for a later round.
+- **The `xmin` poll in the move pin (`backend/test/sync.e2e-spec.ts`) exits silently on its 5s
+  timeout.** A worker slower than 5s then produces a **false red** whose message will not explain
+  itself; it can never produce a false green. Making the timeout an explicit failure is deferred with
+  that file's other test-robustness items.

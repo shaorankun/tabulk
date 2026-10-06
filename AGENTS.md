@@ -124,9 +124,10 @@ History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a
 - New backlog at the time: the BullMQ failed list had 156 old jobs (embed 401) + ~74k tabs awaiting backfill → **resolved by the separate backfill plan, Owed item 2** (embedded 74,310/74,310, wait=0 failed=0).
 
 ## Owed / not done yet (priority order)
-(Every plan that has been written is finished. The most recent round of work is the 2026-10-02 Chrome
-tab-group colour round (P2, items 0 and 5); its History block is the last one in this file. The only
-other open thing is number 3, and it is a deliberate non-goal rather than an oversight.)
+(Every plan that has been written is finished. The most recent round of work is the 2026-10-02
+capture-side grouping round (P2b, item 5); its History block is the last one in this file. The open
+things are number 3 (a deliberate non-goal rather than an oversight) and number 6 (a pre-existing
+E2E flake that no run has proven away).)
 0. **P1 of the 5-feature roadmap COMPLETED 2026-10-01** — the Command Palette round (`Ctrl/Cmd+P`).
    Plan: docs/superpowers/plans/2026-10-01-command-palette.md (read its Outcome table first), ledger:
    .superpowers/sdd/2026-10-01-command-palette/progress.md.
@@ -134,10 +135,16 @@ other open thing is number 3, and it is a deliberate non-goal rather than an ove
    Plan: docs/superpowers/plans/2026-10-02-chrome-tab-groups.md, ledger:
    .superpowers/sdd/2026-10-02-chrome-tab-groups/progress.md, decisions D1–D5. Backend and
    ai-service untouched (`git diff` empty on both), so the whole phase is `extension/` plus docs.
-   **Two things from P2 are deliberately still open:**
-   - **P2b, capture-side grouping.** The colour rule is shared and `chrome.tabGroups` is already
+   - ~~**P2b, capture-side grouping.** The colour rule is shared and `chrome.tabGroups` is already
      written on restore, but grouping tabs *as they are captured* needs a group id on `CapturedTab`
-     and a matching change to `syncMerge` on both sides. Deferred, not forgotten (D1).
+     and a matching change to `syncMerge` on both sides. Deferred, not forgotten (D1).~~
+     **DONE 2026-10-02** - commits `ca83b8e`..`3096952` (14, base `16ea549`), plan
+     docs/superpowers/plans/2026-10-02-capture-grouping.md, spec
+     docs/superpowers/specs/2026-10-02-capture-grouping-design.md, ledger
+     .superpowers/sdd/2026-10-02-capture-grouping/progress.md, decisions P2b-D1-P2b-D6. Capture now
+     carries `groupTitle` per tab and the backend files/moves by it. Unlike P2, this round did touch
+     `backend/` (the sync DTO and service), so the "empty `git diff` over backend" line above
+     describes P2 only.
    - The roadmap's P2 section was rewritten rather than deleted, because it was wrong in four
      places — 12 colours instead of 9, a `Group.color` migration that is no longer wanted, capture
      in scope, and a token mapping that assumed an sRGB value Chrome does not publish. The wrong
@@ -152,6 +159,18 @@ other open thing is number 3, and it is a deliberate non-goal rather than an ove
    - **6 inline emphasis spans are gone** — bold on the two capture-mode names (`Auto`, `Manual`), bold on the two restore-style names (`Native`, `Flat`), one italic phrase in the grace-period paragraph, and bold on the close-and-keep button name inside it. Moving the body text into the catalog flattened them to plain text, so the default-locale help panel lost its bold. `HelpPanel.tsx` today has **zero** `<b>`/`<em>`/`<strong>`/`<i>` tags, which is the quick way to confirm the state; the base version is `git show 2e70f27:extension/src/manager/HelpPanel.tsx` (do **not** diff `2e70f27..HEAD` for this any more — the file has changed a lot since, so that range is now mostly unrelated noise). Restoring means either HTML in the catalog rendered with `dangerouslySetInnerHTML`, or widening `MessageValue` into segments; both were judged not worth it for six words. If it is ever done, it needs a test that pins the markup.
    - ~~The 4 `<dt>` headings were hardcoded English~~ — **DONE 2026-10-01.** All 6 now go through `t()` (`help.syncTitle`, `help.captureTitle`, `help.restoreTitle`, `help.graceTitle`, `help.keepTitle`, `help.bindTitle`), with `vi === en` on the four technical-term titles per H12. Pinned by `HelpPanel.test.tsx` and by `catalogParity.test.ts` (both catalogs must carry the same keys). This bullet used to describe it as outstanding; it is not.
 4. **The 6 lost HelpPanel emphasis spans are the only open item from 2026-10-01** — that round is committed at `7e19237` (extension) and in the docs commit that follows it, so nothing about it is uncommitted. Restoring the bold/italic is a deliberate non-goal, recorded in `docs/decisions.md` H13; if it is ever done it needs a test that pins the markup.
+
+6. **Playwright has a pre-existing parallel flake - open, and not any recent round's fault.**
+   `e2e/manager.spec.ts:184` ("Group 0 kept its light colour in dark mode") fails about 1 run in 4
+   at `--workers=6`, and `e2e/responsive.spec.ts:180` has failed once in the same style - a
+   different spec each time. Proved not to be the capture-grouping round's fault: with that round's
+   test excluded via `--grep-invert "survives capture"` it still failed 2 of 3, then 1 of 4, and
+   `manager.spec.ts` alone passes 8/8. Suspected mechanism, unpatched: `setTheme` writes
+   `chrome.storage.sync` and the UI reacts asynchronously, while the spec waits only on the first
+   `.swatch` in the DOM and then samples every row once with no wait. Owner: the P2 round's test.
+   **Nobody may call this branch green on a lucky run** - fix the wait or pin `--workers=1`; until
+   then a red `manager.spec.ts`/`responsive.spec.ts` run is this flake, not a regression, and an
+   honest report names the spec that failed.
 
 History of the i18n English-sync plan (2026-09-27, 12 tasks + 5 review rounds, commits `a7e6e8c`..`708b8bd`, merged into `main` 2026-09-29):
 - Decision: every comment/test name/document in the repo is English; user-facing strings come from `extension/src/shared/i18n/messages.ts`, with Vietnamese as the default locale and English as the fallback. No `chrome.i18n` — the catalog is a plain TS module.
@@ -202,3 +221,14 @@ History of the 2026-10-02 Chrome tab-group colour round (P2 of the 5-feature roa
 - Traps hit: PowerShell 5.1 `Set-Content -Encoding UTF8` **adds a BOM**, which broke ts-jest into reporting `0 total` tests — and it was used to make a mutation, so the failure looked like a dead suite rather than an encoding problem. `Add-Content -Encoding UTF8` and `Get-Content`/`WriteAllText` round trips are the same family of trap the legibility round hit. `.map(tokenName)` passed the colour *name* where the index was wanted, so all nine tokens resolved to garbage names. Clicking `.name` to expand a group opens the rename input and `stopPropagation`s, so the accordion toggle must be clicked on `.group-title` itself.
 - One loose thread left deliberately: `CHROME_GROUP_COLORS[g.colorIndex]` has no out-of-range guard, so a stale `RestoreCursor` in `storage.session` written by an older palette would hand Chrome `undefined`. It needs the browser open across an extension update, and `storage.session` dies with the browser, so it is recorded rather than patched.
 - Verified: extension jest **336/336 (43 suites)**, `tsc --noEmit` 0, build ✓, Playwright **7/7** (6 existing + `e2e/manager.spec.ts`), guard clean **220 files** + self-test. Backend and ai-service untouched, so neither was re-run.
+
+History of the 2026-10-02 capture-side grouping round (P2b of the 5-feature roadmap; decisions in `docs/decisions.md` P2b-D1-P2b-D6; 14 commits after base `16ea549`: `ca83b8e`/`0f6b8ef`/`f08008c`/`e1673e0`/`7a26582`/`7624f7c`/`8f36b7b`/`e9f15d6`/`28bdda1`/`eb8e612`/`6ee7a85`/`809b98b`/`b927213`/`3096952`; ledger `.superpowers/sdd/2026-10-02-capture-grouping/progress.md`):
+- Skills: `writing-plans` + `chrome-extensions` (the `tabGroups` API checked against the official docs before the E2E was written), `test-driven-development` (RED -> GREEN -> mutation -> commit per task, Tasks 1-7), `verification-before-completion` (this docs task ran the whole chain itself).
+- **What shipped**: a capture reads each tab's Chrome group once per window (`chrome.tabGroups.query`, a `Map<groupId, title>`, ungrouped tabs carry no key) and posts an optional `groupTitle` per tab; the backend files a new tab into the group whose name matches **in that session** (find, else create, `Synced` as the fallback) and **moves** a known tab when its Chrome group title changed. `backend/` and `extension/` both changed; `ai-service/` untouched.
+- **The `mergeTabs` discovery - the one that made the feature work**: the spec said `mergeTabs` was unchanged, and it was not. The old diff queued a refresh only when the title or favicon changed, so a tab the user merely dragged into another group produced **no payload at all**: it read as a duplicate and was dropped before the request was built, i.e. the headline behaviour was invisible. Fixed by the `toMove` bucket (P2b-D6) under an exactly-one-bucket rule - a tab that both moved and changed title goes to `toRefresh` carrying `groupTitle` - so no URL is ever sent twice.
+- **The response-shape constraint**: no `moved` counter was added. The sync response's `duplicates` is `tabs.length - toAdd.length` (known rows sent for update, moved or not), and a new field would have broken three `toEqual` assertions in `backend/test/sync.e2e-spec.ts` while being read by nobody - so a moved tab simply counts as a duplicate. The extension's local `mergeTabs.duplicates` counts unchanged tabs instead: same name, two different numbers, recorded in the spec rather than papered over.
+- **The `tabGroups.query` degradation rule**: if the group query throws or cannot be mapped, that capture falls back to no grouping (every tab to `Synced`) and the sync never fails; an empty-string title counts as ungrouped; and an **absent** `groupTitle` on a known row means "no information" - the backend keeps the row where it was instead of scattering it to `Synced`, guarded on truthiness so one failed query cannot ungroup the whole window.
+- **A Chrome API lie corrected in this round's docs**: the plan and the Task 7 brief both told the implementer to call `chrome.tabGroups.create({ windowId, title })`, which does not exist - `chrome.tabGroups` exposes only get, move, query and update; groups come into existence through `chrome.tabs.group({ tabIds })`, are titled with `tabGroups.update(g, { title })`, and Chrome destroys a group whose last tab leaves. Two reviewers verified that against the official docs, the shipped E2E in `restore.spec.ts` was written differently because of it, and both documents now carry the correction.
+- Deferred, now recorded in `docs/decisions.md` under P2b: the concurrent `findFirst`-then-`create` race that can create two same-named groups in one session (reproduced 4 of 5), and the silent-timeout `xmin` poll in the move pin, which can only ever produce a false red.
+- Process, because it is the rule and not the code: three files were destroyed by PowerShell writes during Tasks 1-7 (`Set-Content -Encoding UTF8` adds a BOM, `Add-Content` writes ANSI, `>` writes UTF-16LE, a CP437 round-trip turns an arrow into mojibake) **and every time the test suite and the English guard stayed green** - the guard skips binary files. This task had no editor tool, so every doc was written with `[IO.File]::WriteAllText(..., UTF8Encoding($false))` and checked byte-level afterwards: first byte not `EF`, zero `0x00` bytes.
+- Verified (run by this task, output read): extension `npx jest` **354/354 (43 suites)**, `npx tsc --noEmit` **0**, `npm run build` **OK**; `npx playwright test` **8 passed on attempts 1 and 3, and 7/8 on attempt 2** - the one failure was `e2e/responsive.spec.ts:180`, the known flake in Owed item 6, and this round's own `restore.spec.ts` passed in all three runs; backend `npm test` **28/28**, `npm run test:e2e` **70/70**, `npx tsc --noEmit` **0**; `node scripts/check-english.mjs` **clean (220 files scanned)** + the self-test passes. `ai-service/` was not touched this round, so it was not run and is given no count here.

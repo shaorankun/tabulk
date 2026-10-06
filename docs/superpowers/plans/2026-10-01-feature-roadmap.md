@@ -98,11 +98,12 @@ are the point of the rewrite, so the reasoning that produced them is kept.
   light/dark like every other token, and `styles.test.ts` requires a dark counterpart and 3:1
   contrast for each.
 
-**Capture is not in this phase.** The plan listed "mirror to `chrome.tabGroups` on capture" as a
-task. Capture is flat by construction - `captureWindow()` returns `CapturedTab[]` with no group id
-and `syncMerge` posts a flat tab list - so grouping on capture means changing that contract on both
-sides, which is P2b and its own decision. Restore was already mirroring to Chrome, so P2 only had to
-share its colour rule.
+**P2b, capture-side grouping, shipped 2026-10-02** (`ca83b8e`..`3096952`, plan
+`2026-10-02-capture-grouping.md`, spec `2026-10-02-capture-grouping-design.md`, decisions
+P2b-D1–P2b-D6): `captureWindow()` now carries `groupTitle` per tab and `syncTabs` files new tabs by
+that name and moves known ones. It replaced the open item that said capture was flat by construction
+and therefore out of this phase - that reasoning is kept as the record of why the work was split into
+its own round, the same way the wrong version of this section is kept above.
 
 **Risk, as it turned out:** low, and not for the reason predicted. The delicate part named here -
 `chrome.tabs.group` during a restore fighting the user's own tab groups - never changed, because
