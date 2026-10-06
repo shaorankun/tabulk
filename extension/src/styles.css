@@ -481,6 +481,16 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
    search field had collapsed to 38px while the meta row still needed 251px. */
 .topbar .meta { margin-left: auto; display: flex; align-items: center; gap: calc(var(--grid) * 2); }
 
+/* The meta row grew a third icon button (the maintenance wrench) and its own internal gaps
+   pushed the page sideways again: measured 405px of content in a 385px window at 400px. The
+   buttons are fixed width and the count already clips, so the gap is the only slack left -
+   16px to 8px between five items saves the 20px needed. This override sits AFTER the base rule
+   on purpose: same specificity, and the narrow media query above would silently lose to the
+   gap declared here - source order decides, which is the trap this file already documents. */
+@media (max-width: 720px) {
+  .topbar .meta { gap: var(--grid); }
+}
+
 /* Inside a 600px modal the two-column form would be a single very wide row, so the
    controls stack. Changes apply on change, so there is no footer or Save button. */
 .settings-panel {
