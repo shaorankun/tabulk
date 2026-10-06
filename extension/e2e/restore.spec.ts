@@ -202,7 +202,7 @@ async function api(path: string, init?: RequestInit) {
             groups: groups.map((g) => ({ id: g.id, title: g.title })),
             tabs: t
               .filter((x) => x.url && x.url.includes('example.com'))
-              .map((x) => ({ url: x.url, groupId: x.groupId })),
+              .map((x) => ({ url: x.url, groupId: x.groupId, title: x.title })),
           };
         });
 
@@ -307,10 +307,14 @@ async function api(path: string, init?: RequestInit) {
 
       // The real discriminator for that invariant, and the reason the line above is
       // not enough. Those two tabs were ALREADY in Synced, so "stayed put" and
-      // "moved to Synced" are the same observable outcome there and every broken
-      // rule passes. Only a KNOWN tab sitting in a named group tells them apart:
-      // leave Docs in Chrome so the next capture reports no groupTitle at all, and
-      // the row must still be in Docs, never reset to Synced.
+      // "moved to Synced" are the same observable outcome there and every broken rule
+      // passes. Only a KNOWN tab sitting in a named group tells them apart, so the tab
+      // leaves Docs in Chrome and its title changes: the next capture then reports a
+      // row whose groupTitle is absent while the backend still says Docs, and it does
+      // reach the backend (a changed title forces a refresh) instead of being filtered
+      // out client-side. That single arrangement discriminates both layers: the
+      // extension must not synthesise a group, and the backend must not read an absent
+      // group as Synced.
       await popup.evaluate(async ({ tabId }) => {
         await chrome.tabs.ungroup(tabId);
       }, { tabId: tabIds[0] });
@@ -326,23 +330,44 @@ async function api(path: string, init?: RequestInit) {
         'Chrome destroys a group whose last tab left, so Docs is gone there too',
       ).not.toContain('Docs');
 
+      const RENAMED = 'E2E A renamed';
+      await tabs[0].evaluate((title) => {
+        document.title = title;
+      }, RENAMED);
+      // Chrome feeds the tab title from the renderer, so wait for its own view rather
+      // than hoping the next read already has it.
+      await expect
+        .poll(async () => {
+          const state = await chromeState();
+          return state.tabs.find((t) => t.url === FIXTURE[0].url)?.title ?? '';
+        }, { timeout: 10_000, message: 'Chrome must report the renamed tab before capture' })
+        .toBe(RENAMED);
+
       const captured3 = await popup.evaluate(async ({ sessionId }) => {
         return await new Promise((resolve) => {
           chrome.runtime.sendMessage({ type: 'CAPTURE_NOW', sessionId } as any, (res: any) => resolve(res));
         });
       }, { sessionId });
-      expect(captured3).toMatchObject({ ok: true, data: { added: 0, duplicates: 0 } });
+      // The changed title makes this a known row being refreshed, not a no-op: it is
+      // sent with the groupTitle key OMITTED (capture drops it for an ungrouped tab),
+      // so `target` on the backend is genuinely undefined here.
+      expect(captured3).toMatchObject({ ok: true, data: { added: 0, duplicates: 1 } });
 
       const afterUngroupSync = (await api(`/sessions/${sessionId}`, { headers: auth })).body as {
-        groups: { name: string; tabs: { url: string }[] }[];
+        groups: { name: string; tabs: { url: string; title: string }[] }[];
       };
-      const urlsFinal = (name: string) =>
-        (afterUngroupSync.groups.find((g) => g.name === name)?.tabs ?? []).map((t) => t.url).sort();
-      // duplicates 0 above means the row was not re-added either.
+      const tabsFinal = (name: string) => afterUngroupSync.groups.find((g) => g.name === name)?.tabs ?? [];
+      const urlsFinal = (name: string) => tabsFinal(name).map((t) => t.url).sort();
+      // An absent groupTitle is no information: the backend keeps the row where it was
+      // instead of resetting it to Synced.
       expect(
         urlsFinal('Docs'),
         'an absent groupTitle is no information: the known row stays in Docs',
       ).toEqual([FIXTURE[0].url]);
+      expect(
+        tabsFinal('Docs').find((t) => t.url === FIXTURE[0].url)?.title,
+        'the refresh itself must still land, so the row really did reach the backend',
+      ).toBe(RENAMED);
       expect(
         urlsFinal('Synced'),
         'and the absent groupTitle never scatters the others back to Synced',
