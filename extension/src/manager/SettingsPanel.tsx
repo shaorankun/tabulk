@@ -91,6 +91,22 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
           onChange={(e) => dispatch('apiBaseUrl', e.target.value)}
         />
       </label>
+      <label>
+        {t('settings.staleThreshold')}
+        <select
+          aria-label={t('settings.staleThreshold')}
+          value={settings.staleThresholdDays}
+          onChange={(e) =>
+            dispatch('staleThresholdDays', Number(e.target.value) as Settings['staleThresholdDays'])
+          }
+        >
+          <option value={7}>{t('settings.staleDays', { count: 7 })}</option>
+          <option value={14}>{t('settings.staleDays', { count: 14 })}</option>
+          <option value={30}>{t('settings.staleDays', { count: 30 })}</option>
+          <option value={60}>{t('settings.staleDays', { count: 60 })}</option>
+          <option value={-1}>{t('settings.staleNever')}</option>
+        </select>
+      </label>
     </form>
   );
 }

@@ -111,6 +111,9 @@ export const en = {
   'settings.languageEn': 'English',
   'settings.saveFailed': 'Could not save this setting — try again.',
   'settings.apiBaseUrl': 'API base URL',
+  'settings.staleThreshold': 'Stale tab threshold',
+  'settings.staleNever': 'Never',
+  'settings.staleDays': '{count} days',
 
   'state.emptyTitle': 'No sessions yet',
   'state.emptyBody': 'Create a new session to start saving your tabs.',
@@ -281,6 +284,9 @@ export const vi: Record<MessageKey, MessageValue> = {
   'settings.languageEn': 'Tiếng Anh',
   'settings.saveFailed': 'Không lưu được thiết lập này — hãy thử lại.',
   'settings.apiBaseUrl': 'API base URL',
+  'settings.staleThreshold': 'Ngưỡng tab cũ (Stale tab threshold)',
+  'settings.staleNever': 'Không bao giờ',
+  'settings.staleDays': '{count} ngày',
 
   'state.emptyTitle': 'Chưa có session',
   'state.emptyBody': 'Tạo session mới để bắt đầu lưu tabs của bạn.',

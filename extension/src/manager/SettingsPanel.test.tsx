@@ -67,3 +67,19 @@ it('dispatches SET_SETTING when the language changes', async () => {
   });
   expect(send).toHaveBeenCalledWith({ type: 'SET_SETTING', key: 'lang', value: 'en' });
 });
+
+it('renders the stale threshold select bound to settings.staleThresholdDays', () => {
+  render(<SettingsPanel settings={settings} />);
+  const select = screen.getByRole('combobox', { name: /stale/i });
+  expect(select).toHaveValue('30');
+});
+
+it('dispatches SET_SETTING when the stale threshold changes', () => {
+  render(<SettingsPanel settings={settings} />);
+  fireEvent.change(screen.getByRole('combobox', { name: /stale/i }), {
+    target: { value: '-1' },
+  });
+  expect(managerService.send).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'SET_SETTING', key: 'staleThresholdDays', value: -1 }),
+  );
+});
