@@ -5,8 +5,8 @@ software on its own. One plan document per feature, written immediately before t
 covers.
 
 **Status:** this is the planning artefact for all five. P1 and P2 have task-level plans and have
-shipped; P3 to P5 do not, and get theirs immediately before they start. See "Why one plan at a time"
-below.
+shipped; P3 has its plan (`2026-10-06-tab-age-and-dedupe.md`) and is in progress; P4 and P5 do not
+have theirs, and get them immediately before they start. See "Why one plan at a time" below.
 
 ---
 
@@ -16,14 +16,15 @@ below.
 |---|---|---|---|---|---|
 | 4 | **P1** | Command palette (Ctrl/Cmd+P) | `2026-10-01-command-palette.md` | S | extension only | **done** |
 | 1 | **P2** | Real Chrome tab groups + a real group colour | `2026-10-02-chrome-tab-groups.md` | M | extension only | **done** |
-| 2 | **P3** | Tab age: dedupe + stale archive | `2026-10-02-tab-age-and-dedupe.md` | M | extension + migration + a sweep |
+| 2 | **P3** | Tab age: dedupe + stale archive | `2026-10-06-tab-age-and-dedupe.md` | M | extension + migration + a sweep | **in progress** |
 | 5 | **P4** | Cross-session, time-filtered search | `2026-10-03-cross-session-search.md` | M | backend query + extension UI |
 | 3 | **P5** | Undo for the operations that mutate tabs | `2026-10-03-undo.md` | L | backend table + every mutating path |
 
-**The Plan file column names files that do not exist yet.** P1 and P2 have theirs; P3 to P5 do not,
-because a task-level plan is written immediately before its phase starts (see *Why one plan at a
-time* below) - those names are the filenames each phase will get, not links. Do not go looking for
-them.
+**The Plan file column names the documentation files.** P1 to P3 have theirs (P3's plan and
+design spec were written 2026-10-06, the day its phase started); P4 and P5 do not yet exist, because
+a task-level plan is written immediately before its phase starts (see *Why one plan at a time*
+below) - those names are the filenames each phase will get, not links. Do not go looking for them
+until they are written.
 
 **Why this order.** P1 first because it needs no contract change, no migration and no new
 permission - the cheapest way to find out whether the keyboard-first idea holds up. P2 before P3
