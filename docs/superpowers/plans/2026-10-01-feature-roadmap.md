@@ -4,9 +4,9 @@
 software on its own. One plan document per feature, written immediately before the phase it
 covers.
 
-**Status:** this is the planning artefact for all five. P1 and P2 have task-level plans and have
-shipped; P3 has its plan (`2026-10-06-tab-age-and-dedupe.md`) and is in progress; P4 and P5 do not
-have theirs, and get them immediately before they start. See "Why one plan at a time" below.
+**Status: this is the planning artefact for all five. P1, P2 (with P2b) and P3 have task-level
+plans and have shipped; P4 and P5 do not have theirs, and get them immediately before they start.
+See "Why one plan at a time" below.
 
 ---
 
@@ -16,7 +16,7 @@ have theirs, and get them immediately before they start. See "Why one plan at a 
 |---|---|---|---|---|---|
 | 4 | **P1** | Command palette (Ctrl/Cmd+P) | `2026-10-01-command-palette.md` | S | extension only | **done** |
 | 1 | **P2** | Real Chrome tab groups + a real group colour | `2026-10-02-chrome-tab-groups.md` | M | extension only | **done** |
-| 2 | **P3** | Tab age: dedupe + stale archive | `2026-10-06-tab-age-and-dedupe.md` | M | extension + migration + a sweep | **in progress** |
+| 2 | **P3** | Tab age: dedupe + stale archive | `2026-10-06-tab-age-and-dedupe.md` | M | extension + migration + a sweep | **done** |
 | 5 | **P4** | Cross-session, time-filtered search | `2026-10-03-cross-session-search.md` | M | backend query + extension UI |
 | 3 | **P5** | Undo for the operations that mutate tabs | `2026-10-03-undo.md` | L | backend table + every mutating path |
 
@@ -115,27 +115,39 @@ pushed the colour verification into a real browser.
 
 ## P3 - Tab age: dedupe + stale archive
 
+**Status: shipped 2026-10-06** (plan `2026-10-06-tab-age-and-dedupe.md`, design spec
+`2026-10-06-tab-age-and-dedupe-design.md`, decisions P3-D1-P3-D7 in `docs/decisions.md`).
+The Decisions below are this roadmap's original draft; three of them did not survive contact with
+the code and are corrected here rather than left to mislead the next reader - the sweep is **not**
+a weekly `chrome.alarms` (it runs on the existing CAPTURE_NOW / GET_SESSION, decision P3-D4), the
+stale list is **not** an "Archive" group (it is the second section of the Maintenance panel), and
+the Chrome property is `tabs.Tab.lastAccessed`, not `lastAccessedTime`.
+
 **Goal:** "I have 74,310 tabs. Which of these have I not opened in a month, and why do I have the
 same page three times?"
 
-**Decisions**
+**Decisions (as shipped)**
 - `Tab.lastAccessedAt DateTime?` + `Tab.accessCount Int @default(0)`, both nullable/backfilled so
-  the migration is safe on 74k rows. `chrome.tabs.Tab.lastAccessedTime` is the source and needs
-  the `tabs` permission only - verified in the official Chrome docs before the handler is written,
-  per the "look it up, then explain it" rule.
-- Capture writes the access data; a weekly `chrome.alarms` sweep finds duplicates and stale tabs.
+  the migration is safe on 74k rows. `chrome.tabs.Tab.lastAccessed` is the source - checked against
+  the official `tabs` reference at the close of the round: it is a number of milliseconds since
+  epoch, **Chrome 121+**, and an extension's `tabs` permission suffices. Chrome 121+ means an older
+  browser simply has no value, which the capture already treats as "unknown, not old" (it omits
+  `lastAccessedAt` when the field is absent, pinned by a Task 6 test).
+- Capture writes the access data; the sweep runs after every CAPTURE_NOW and GET_SESSION (no new
+  alarm, no new endpoint) and stores its report in `storage.local` under `maintenanceReport`.
 - **Suggest, never close.** Dedupe keeps the most recently accessed tab and offers to close the
-  rest; stale tabs are *listed* in an "Archive" group with a one-click close. An extension that
-  silently closes tabs is one bug away from data loss, and the user's trust is the product.
-- Duplicate = same normalised URL (strip the fragment, drop a trailing slash, ignore a `utm_*`
-  query) **within one session** first. Cross-session dedupe is a second phase, because "the same
-  page in two sessions" is often intentional.
+  rest; stale tabs are *listed* in the Maintenance panel with a one-click Archive. An extension
+  that silently closes tabs is one bug away from data loss, and the user's trust is the product.
+- Duplicate = same normalised URL (fragment dropped, trailing slash dropped, `utm_*` query
+  ignored) **within one session** first. Cross-session dedupe is a second phase (P4's search makes
+  it answerable), because "the same page in two sessions" is often intentional.
 
-**Tasks:** migration + DTO -> access data on capture -> the normaliser (pure, heavily tested) ->
-weekly sweep -> the dedupe/stale report -> the UI that acts on it.
+**Tasks (as executed):** migration + DTO -> access data on sync -> the normaliser (pure, heavily
+tested) -> the sweep -> the Maintenance panel -> the threshold setting -> i18n + E2E.
 
 **Risk:** medium. The migration touches the table with 74k rows, so it must be tested against the
-real database, not only against a fresh one.
+real database, not only against a fresh one. Shipped against the real database (the docker
+Postgres with the 74k-row table), and the fresh-database e2e covers the shape.
 
 ---
 

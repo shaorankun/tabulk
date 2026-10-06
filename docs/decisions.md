@@ -199,3 +199,15 @@ Deferred from this round, recorded here because the round's rule was no locking 
   load-bearing when buffered moves joined the path. Related: the buffer is only cleared *after*
   `syncMerge` resolves, so if that write then fails the same head replays - `chrome.storage.local`
   gives no atomicity.
+
+## P3 - Tab age: duplicate detection and stale archive (2026-10-06)
+
+| ID | Decision | Reason |
+|---|---|---|
+| P3-D1 | **The Maintenance panel lives in the manager as a Modal, opened from a topbar wrench icon and the command palette** | Dedicated surface next to Settings and Help, so the session view stays clean; two entry points because the palette round made every action reachable by name and hiding this one there would be the first exception |
+| P3-D2 | **Duplicates are grouped visually: the keep tab renders normally, the rest are greyed out, one "Remove N duplicates" button per cluster and one "Remove all" per section** | The user thinks in clusters, not in rows; the greyed rows are still readable because the badge and the card carry the judgement, and each bulk action is a plain `TAB_DELETE` - the background learns no new message type |
+| P3-D3 | **The stale threshold is a setting: 7 / 14 / 30 / 60 days or never, default 30** | Tolerance for what counts as old is personal; "never" matters because the sweep still runs and must be able to do nothing on purpose |
+| P3-D4 | **The sweep piggybacks on CAPTURE_NOW and GET_SESSION, with no `chrome.alarms` and no new endpoint** | It is a pure O(N) comparison over the session it just fetched; a dedicated schedule would add a wake-up that fires for nothing when nothing changed |
+| P3-D5 | **The backend `Tab` carries both `lastAccessedAt` and `accessCount`; the timestamp comes from `chrome.tabs.Tab.lastAccessed` and the counter increments on every sync where the tab is present** | `lastAccessedAt` is the column the later cross-session search needs; `accessCount` costs one atomic `{ increment: 1 }` and ranks "frequently opened" without parsing timestamps; incrementing on presence (not on title change) is what makes it a count of visits rather than of edits |
+| P3-D6 | **The URL normaliser is a pure function inside the extension (`shared/engine/normaliseUrl.ts`); the backend keeps storing the raw URL** | Dedupe is a presentation question resolved where it is displayed, so the contract gains only two pass-through columns and no endpoint; the normaliser is small enough to pin exhaustively (fragment dropped, `utm_*` stripped, params sorted, host lowercased, unparsable input returned as-is) |
+| P3-D7 | **The panel renders `lastAccessedAt` as the ISO date `YYYY-MM-DD`, not through a locale formatter** | The value is machine metadata about a row the user is about to delete, identical in every locale, and a locale formatter would need an i18n date test per language; the row already carries a per-tab Archive button, so the date is context, not prose |

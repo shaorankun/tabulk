@@ -10,6 +10,25 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-06-tab-age-and-dedupe-design.md`
 
+## Outcome (executed 2026-10-06)
+
+| | Verdict |
+|---|---|
+| Review Focus 1 — a `null` tab is never stale | Pinned by the explicit-null case in `maintenance.test.ts`; the capture omits `lastAccessedAt` when the Chrome tab carries no value (the field is Chrome 121+), and null means "unknown, not old" to the sweep. |
+| Review Focus 2 — the normaliser is idempotent | Pinned by `normaliseUrl.test.ts` over fragments, trailing slashes and `utm_*` params combined. |
+| Review Focus 3 — the keep tab is never sent for deletion | Pinned in `MaintenancePanel.test.tsx`: the ids sent per cluster and by "Remove all" are asserted to exclude `cluster.keep.id`. |
+| Review Focus 4 — `accessCount` overflow | Noted, not mitigated: `Int` at one sync per minute is 4085 years. |
+| Review Focus 5 — `staleThresholdDays: -1` disables stale | Pinned: the sweep returns an empty stale list and the panel falls back to its empty-state copy (the section heading stays, the bulk button and the count are conditional on a non-empty list). |
+| The sweep | Runs inside the existing CAPTURE_NOW and GET_SESSION handlers and writes `maintenanceReport` to `storage.local`. No `chrome.alarms`, no new endpoint, no new message type. |
+| The panel | Topbar wrench icon + the palette entry `action:maintenance`, both opening one Modal; every action is a plain `TAB_DELETE`. |
+| The E2E | `e2e/maintenance.spec.ts` plants nothing: sync three real tabs, let the manager's own mount-time GET_SESSION run the real sweep, remove through `TAB_DELETE` -> `sessionTouchedAt` -> refetch, repaint from a live storage write. |
+
+The execution record - per-task commits, the two deviations from this plan (Vietnamese translations
+for the new catalog keys instead of the specified `vi === en`; the panel's ISO date), the three
+repairs Task 9 needed (`settings.spec.ts` selector and select count, the 400px topbar overflow, the
+stale backend container) and the final counts - is the "History of the 2026-10-06 P3 tab-age round"
+block at the end of the root `AGENTS.md`.
+
 ## Global Constraints
 
 - Conventional Commits, English messages.
@@ -835,7 +854,7 @@ git commit -m "feat(extension): stale threshold setting in SettingsPanel"
 - Modify: `extension/src/manager/commands.ts` (add `action:maintenance`)
 - Modify: `extension/src/manager/commands.test.ts`
 - Modify: `extension/src/shared/i18n/messages.ts` (add keys)
-- Modify: `extension/src/manager/styles.css` (panel styles)
+- Modify: `extension/src/styles.css` (panel styles)
 
 **Interfaces:**
 - Consumes: `MaintenanceReport` from Task 5, `TAB_DELETE` message type, `Modal` component.
@@ -980,7 +999,7 @@ In `extension/src/manager/App.tsx`:
 
 - [ ] **Step 6: Add styles**
 
-In `extension/src/manager/styles.css`, add styles for:
+In `extension/src/styles.css`, add styles for:
 - `.maintenance-section` — section container
 - `.maintenance-cluster` — duplicate cluster card
 - `.maintenance-tab--keep` — the kept tab (normal)
