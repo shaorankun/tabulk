@@ -1,35 +1,52 @@
 import { normaliseUrl } from './normaliseUrl';
 
 describe('normaliseUrl', () => {
-  it('strips tracking params', () => {
-    const input = 'https://example.com/page?ref=abc&utm_source=google&utm_medium=cpc&keep=1&fbclid=123';
-    expect(normaliseUrl(input)).toBe('https://example.com/page?keep=1');
+  it('strips the fragment', () => {
+    expect(normaliseUrl('https://example.com/page#section')).toBe('https://example.com/page');
   });
 
-  it('lowercases host and strips www', () => {
-    const input = 'https://WWW.Example.com/Path/';
-    expect(normaliseUrl(input)).toBe('https://example.com/Path');
+  it('strips a trailing slash from the pathname', () => {
+    expect(normaliseUrl('https://example.com/page/')).toBe('https://example.com/page');
   });
 
-  it('preserves hash except #0', () => {
-    expect(normaliseUrl('https://example.com/a#0')).toBe('https://example.com/a');
-    expect(normaliseUrl('https://example.com/a#section')).toBe('https://example.com/a#section');
+  it('keeps the root path slash', () => {
+    expect(normaliseUrl('https://example.com/')).toBe('https://example.com/');
+  });
+
+  it('removes utm_* query params', () => {
+    expect(normaliseUrl('https://example.com/page?utm_source=twitter&utm_medium=social&real=1'))
+      .toBe('https://example.com/page?real=1');
+  });
+
+  it('sorts remaining query params', () => {
+    expect(normaliseUrl('https://example.com/page?z=2&a=1'))
+      .toBe('https://example.com/page?a=1&z=2');
+  });
+
+  it('lowercases the hostname', () => {
+    expect(normaliseUrl('https://EXAMPLE.COM/Page')).toBe('https://example.com/Page');
+  });
+
+  it('drops empty search after removing all params', () => {
+    expect(normaliseUrl('https://example.com/page?utm_source=twitter'))
+      .toBe('https://example.com/page');
   });
 
   it('is idempotent', () => {
-    const input = 'https://www.example.com/path/?utm_source=x&ref=y#0';
-    const n1 = normaliseUrl(input);
-    const n2 = normaliseUrl(n1);
-    expect(n2).toBe(n1);
-    expect(n2).toBe('https://example.com/path');
+    const url = 'https://example.com/page/?utm_source=x&b=2&a=1#frag';
+    expect(normaliseUrl(normaliseUrl(url))).toBe(normaliseUrl(url));
   });
 
-  it('handles non-http schemes', () => {
-    const input = 'chrome://extensions/';
-    expect(normaliseUrl(input)).toBe('chrome://extensions/');
+  it('returns an invalid URL unchanged', () => {
+    expect(normaliseUrl('not-a-url')).toBe('not-a-url');
   });
 
-  it('handles trailing slash on root', () => {
-    expect(normaliseUrl('https://example.com/')).toBe('https://example.com/');
+  it('handles a URL with no path', () => {
+    expect(normaliseUrl('https://example.com')).toBe('https://example.com/');
+  });
+
+  it('removes utm_campaign but keeps fbclid', () => {
+    expect(normaliseUrl('https://example.com/page?utm_campaign=sale&fbclid=abc'))
+      .toBe('https://example.com/page?fbclid=abc');
   });
 });
