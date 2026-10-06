@@ -1,33 +1,30 @@
 import { en, vi } from './messages';
 
-// These pin the Vietnamese SettingsPanel copy to what the panel rendered BEFORE the
-// catalog existed. The catalog's own comment states the rule: a `vi` value has to
-// reproduce today's output byte for byte, and a cleanup pass must not "tidy" these
-// into plain Vietnamese — that silently changes the default-locale UI.
-//
-// Final review found 7 of these values had been quietly cleaned up, which is exactly
-// the drift this test exists to catch. The English glosses are part of what the user
-// saw, not noise to be removed.
+// These pin the Vietnamese SettingsPanel copy. The original rule (the 2026-09 i18n round)
+// was that a `vi` value had to reproduce the pre-catalog UI byte for byte, English gloss
+// and all. The user reversed that rule during the P3 review on 2026-10-06 (decisions.md L1):
+// a `vi` value is plain Vietnamese and carries no parenthesized English gloss. The test's
+// job is unchanged - catch quiet copy drift in either direction.
 //
 // A single test looping over a table, not `it.each`, on purpose: `it.each` puts the
-// Vietnamese in a test-NAME position, and the English-only guard flags Vietnamese
-// there. (The guard does understand `it.each` NAME lines — it matches the name, not the
-// table — so this is a readability choice, not a workaround for a limitation.)
+// Vietnamese in a test-NAME position, and the English-only guard flags Vietnamese there.
+// (The guard does understand `it.each` NAME lines - it matches the name, not the
+// table - so this is a readability choice, not a workaround for a limitation.)
 // The expectations are literals, not lookups into the catalog under test.
-it('keeps every SettingsPanel vi value identical to the pre-catalog UI', () => {
+it('keeps every SettingsPanel vi value gloss-free, as the user ruled on 2026-10-06', () => {
   const expected = [
-    ['settings.captureMode', 'Chế độ capture (Capture mode)'],
-    ['settings.restoreStyle', 'Cách khôi phục (Restore style)'],
-    ['settings.snapshotInterval', 'Chu kỳ snapshot (giây) (Snapshot interval)'],
-    ['settings.theme', 'Giao diện (Theme)'],
-    ['settings.themeSystem', 'Theo hệ thống (System)'],
-    ['settings.themeLight', 'Sáng (Light)'],
-    ['settings.themeDark', 'Tối (Dark)'],
+    ['settings.captureMode', 'Chế độ capture'],
+    ['settings.restoreStyle', 'Cách khôi phục'],
+    ['settings.snapshotInterval', 'Chu kỳ snapshot (giây)'],
+    ['settings.theme', 'Giao diện'],
+    ['settings.themeSystem', 'Theo hệ thống'],
+    ['settings.themeLight', 'Sáng'],
+    ['settings.themeDark', 'Tối'],
   ] as const;
 
   for (const [key, text] of expected) {
     expect([key, vi[key]]).toEqual([key, text]);
-    // The English catalog is the translation target and stays gloss-free English.
+    // The English catalog is the translation target and stays plain English.
     expect(en[key]).not.toBe(text);
   }
 });

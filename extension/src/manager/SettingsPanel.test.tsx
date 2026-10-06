@@ -70,13 +70,13 @@ it('dispatches SET_SETTING when the language changes', async () => {
 
 it('renders the stale threshold select bound to settings.staleThresholdDays', () => {
   render(<SettingsPanel settings={settings} />);
-  const select = screen.getByRole('combobox', { name: /stale/i });
+  const select = screen.getByRole('combobox', { name: /ngưỡng|stale/i });
   expect(select).toHaveValue('30');
 });
 
 it('dispatches SET_SETTING when the stale threshold changes', () => {
   render(<SettingsPanel settings={settings} />);
-  fireEvent.change(screen.getByRole('combobox', { name: /stale/i }), {
+  fireEvent.change(screen.getByRole('combobox', { name: /ngưỡng|stale/i }), {
     target: { value: '-1' },
   });
   expect(managerService.send).toHaveBeenCalledWith(

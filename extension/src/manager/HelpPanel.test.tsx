@@ -9,7 +9,7 @@ function bodies(container: HTMLElement) {
 
 test('renders every help item', () => {
   render(<HelpPanel />);
-  expect(screen.getByText(/giữ tab \(keep\)/i)).toBeInTheDocument();
+  expect(screen.getByText('Giữ tab', { selector: 'dt' })).toBeInTheDocument();
   expect(screen.getByText(/Đóng & giữ/)).toBeInTheDocument();
   expect(screen.getByText(/capture mode: auto \/ manual/i)).toBeInTheDocument();
   expect(screen.getByText(/restore style: native \/ flat/i)).toBeInTheDocument();
@@ -62,12 +62,12 @@ test('all seven headings come from the catalog, four of them untranslated by des
     'Capture mode: Auto / Manual',
     'Restore style: Native / Flat',
     'Grace period 120 giây',
-    'Giữ tab (Keep)',
+    'Giữ tab',
     'Bind window ↔ session',
     'Bảng lệnh',
   ]);
   // The ones that are genuinely prose, and are therefore translated.
   expect(headings).toContain('Grace period 120 giây');
-  expect(headings).toContain('Giữ tab (Keep)');
+  expect(headings).toContain('Giữ tab');
   expect(headings).toContain('Bảng lệnh');
 });

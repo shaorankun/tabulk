@@ -100,7 +100,7 @@ test('a chosen setting sticks, and switching to English repaints the UI (not jus
     expect(selects).toHaveCount(5);
     await expect(selects.nth(0)).toHaveAttribute('aria-label', /capture|ch/i);
     await expect(selects.nth(3)).toHaveAttribute('aria-label', /ngôn ngữ|language/i);
-    await expect(selects.nth(4)).toHaveAttribute('aria-label', /stale/i);
+    await expect(selects.nth(4)).toHaveAttribute('aria-label', /ngưỡng|stale/i);
 
     // Vietnamese is the default locale.
     await expect(title).toHaveText('Cài đặt');

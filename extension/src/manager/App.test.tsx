@@ -567,7 +567,7 @@ test('the palette reaches the Maintenance panel through openMaintenance', async 
   await screen.findByText('Backend');
   fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
   const input = await screen.findByRole('combobox');
-  // The vi label folds to "bao tri (maintenance)"; the key-returning unit fixture cannot check
+  // The vi label folds to "bao tri"; the key-returning unit fixture cannot check
   // folding, so this is the place the real copy meets the real matcher.
   fireEvent.change(input, { target: { value: 'bao tri' } });
   fireEvent.keyDown(input, { key: 'Enter' });

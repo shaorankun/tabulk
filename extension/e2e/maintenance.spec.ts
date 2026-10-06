@@ -29,8 +29,9 @@ async function api(p: string, init?: RequestInit) {
  * report that no longer has a cluster. Finally the live path - a storage update while the modal
  * is open repaints the panel without a reopen.
  *
- * The assertions deliberately avoid Vietnamese literals: titles and URLs are ASCII, the date is
- * matched as a shape, and the wrench is found by the English term the copy keeps in every locale.
+ * The assertions deliberately avoid Vietnamese literals: titles and URLs are ASCII and the date
+ * is matched as a shape. The wrench is the one exception - it is clicked by its default-locale
+ * name, which carries no English gloss since decisions.md L1.
  */
 test('the maintenance panel: real sweep on open, real duplicate removal, live storage repaint', async () => {
   test.setTimeout(180_000);
@@ -119,8 +120,8 @@ test('the maintenance panel: real sweep on open, real duplicate removal, live st
       )
       .toBe(true);
 
-    // The wrench's accessible name keeps the English term in every locale.
-    await manager.getByRole('button', { name: /Maintenance\)/i }).click();
+    // The wrench's accessible name is the catalog's default-locale maintenance title.
+    await manager.getByRole('button', { name: /bảo trì/i }).click();
     const panel = manager.locator('.maintenance-panel');
     await expect(panel).toBeVisible({ timeout: 10_000 });
 

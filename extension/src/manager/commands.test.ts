@@ -130,7 +130,7 @@ test("the E2E's own queries match exactly one command against the real catalog",
   // here rather than discovered by a three-minute run.
   expect(filterCommands(list, 'cai dat').map((c) => c.id)).toEqual(['action:settings']);
   expect(filterCommands(list, 'tim trong phien').map((c) => c.id)).toEqual(['action:search']);
-  // The maintenance command's vi label folds to "bao tri (maintenance)" - pinned here for the
+  // The maintenance command's vi label folds to "bao tri" - pinned here for the
   // same reason: the panel itself is reached from the topbar too, so a matcher regression
   // would only show up as a mysteriously missing palette row.
   expect(filterCommands(list, 'bao tri').map((c) => c.id)).toEqual(['action:maintenance']);
