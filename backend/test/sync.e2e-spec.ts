@@ -527,4 +527,23 @@ describe('Sync (e2e)', () => {
     expect(tab!.lastAccessedAt!.toISOString()).toBe(iso2);
     expect(tab!.accessCount).toBe(2);
   });
+
+  it('includes lastAccessedAt and accessCount in session response', async () => {
+    const iso = new Date('2026-10-03T08:00:00Z').toISOString();
+    const url = `https://shape-${uid}.example.com`;
+    await request(app.getHttpServer())
+      .post(`/sessions/${sessionId}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ tabs: [{ title: 'Shape test', url, lastAccessedAt: iso }] })
+      .expect(200);
+    const res = await request(app.getHttpServer())
+      .get(`/sessions/${sessionId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    const tab = res.body.groups
+      .flatMap((g: any) => g.tabs)
+      .find((t: any) => t.url === url);
+    expect(tab.lastAccessedAt).toBe(iso);
+    expect(tab.accessCount).toBe(1);
+  });
 });
