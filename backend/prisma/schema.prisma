@@ -38,12 +38,14 @@ model Group {
 }
 
 model Tab {
-  id        String                      @id @default(cuid())
-  title     String
-  url       String
-  favIconUrl String?
-  groupId   String
-  group     Group                       @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  embedding Unsupported("vector(384)")?
-  createdAt DateTime                    @default(now())
+  id             String                      @id @default(cuid())
+  title          String
+  url            String
+  favIconUrl     String?
+  groupId        String
+  group          Group                       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  embedding      Unsupported("vector(384)")?
+  createdAt      DateTime                    @default(now())
+  lastAccessedAt DateTime?
+  accessCount    Int                         @default(0)
 }
