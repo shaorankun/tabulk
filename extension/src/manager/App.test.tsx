@@ -318,6 +318,15 @@ test('clicking the Settings gear → opens the SettingsPanel', async () => {
   expect(await screen.findByText(/cài đặt/i)).toBeInTheDocument();
 });
 
+test('clicking the wrench icon → opens the Maintenance panel', async () => {
+  render(<App />);
+  await screen.findByText('Backend');
+  expect(screen.queryByText(/không tìm thấy tab trùng/i)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /bảo trì/i }));
+  expect(await screen.findByText(/không tìm thấy tab trùng/i)).toBeInTheDocument();
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+});
+
 test('deleting a session → the custom dialog appears → Delete → dispatches SESSION_DELETE then moves active to another session', async () => {
   const calls: unknown[] = [];
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
@@ -551,6 +560,19 @@ test('Ctrl+P opens the palette, Enter runs the highlighted command, Escape close
   await screen.findByRole('combobox');
   fireEvent.keyDown(document, { key: 'Escape' });
   await waitFor(() => expect(screen.queryByRole('combobox')).not.toBeInTheDocument());
+});
+
+test('the palette reaches the Maintenance panel through openMaintenance', async () => {
+  render(<App />);
+  await screen.findByText('Backend');
+  fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
+  const input = await screen.findByRole('combobox');
+  // The vi label folds to "bao tri (maintenance)"; the key-returning unit fixture cannot check
+  // folding, so this is the place the real copy meets the real matcher.
+  fireEvent.change(input, { target: { value: 'bao tri' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(screen.queryByRole('combobox')).not.toBeInTheDocument());
+  expect(await screen.findByText(/không tìm thấy tab trùng/i)).toBeInTheDocument();
 });
 
 test('Ctrl+P does not open a second dialog while the settings modal is up', async () => {

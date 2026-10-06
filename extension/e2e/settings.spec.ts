@@ -80,8 +80,11 @@ test('a chosen setting sticks, and switching to English repaints the UI (not jus
     await manager.goto(`chrome-extension://${extId}/src/manager/index.html`);
     await manager.waitForSelector('.manager', { timeout: 20_000 });
 
-    // Open settings: the topbar meta has [sync, help, gear], so the gear is index 1.
-    await manager.locator('.topbar .meta .icon-btn').nth(1).click();
+    // Open settings by the gear's accessible name, not by index: the topbar meta grew a
+    // maintenance wrench (P3) before the gear, so a positional selector broke once already.
+    // `exact` because the session is literally named "Settings spec" and substring matching
+    // would offer its rail buttons too.
+    await manager.getByRole('button', { name: 'Settings', exact: true }).click();
     await manager.waitForSelector('.settings-panel', { timeout: 5_000 });
 
     const readStored = () =>
@@ -93,10 +96,11 @@ test('a chosen setting sticks, and switching to English repaints the UI (not jus
     const selects = manager.locator('.settings-panel select');
 
     // Pin the select order, so a reorder fails loudly here instead of silently asserting the
-    // wrong field. 0 captureMode, 1 restoreStyle, 2 theme, 3 language.
-    expect(selects).toHaveCount(4);
+    // wrong field. 0 captureMode, 1 restoreStyle, 2 theme, 3 language, 4 stale threshold.
+    expect(selects).toHaveCount(5);
     await expect(selects.nth(0)).toHaveAttribute('aria-label', /capture|ch/i);
     await expect(selects.nth(3)).toHaveAttribute('aria-label', /ngôn ngữ|language/i);
+    await expect(selects.nth(4)).toHaveAttribute('aria-label', /stale/i);
 
     // Vietnamese is the default locale.
     await expect(title).toHaveText('Cài đặt');
