@@ -97,3 +97,24 @@ test('queryWindowGroups is called once per capture, not once per tab', async () 
   await captureWindow(adapter, 1);
   expect(calls).toBe(1);
 });
+test('includes lastAccessedAt from chrome tab', async () => {
+  const adapter = {
+    queryWindowTabs: async () => [
+      { url: 'https://example.com', title: 'Example', groupId: -1, lastAccessed: 1696161600000 },
+    ],
+    queryWindowGroups: async () => [],
+  };
+  const result = await captureWindow(adapter as any, 1);
+  expect(result[0].lastAccessedAt).toBe(new Date(1696161600000).toISOString());
+});
+
+test('omits lastAccessedAt when chrome tab has no lastAccessed', async () => {
+  const adapter = {
+    queryWindowTabs: async () => [
+      { url: 'https://example.com', title: 'Example', groupId: -1 },
+    ],
+    queryWindowGroups: async () => [],
+  };
+  const result = await captureWindow(adapter as any, 1);
+  expect(result[0].lastAccessedAt).toBeUndefined();
+});

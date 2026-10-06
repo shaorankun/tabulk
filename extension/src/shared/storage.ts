@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   onboardingDone: false,
   theme: 'system',
   lang: 'vi',
+  staleThresholdDays: 30,
 };
 
 export async function getSettings(): Promise<Settings> {

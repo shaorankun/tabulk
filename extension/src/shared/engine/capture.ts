@@ -18,6 +18,7 @@ export async function captureWindow(
       url: t.url,
       favIconUrl: t.favIconUrl ?? undefined,
       ...(groupTitle ? { groupTitle } : {}),
+      ...(t.lastAccessed ? { lastAccessedAt: new Date(t.lastAccessed).toISOString() } : {}),
     });
   }
   return out;

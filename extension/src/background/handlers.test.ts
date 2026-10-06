@@ -771,3 +771,29 @@ describe('offline buffer', () => {
     expect(calls[0][2]).toEqual([]);
   });
 });
+
+test('CAPTURE_NOW stores a maintenanceReport in storage.local', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  const stored = await chrome.storage.local.get('maintenanceReport');
+  expect(stored.maintenanceReport).toMatchObject({
+    duplicates: [],
+    staleTabs: [],
+    staleThresholdDays: 30,
+  });
+  expect(typeof stored.maintenanceReport.generatedAt).toBe('number');
+});
+
+test('GET_SESSION stores a maintenanceReport in storage.local', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  const stored = await chrome.storage.local.get('maintenanceReport');
+  expect(stored.maintenanceReport).toMatchObject({
+    duplicates: [],
+    staleTabs: [],
+    staleThresholdDays: 30,
+  });
+  expect(typeof stored.maintenanceReport.generatedAt).toBe('number');
+});

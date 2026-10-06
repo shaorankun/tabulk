@@ -4,6 +4,8 @@ export interface CapturedTab {
   favIconUrl?: string;
   /** Title of the Chrome tab group this tab was in, absent when ungrouped. */
   groupTitle?: string;
+  /** ISO time the tab was last accessed (chrome.tabs.Tab.lastAccessed), absent when unknown. */
+  lastAccessedAt?: string;
 }
 
 export interface BackendTab {
@@ -38,6 +40,7 @@ export interface Settings {
   onboardingDone: boolean;
   theme: 'light' | 'dark' | 'system';
   lang: 'vi' | 'en';
+  staleThresholdDays: 7 | 14 | 30 | 60 | -1;
 }
 
 export interface WindowBinding {

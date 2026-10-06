@@ -9,6 +9,8 @@ export interface CapturedChromeTab {
   favIconUrl?: string;
   /** chrome.tabGroups.TAB_GROUP_ID_NONE (-1) when the tab is not in a group. */
   groupId: number;
+  /** chrome.tabs.Tab.lastAccessed (ms since epoch), absent when the browser does not report it. */
+  lastAccessed?: number;
 }
 
 export interface ChromeAdapter {
@@ -24,6 +26,7 @@ export const chromeAdapter: ChromeAdapter = {
       url: t.url ?? '',
       favIconUrl: t.favIconUrl ?? undefined,
       groupId: t.groupId ?? chrome.tabGroups.TAB_GROUP_ID_NONE,
+      lastAccessed: t.lastAccessed,
     }));
   },
   queryWindowGroups: async (windowId) => {

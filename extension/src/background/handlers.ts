@@ -6,6 +6,7 @@ import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
+import { runMaintenance } from '../shared/engine/maintenance';
 import { syncBadge } from './badge';
 import { scheduleFlush } from './alarms';
 import {
@@ -73,6 +74,26 @@ async function cleanupSession(token: string, client: ApiClient, session: { group
     await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
   }
   return toDelete.length;
+}
+
+/**
+ * Re-fetch the session after cleanup/sync and store the maintenance report.
+ * Best-effort on purpose: a failed sweep must never change the handler's
+ * response, so the previous report simply stays until the next pass.
+ */
+async function sweepAndStoreReport(
+  client: ApiClient,
+  token: string,
+  sessionId: string,
+  staleThresholdDays: number,
+): Promise<void> {
+  try {
+    const fresh = await client.getSession(token, sessionId);
+    const report = runMaintenance(fresh.groups, staleThresholdDays);
+    await chrome.storage.local.set({ maintenanceReport: report });
+  } catch {
+    // keep the previous report
+  }
 }
 
 export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
@@ -154,6 +175,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           await syncBadge();
           await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
           await cleanupSession(token, client, session);
+          await sweepAndStoreReport(client, token, sessionId, settings.staleThresholdDays ?? 30);
           return { ok: true, data: { ...result } };
         } catch (e: any) {
           if (e?.kind === 'network' || e?.kind === 'auth') {
@@ -300,6 +322,9 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const client = apiClientFor(settings.apiBaseUrl);
         const session = await client.getSession(token, msg.sessionId);
         await cleanupSession(token, client, session);
+        await sweepAndStoreReport(
+          client, token, msg.sessionId, settings.staleThresholdDays ?? 30,
+        );
         return { ok: true, data: session };
       }
       case 'RESTORE_TABS': {

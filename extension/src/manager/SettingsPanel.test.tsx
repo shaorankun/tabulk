@@ -12,6 +12,7 @@ const settings = {
   onboardingDone: true,
   theme: 'system' as const,
   lang: 'vi' as const,
+  staleThresholdDays: 30 as const,
 };
 
 beforeEach(() => {
