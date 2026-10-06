@@ -13,6 +13,7 @@ const settings = {
   theme: 'system' as const,
   lang: 'vi' as const,
   staleThresholdDays: 30 as const,
+  autoArchiveStale: true as const,
 };
 
 beforeEach(() => {
@@ -81,5 +82,23 @@ it('dispatches SET_SETTING when the stale threshold changes', () => {
   });
   expect(managerService.send).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'SET_SETTING', key: 'staleThresholdDays', value: -1 }),
+  );
+});
+
+it('renders the auto-archive checkbox bound to settings.autoArchiveStale', () => {
+  const { rerender } = render(<SettingsPanel settings={settings} />);
+  const byName = /t\u1EF1 \u0111\u1ED9ng l\u01B0u tr\u1EEF tab c\u0169|auto-archive/i;
+  expect(screen.getByRole('checkbox', { name: byName })).toBeChecked();
+  rerender(<SettingsPanel settings={{ ...settings, autoArchiveStale: false }} />);
+  expect(screen.getByRole('checkbox', { name: byName })).not.toBeChecked();
+});
+
+it('toggling auto-archive dispatches SET_SETTING with a boolean', () => {
+  render(<SettingsPanel settings={settings} />);
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: /t\u1EF1 \u0111\u1ED9ng l\u01B0u tr\u1EEF tab c\u0169|auto-archive/i }),
+  );
+  expect(managerService.send).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'SET_SETTING', key: 'autoArchiveStale', value: false }),
   );
 });

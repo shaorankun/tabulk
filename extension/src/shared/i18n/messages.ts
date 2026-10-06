@@ -112,6 +112,7 @@ export const en = {
   'settings.saveFailed': 'Could not save this setting — try again.',
   'settings.apiBaseUrl': 'API base URL',
   'settings.staleThreshold': 'Stale tab threshold',
+  'settings.autoArchive': 'Auto-archive stale tabs',
   'settings.staleNever': 'Never',
   'settings.staleDays': '{count} days',
 
@@ -300,6 +301,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   'settings.saveFailed': 'Không lưu được thiết lập này — hãy thử lại.',
   'settings.apiBaseUrl': 'API base URL',
   'settings.staleThreshold': 'Ngưỡng tab cũ',
+  'settings.autoArchive': 'T\u1EF1 \u0111\u1ED9ng l\u01B0u tr\u1EEF tab c\u0169',
   'settings.staleNever': 'Không bao giờ',
   'settings.staleDays': '{count} ngày',
 

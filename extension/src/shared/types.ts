@@ -41,6 +41,8 @@ export interface Settings {
   theme: 'light' | 'dark' | 'system';
   lang: 'vi' | 'en';
   staleThresholdDays: 7 | 14 | 30 | 60 | -1;
+  /** Move stale tabs into a Chrome group 'Archived' during the sweep (M4). Default on. */
+  autoArchiveStale: boolean;
 }
 
 export interface WindowBinding {

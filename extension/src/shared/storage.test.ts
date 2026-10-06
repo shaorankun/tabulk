@@ -42,3 +42,12 @@ test('closedSince: null → {}, set → reads back exactly', async () => {
   await setClosedSince({ 'https://x.com': 1700000000000 });
   expect(await getClosedSince()).toEqual({ 'https://x.com': 1700000000000 });
 });
+
+test('autoArchiveStale defaults to on (M4)', () => {
+  expect(DEFAULT_SETTINGS.autoArchiveStale).toBe(true);
+});
+
+test('a profile saved before this setting existed still gets the default on', async () => {
+  await chrome.storage.sync.set({ settings: { theme: 'dark' } });
+  expect((await getSettings()).autoArchiveStale).toBe(true);
+});

@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   lang: 'vi',
   staleThresholdDays: 30,
+  autoArchiveStale: true,
 };
 
 export async function getSettings(): Promise<Settings> {

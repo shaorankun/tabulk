@@ -107,6 +107,15 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
           <option value={-1}>{t('settings.staleNever')}</option>
         </select>
       </label>
+      <label>
+        {t('settings.autoArchive')}
+        <input
+          type="checkbox"
+          aria-label={t('settings.autoArchive')}
+          checked={settings.autoArchiveStale}
+          onChange={(e) => dispatch('autoArchiveStale', e.target.checked)}
+        />
+      </label>
     </form>
   );
 }
