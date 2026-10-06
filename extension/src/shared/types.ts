@@ -12,6 +12,9 @@ export interface BackendTab {
   url: string;
   favIconUrl?: string;
   groupId: string;
+  // JSON null, not omitted: Prisma's nullable column serialises to null.
+  lastAccessedAt?: string | null;
+  accessCount?: number;
 }
 
 export interface BackendGroup {
