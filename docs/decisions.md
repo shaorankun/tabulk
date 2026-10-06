@@ -181,3 +181,21 @@ Deferred from this round, recorded here because the round's rule was no locking 
   timeout.** A worker slower than 5s then produces a **false red** whose message will not explain
   itself; it can never produce a false green. Making the timeout an explicit failure is deferred with
   that file's other test-robustness items.
+- **A whitespace-only Chrome group title is not rejected.** `capture.ts` skips a falsy title but not a
+  blank one, so a group titled `" "` would be created and matched as a real name. Trivial to add a
+  `trim()` guard; deferred because it needs the user to name a group with only spaces.
+- **A moved-and-refreshed row is written twice inside the transaction** (`sync.service.ts`: one
+  `update` for the group, a second for the metadata). Cosmetic - both writes are in the same
+  transaction so there is no window where half is visible - but it is two round trips where one would
+  do. Deferring the merge avoids touching code the move pin is already proving.
+- **`groupTitle` is capped at 200 by the DTO (`sync.controller.ts`) but the extension never
+  truncates.** A Chrome group named longer than that would make the whole sync answer 400. Live
+  `CAPTURE_NOW` fails loudly and the tab stays in the buffer offline where `SYNC_FLUSH`'s catch
+  swallows the error and can jam the flush head. Two open questions before it is worth code: whether
+  Chrome even allows a group title past 200 (no documented limit was found), and whether `SYNC_FLUSH`
+  should distinguish "offline" from "rejected by the server".
+- **`SYNC_FLUSH`'s single `catch` treats every failure as "offline"** (`handlers.ts`), so a structural
+  error while replaying is reported as `flushed: 0` with no signal. This predates P2b but became
+  load-bearing when buffered moves joined the path. Related: the buffer is only cleared *after*
+  `syncMerge` resolves, so if that write then fails the same head replays - `chrome.storage.local`
+  gives no atomicity.

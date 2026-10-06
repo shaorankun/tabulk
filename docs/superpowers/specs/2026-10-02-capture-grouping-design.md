@@ -76,8 +76,13 @@ new thing to keep in sync. YAGNI: nothing asked for the switch.
 5. `syncTabs`:
    - tab already in this session **and** has a `groupTitle` **and** its group differs -> move it.
    - tab new -> resolve its group by name in the session (find, else create), then create.
-   - tab with no `groupTitle` -> `Synced`, as today.
-   - `refreshed` (title/favicon changed) does not move: the user did not move it.
+   - tab with no `groupTitle` -> `Synced`, as today. That is a **new** tab only: a known row
+     with no `groupTitle` keeps the group it already has, because absent means "no
+     information", never "move to `Synced`".
+   - `refreshed` (title/favicon changed) does not move **on its own**. Only a `groupTitle`
+     that is present and different moves a row, whichever bucket it lands in - a tab that
+     both changed and moved goes to `refreshed` exactly once, carrying `groupTitle`, so it
+     is sent as one row and moved once.
 
 **`duplicates` is two different numbers under one name.** In the sync response it is the backend's
 `tabs.length - toAdd.length` - every known row that was sent for update, moved or not. The
