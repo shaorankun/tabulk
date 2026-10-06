@@ -12,6 +12,7 @@ const base: MaintenanceReport = {
   staleTabs: [],
   staleThresholdDays: 30,
   generatedAt: 0,
+  liveDuplicates: [],
 };
 
 const cluster: DuplicateCluster = {

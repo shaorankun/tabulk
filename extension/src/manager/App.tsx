@@ -386,6 +386,7 @@ export function App() {
                   staleTabs: [],
                   staleThresholdDays: state.settings.staleThresholdDays,
                   generatedAt: 0,
+                  liveDuplicates: [],
                 }
               }
               onRefresh={() => void refreshState()}

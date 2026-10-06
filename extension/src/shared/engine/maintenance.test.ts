@@ -1,4 +1,7 @@
-import { runMaintenance } from './maintenance';
+import {
+  runMaintenance, clusterLiveDuplicates, toLiveTab, pickKeeper,
+} from './maintenance';
+import type { LiveTab } from './maintenance';
 import type { BackendGroup } from '../types';
 
 const tab = (id: string, url: string, lastAccessedAt?: string | null, accessCount = 1) => ({
@@ -115,5 +118,87 @@ describe('runMaintenance', () => {
     const report = runMaintenance([g1, g2], 30, now);
     expect(report.duplicates).toHaveLength(1);
     expect(report.duplicates[0].keep.id).toBe('1');
+  });
+
+  it('reports no live duplicates at the row level (the sweep fills them in)', () => {
+    const report = runMaintenance([group([tab('1', 'https://a.com')])], 30);
+    expect(report.liveDuplicates).toEqual([]);
+  });
+});
+
+const live = (id: number, url: string, over: Partial<LiveTab> = {}): LiveTab => ({
+  id, url, title: `Tab ${id}`, active: false, lastAccessed: 1,
+  groupId: -1, windowId: 1, ...over,
+});
+
+describe('clusterLiveDuplicates', () => {
+  it('clusters exact-url copies and keeps the active one even when it is older (M3)', () => {
+    const out = clusterLiveDuplicates([
+      live(1, 'https://same.com', { active: false, lastAccessed: 999 }),
+      live(2, 'https://same.com', { active: true, lastAccessed: 1 }),
+      live(3, 'https://other.com'),
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0].keep.id).toBe(2);
+    expect(out[0].close.map((t) => t.id)).toEqual([1]);
+    expect(out[0].url).toBe('https://same.com');
+  });
+
+  it('with no active copy, keeps the highest lastAccessed; ties go to the first (M3)', () => {
+    const out = clusterLiveDuplicates([
+      live(1, 'https://same.com', { lastAccessed: 5 }),
+      live(2, 'https://same.com', { lastAccessed: 5 }),
+      live(3, 'https://same.com', { lastAccessed: 9 }),
+    ]);
+    expect(out[0].keep.id).toBe(3);
+    const tied = clusterLiveDuplicates([
+      live(1, 'https://t.com', { lastAccessed: 5 }),
+      live(2, 'https://t.com', { lastAccessed: 5 }),
+    ]);
+    expect(tied[0].keep.id).toBe(1);
+  });
+
+  it('does not filter URLs: two chrome://newtab/ copies cluster like any other (M5)', () => {
+    const out = clusterLiveDuplicates([
+      live(1, 'chrome://newtab/'),
+      live(2, 'chrome://newtab/'),
+    ]);
+    expect(out).toHaveLength(1);
+  });
+
+  it('drops singletons and tabs without a url, preserving first-appearance order', () => {
+    const out = clusterLiveDuplicates([
+      live(1, 'https://single.com'),
+      live(2, 'https://a.com'), live(3, 'https://a.com'),
+      live(4, 'https://b.com'), live(5, 'https://b.com'),
+      live(6, ''),
+    ]);
+    expect(out.map((c) => c.url)).toEqual(['https://a.com', 'https://b.com']);
+  });
+});
+
+describe('toLiveTab', () => {
+  it('returns null without an id or without a url', () => {
+    expect(toLiveTab({ url: 'https://a.com' })).toBeNull();
+    expect(toLiveTab({ id: 1 })).toBeNull();
+  });
+
+  it('defaults groupId to the ungrouped sentinel and keeps the chrome fields (M2)', () => {
+    const t = toLiveTab({
+      id: 7, url: 'https://a.com', title: 'A', active: true, lastAccessed: 42, windowId: 3,
+    });
+    expect(t).toEqual({
+      id: 7, url: 'https://a.com', title: 'A', active: true, lastAccessed: 42,
+      groupId: -1, windowId: 3,
+    });
+  });
+});
+
+describe('pickKeeper', () => {
+  it('prefers active, then lastAccessed, then input order', () => {
+    const a = live(1, 'u', { active: false, lastAccessed: 100 });
+    const b = live(2, 'u', { active: true, lastAccessed: 1 });
+    expect(pickKeeper([a, b]).id).toBe(2);
+    expect(pickKeeper([a]).id).toBe(1);
   });
 });
