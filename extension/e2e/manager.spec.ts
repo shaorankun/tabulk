@@ -167,14 +167,29 @@ test('each group paints its own Chrome colour, and follows the theme', async () 
 
     // The assertion the old hardcoded hex cannot survive.
     await setTheme(manager, 'dark');
-    await manager.waitForFunction(
-      (first) => {
-        const el = document.querySelector<HTMLElement>('.swatch');
-        return !!el && getComputedStyle(el).backgroundColor !== first;
-      },
-      a,
-      { timeout: 10_000 },
-    );
+    // The theme lands asynchronously: storage.sync -> React state -> data-theme attribute -> cascade.
+    // Neither sampling once nor polling the DOM's *first* .swatch against picked[0]'s light value
+    // works: the group rows come back from the backend without an ORDER BY, so the first .swatch is
+    // not necessarily the picked group, and a mismatch makes the wait return on the very first tick
+    // while the theme is still light. Poll instead until every picked swatch has reached its own
+    // dark token - background and the cascade read together, so the condition cannot self-confirm on
+    // a light sample.
+    await expect
+      .poll(
+        async () => {
+          const s = await readSwatches();
+          return picked.map((g, gi) => {
+            const row = s.find((r) => r.name === g.name);
+            return (
+              !!row &&
+              row.background === toRgb(row.tokens[tokenName(g.index)]) &&
+              row.background !== rows[gi].background
+            );
+          });
+        },
+        { timeout: 10_000 },
+      )
+      .toEqual([true, true]);
     const dark = await readSwatches();
     const darkRows = picked.map((g) => dark.find((s) => s.name === g.name)!);
     for (const [i, row] of darkRows.entries()) {

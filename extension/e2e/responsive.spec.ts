@@ -251,9 +251,19 @@ test('a group bar uses the width it is given, and a tab row is anchored at both 
     expect(group.x).toBe(search.x);
 
     // The two ends: the url is not hugging the title, it is sitting at the right of the row.
-    const row = await box('.tab-row');
-    const title = await box('.tab-title');
-    const url = await box('.tab-row .url');
+    // The rows come back from the backend without an ORDER BY, so "the first" tab-row is whatever
+    // Postgres happened to return, and twice the flake in this round was the spec measuring a row
+    // it did not mean to. Every row measurement below is scoped to the long-title row itself, which
+    // is the row the column-cap prohibition is actually about.
+    const longRow = manager.locator('.tab-row').filter({ hasText: 'long enough to need the whole measure' });
+    const boxLoc = (loc: ReturnType<typeof manager.locator>) =>
+      loc.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: Math.round(r.x), right: Math.round(r.right), w: Math.round(r.width) };
+      });
+    const row = await boxLoc(longRow);
+    const title = await boxLoc(longRow.locator('.tab-title'));
+    const url = await boxLoc(longRow.locator('.url'));
     const gap = url.x - title.right;
     expect(
       gap,
@@ -265,8 +275,8 @@ test('a group bar uses the width it is given, and a tab row is anchored at both 
     // The narrow window still has to work: the title must not be squeezed to nothing by the url.
     await manager.setViewportSize({ width: 400, height: 800 });
     await manager.waitForTimeout(300);
-    const narrow = await manager.evaluate(() => {
-      const r = document.querySelector('.tab-title')!.getBoundingClientRect();
+    const narrow = await longRow.evaluate((rowEl) => {
+      const r = rowEl.querySelector<HTMLElement>('.tab-title')!.getBoundingClientRect();
       const de = document.documentElement;
       return { title: Math.round(r.width), scroll: de.scrollWidth, client: de.clientWidth };
     });
