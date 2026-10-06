@@ -75,6 +75,59 @@ export function clusterLiveDuplicates(live: LiveTab[]): LiveDuplicateCluster[] {
   return out;
 }
 
+export const ARCHIVED_GROUP_TITLE = 'Archived';
+
+export interface ArchivePlan {
+  /** Rows with at least one ungrouped live copy - the ones the sweep may move. */
+  archive: { row: BackendTab; tabs: LiveTab[] }[];
+  /** Rows that stay in the panel's stale list (ghost, user-grouped, or disabled). */
+  listed: BackendTab[];
+}
+
+/**
+ * Decide what the sweep may do with each stale row (M2). The caller resolves group titles
+ * first; a title it could not resolve fails safe - the row is listed, never archived.
+ * Decision order per row: disabled -> all listed; no live copy -> ghost listed; any
+ * ungrouped copy -> those copies are archived and the row leaves the list; every copy in
+ * a group titled Archived -> handled, the row leaves the list; otherwise -> listed.
+ */
+export function planStaleArchive(
+  staleRows: BackendTab[],
+  liveTabs: LiveTab[],
+  groupTitleById: Map<number, string | undefined>,
+  enabled: boolean,
+): ArchivePlan {
+  const archive: ArchivePlan['archive'] = [];
+  const listed: BackendTab[] = [];
+  if (!enabled) return { archive, listed: [...staleRows] };
+
+  const liveByUrl = new Map<string, LiveTab[]>();
+  for (const t of liveTabs) {
+    const bucket = liveByUrl.get(t.url);
+    if (bucket) bucket.push(t);
+    else liveByUrl.set(t.url, [t]);
+  }
+
+  for (const row of staleRows) {
+    const copies = liveByUrl.get(row.url) ?? [];
+    if (copies.length === 0) {
+      listed.push(row);
+      continue;
+    }
+    const ungrouped = copies.filter((t) => t.groupId === TAB_GROUP_ID_NONE);
+    if (ungrouped.length > 0) {
+      archive.push({ row, tabs: ungrouped });
+      continue;
+    }
+    const allArchived = copies.every(
+      (t) => groupTitleById.get(t.groupId) === ARCHIVED_GROUP_TITLE,
+    );
+    if (allArchived) continue;
+    listed.push(row);
+  }
+  return { archive, listed };
+}
+
 export interface DuplicateCluster {
   /** The normalised URL shared by all tabs in this cluster. */
   normalisedUrl: string;

@@ -1,5 +1,6 @@
 import {
   runMaintenance, clusterLiveDuplicates, toLiveTab, pickKeeper,
+  planStaleArchive, ARCHIVED_GROUP_TITLE,
 } from './maintenance';
 import type { LiveTab } from './maintenance';
 import type { BackendGroup } from '../types';
@@ -200,5 +201,84 @@ describe('pickKeeper', () => {
     const b = live(2, 'u', { active: true, lastAccessed: 1 });
     expect(pickKeeper([a, b]).id).toBe(2);
     expect(pickKeeper([a]).id).toBe(1);
+  });
+});
+
+describe('planStaleArchive', () => {
+  const stale = [tab('r1', 'https://old.com')];
+  const ungrouped = (id = 42): LiveTab =>
+    live(id, 'https://old.com', { groupId: -1, windowId: 1 });
+
+  it('lists everything when the feature is disabled (the M4 off switch)', () => {
+    const plan = planStaleArchive(stale, [ungrouped()], new Map(), false);
+    expect(plan.listed).toHaveLength(1);
+    expect(plan.archive).toHaveLength(0);
+  });
+
+  it('lists a ghost: a stale row with no live copy stays for the manual button', () => {
+    const plan = planStaleArchive(stale, [live(1, 'https://other.com')], new Map(), true);
+    expect(plan.listed.map((r) => r.id)).toEqual(['r1']);
+    expect(plan.archive).toHaveLength(0);
+  });
+
+  it('archives the ungrouped copy and drops the row from listed (M2)', () => {
+    const plan = planStaleArchive(stale, [ungrouped()], new Map(), true);
+    expect(plan.listed).toHaveLength(0);
+    expect(plan.archive).toHaveLength(1);
+    expect(plan.archive[0].tabs.map((t) => t.id)).toEqual([42]);
+  });
+
+  it('archives only the ungrouped copies when the url is also open in a user group (M2)', () => {
+    const plan = planStaleArchive(stale, [
+      ungrouped(1),
+      live(2, 'https://old.com', { groupId: 5, windowId: 1 }),
+    ], new Map([[5, 'Work']]), true);
+    expect(plan.archive[0].tabs.map((t) => t.id)).toEqual([1]);
+    expect(plan.listed).toHaveLength(0);
+  });
+
+  it('leaves a copy in a user group alone: the row stays listed (M2, Review Focus 2)', () => {
+    const plan = planStaleArchive(
+      stale,
+      [live(2, 'https://old.com', { groupId: 5 })],
+      new Map([[5, 'Work']]),
+      true,
+    );
+    expect(plan.archive).toHaveLength(0);
+    expect(plan.listed).toHaveLength(1);
+  });
+
+  it('every copy already in the Archived group counts as handled: the row leaves the list (M2)', () => {
+    const plan = planStaleArchive(
+      stale,
+      [live(3, 'https://old.com', { groupId: 9 })],
+      new Map([[9, ARCHIVED_GROUP_TITLE]]),
+      true,
+    );
+    expect(plan.archive).toHaveLength(0);
+    expect(plan.listed).toHaveLength(0);
+  });
+
+  it('an unknown group id fails safe: listed, never archived (Review Focus 2)', () => {
+    const unresolved = planStaleArchive(
+      stale,
+      [live(4, 'https://old.com', { groupId: 7 })],
+      new Map(),
+      true,
+    );
+    expect(unresolved.archive).toHaveLength(0);
+    expect(unresolved.listed).toHaveLength(1);
+    const explicitlyUndefined = planStaleArchive(
+      stale,
+      [live(5, 'https://old.com', { groupId: 8 })],
+      new Map([[8, undefined]]),
+      true,
+    );
+    expect(explicitlyUndefined.archive).toHaveLength(0);
+    expect(explicitlyUndefined.listed).toHaveLength(1);
+  });
+
+  it('empty inputs give an empty plan', () => {
+    expect(planStaleArchive([], [], new Map(), true)).toEqual({ archive: [], listed: [] });
   });
 });
