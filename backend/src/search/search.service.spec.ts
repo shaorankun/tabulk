@@ -32,7 +32,7 @@ describe('SearchService', () => {
   });
 
   it('embeds the query via the AI service then queries pgvector with cosine', async () => {
-    await service.search('sess-1', 'user-1', 'youtube music');
+    await service.run({ userId: 'user-1', sessionId: 'sess-1', q: 'youtube music' });
     expect(mockHttp.post).toHaveBeenCalledWith('http://ai:8000/embed', {
       text: 'youtube music',
     });
@@ -46,7 +46,7 @@ describe('SearchService', () => {
     mockPrisma.$queryRaw.mockReset();
     mockPrisma.$queryRaw.mockResolvedValue([kwRow]);
 
-    const res = await service.search('sess-1', 'user-1', 'youtube');
+    const res = await service.run({ userId: 'user-1', sessionId: 'sess-1', q: 'youtube' });
 
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
     expect(res).toEqual([kwRow]);
@@ -57,7 +57,7 @@ describe('SearchService', () => {
     mockPrisma.$queryRaw.mockReset();
     mockPrisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([kwRow]);
 
-    const res = await service.search('sess-1', 'user-1', 'youtube');
+    const res = await service.run({ userId: 'user-1', sessionId: 'sess-1', q: 'youtube' });
 
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(2);
     const [, fallbackArgs] = mockPrisma.$queryRaw.mock.calls;
@@ -70,7 +70,7 @@ describe('SearchService', () => {
   it('vector query uses a MATERIALIZED CTE — filters the session first, ORDER BY distance outside (avoids HNSW approximate dropping rows)', async () => {
     mockPrisma.$queryRaw.mockResolvedValueOnce([{ id: 't1', distance: 0.1 }]);
 
-    await service.search('sess-1', 'user-1', 'youtube');
+    await service.run({ userId: 'user-1', sessionId: 'sess-1', q: 'youtube' });
 
     const [args] = mockPrisma.$queryRaw.mock.calls[0];
     const query = String.raw(args as unknown as TemplateStringsArray);
@@ -86,7 +86,7 @@ describe('SearchService', () => {
     mockPrisma.$queryRaw.mockReset();
     mockPrisma.$queryRaw.mockResolvedValueOnce([vecRow]);
 
-    const res = await service.search('sess-1', 'user-1', 'youtube');
+    const res = await service.run({ userId: 'user-1', sessionId: 'sess-1', q: 'youtube' });
 
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
     expect(res).toEqual([vecRow]);
