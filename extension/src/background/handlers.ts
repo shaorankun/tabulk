@@ -10,8 +10,11 @@ import {
   runMaintenance,
   toLiveTab,
   pickKeeper,
+  clusterLiveDuplicates,
   type LiveTab,
+  type LiveDuplicateCluster,
 } from '../shared/engine/maintenance';
+import type { Settings } from '../shared/types';
 import { syncBadge } from './badge';
 import { scheduleFlush } from './alarms';
 import {
@@ -85,17 +88,28 @@ async function cleanupSession(token: string, client: ApiClient, session: { group
  * Re-fetch the session after cleanup/sync and store the maintenance report.
  * Best-effort on purpose: a failed sweep must never change the handler's
  * response, so the previous report simply stays until the next pass.
+ * The live half (open tabs -> liveDuplicates) has its own inner guard: if the
+ * live query throws, the row-only report below still gets written.
  */
 async function sweepAndStoreReport(
   client: ApiClient,
   token: string,
   sessionId: string,
-  staleThresholdDays: number,
+  settings: Settings,
 ): Promise<void> {
   try {
     const fresh = await client.getSession(token, sessionId);
-    const report = runMaintenance(fresh.groups, staleThresholdDays);
-    await chrome.storage.local.set({ maintenanceReport: report });
+    const rowReport = runMaintenance(fresh.groups, settings.staleThresholdDays ?? 30);
+    let liveDuplicates: LiveDuplicateCluster[] = [];
+    try {
+      const live = (await chrome.tabs.query({}))
+        .map(toLiveTab)
+        .filter((t): t is LiveTab => t !== null);
+      liveDuplicates = clusterLiveDuplicates(live);
+    } catch {
+      // no live view: the row-only report below still gets written
+    }
+    await chrome.storage.local.set({ maintenanceReport: { ...rowReport, liveDuplicates } });
   } catch {
     // keep the previous report
   }
@@ -180,7 +194,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           await syncBadge();
           await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
           await cleanupSession(token, client, session);
-          await sweepAndStoreReport(client, token, sessionId, settings.staleThresholdDays ?? 30);
+          await sweepAndStoreReport(client, token, sessionId, settings);
           return { ok: true, data: { ...result } };
         } catch (e: any) {
           if (e?.kind === 'network' || e?.kind === 'auth') {
@@ -328,7 +342,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const session = await client.getSession(token, msg.sessionId);
         await cleanupSession(token, client, session);
         await sweepAndStoreReport(
-          client, token, msg.sessionId, settings.staleThresholdDays ?? 30,
+          client, token, msg.sessionId, settings,
         );
         return { ok: true, data: session };
       }

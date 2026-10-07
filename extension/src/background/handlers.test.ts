@@ -839,3 +839,60 @@ test('TAB_CLOSE_DUPES: tabs.remove rejecting still answers ok and still touches 
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
   );
 });
+
+test('the sweep adds liveDuplicates: exact-url copies across windows, keeper active (M5)', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  // Plain mockResolvedValue, not Once: GET_SESSION queries twice (cleanup, then the
+  // sweep) and both must see the same window. beforeEach resets this default per test.
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    { id: 1, url: 'https://same.example.com', title: 'A', active: true, lastAccessed: 10, windowId: 1, groupId: -1 },
+    { id: 2, url: 'https://same.example.com', title: 'B', active: false, lastAccessed: 9, windowId: 2, groupId: -1 },
+    { id: 3, url: 'https://unique.example.com', title: 'C', active: false, lastAccessed: 8, windowId: 1, groupId: -1 },
+  ]);
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  const stored = await chrome.storage.local.get('maintenanceReport');
+  expect(stored.maintenanceReport.liveDuplicates).toHaveLength(1);
+  expect(stored.maintenanceReport.liveDuplicates[0]).toMatchObject({
+    url: 'https://same.example.com',
+    keep: expect.objectContaining({ id: 1 }),
+    close: [expect.objectContaining({ id: 2 })],
+  });
+});
+
+test('the live query failing still writes a row-only report (P3 behaviour never regresses)', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  // Two queued Onces, not one: GET_SESSION fetches the session for its own response
+  // and again inside the sweep. Queueing (instead of a plain mockResolvedValue) keeps
+  // the factory default untouched for the tests that run after this one.
+  const staleSession = {
+    id: 's1',
+    name: 'S1',
+    updatedAt: 0,
+    groups: [{ id: 'g', name: 'G', tabs: [{
+      id: 't1',
+      title: 'Old',
+      url: 'https://old.example.com',
+      groupId: 'g1',
+      lastAccessedAt: new Date(Date.now() - 60 * 86_400_000).toISOString(),
+    }] }],
+  };
+  (client.getSession as jest.Mock)
+    .mockResolvedValueOnce(staleSession)
+    .mockResolvedValueOnce(staleSession);
+  // cleanupSession queries first and must succeed; the sweep's own live query is
+  // second - that is the call the inner guard has to survive. Two queued Onces make
+  // the rejection land on the sweep, not on cleanup. The call-count pin is what keeps
+  // this test red before the live half exists: without it the report's placeholder
+  // liveDuplicates ([]) already matches and the test would pass against old code.
+  (chrome.tabs.query as jest.Mock)
+    .mockResolvedValueOnce([{ id: 9, url: 'https://open.example.com' }])
+    .mockRejectedValueOnce(new Error('query exploded'));
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(chrome.tabs.query).toHaveBeenCalledTimes(2);
+  const stored = await chrome.storage.local.get('maintenanceReport');
+  expect(stored.maintenanceReport.liveDuplicates).toEqual([]);
+  expect(stored.maintenanceReport.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
+});
