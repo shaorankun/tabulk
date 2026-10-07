@@ -19,6 +19,16 @@ export interface BackendTab {
   accessCount?: number;
 }
 
+/** One row of /search. sessionId/sessionName are always present (even scoped search returns them). */
+export interface SearchHit {
+  id: string;
+  title: string;
+  url: string;
+  sessionId: string;
+  sessionName: string;
+  distance?: number;
+}
+
 export interface BackendGroup {
   id: string;
   name: string;

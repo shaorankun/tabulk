@@ -1,4 +1,4 @@
-import { BackendSession, BackendTab, CapturedTab } from './types';
+import { BackendSession, BackendTab, CapturedTab, SearchHit } from './types';
 import type { SessionMeta } from './protocol';
 
 export interface ApiError {
@@ -27,7 +27,7 @@ export interface ApiClient {
   renameSession(token: string, id: string, name: string): Promise<BackendSession>;
   deleteSession(token: string, id: string): Promise<void>;
   syncMerge(token: string, sessionId: string, tabs: CapturedTab[]): Promise<SyncMergeResult>;
-  search(token: string, sessionId: string, q: string): Promise<BackendTab[]>;
+  search(token: string, params: { q: string; sessionId?: string; since?: string; until?: string }): Promise<SearchHit[]>;
   createGroup(token: string, sessionId: string, name: string): Promise<{ id: string }>;
   renameGroup(token: string, id: string, name: string): Promise<void>;
   deleteGroup(token: string, id: string): Promise<void>;
@@ -118,10 +118,13 @@ export function createApiClient(
         headers: authHeaders(token),
         body: JSON.stringify({ tabs }),
       }),
-    search: async (token, sessionId, q) =>
-      req<BackendTab[]>(`/sessions/${sessionId}/search?q=${encodeURIComponent(q)}`, {
-        headers: authHeaders(token),
-      }),
+    search: (token, { q, sessionId, since, until }) => {
+      const sp = new URLSearchParams({ q });
+      if (sessionId) sp.set('sessionId', sessionId);
+      if (since) sp.set('since', since);
+      if (until) sp.set('until', until);
+      return req<SearchHit[]>(`/search?${sp.toString()}`, { headers: authHeaders(token) });
+    },
     createGroup: (token, sessionId, name) =>
       req<{ id: string }>(`/sessions/${sessionId}/groups`, {
         method: 'POST',

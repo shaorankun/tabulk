@@ -34,6 +34,9 @@ jest.mock('../shared/apiClient', () => ({
       },
       mode: 'ai',
     }),
+    search: jest.fn().mockResolvedValue([
+      { id: 't1', title: 'GitHub', url: 'https://github.com', sessionId: 's1', sessionName: 'S1' },
+    ]),
     renameSession: jest.fn().mockResolvedValue({ id: 's1', name: 'S1 rename', updatedAt: 0 }),
     createGroup: jest.fn().mockResolvedValue({ id: 'gx' }),
     renameGroup: jest.fn().mockResolvedValue(undefined),
@@ -305,6 +308,28 @@ test('GROUP_SPLIT calls apiClient.splitGroup and returns { session, mode }', asy
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
   );
+});
+
+test('SEARCH forwards q and the optional filters to the apiClient', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  const res = await handleMessage({
+    type: 'SEARCH',
+    q: 'git',
+    sessionId: 's1',
+    since: '2026-10-01T00:00:00.000Z',
+  });
+  expect(client.search).toHaveBeenCalledWith('tok', {
+    q: 'git',
+    sessionId: 's1',
+    since: '2026-10-01T00:00:00.000Z',
+    until: undefined,
+  });
+  expect(res).toEqual({ ok: true, data: [{ id: 't1', title: 'GitHub', url: 'https://github.com', sessionId: 's1', sessionName: 'S1' }] });
+
+  jest.clearAllMocks();
+  await handleMessage({ type: 'SEARCH', q: 'git' });
+  expect(client.search).toHaveBeenCalledWith('tok', { q: 'git', sessionId: undefined, since: undefined, until: undefined });
 });
 
 test('SESSION_RENAME calls apiClient.renameSession(token, id, name) and writes sessionTouchedAt', async () => {

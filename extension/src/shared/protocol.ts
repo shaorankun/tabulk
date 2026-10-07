@@ -33,7 +33,7 @@ export type UiToSw =
   // live tabs and activates the winner.
   | { type: 'ACTIVATE_TAB'; url: string }
   | { type: 'GROUP_SPLIT'; sessionId: string; groupId: string }
-  | { type: 'SEARCH'; sessionId: string; q: string }
+  | { type: 'SEARCH'; q: string; sessionId?: string; since?: string; until?: string }
   | { type: 'OPEN_MANAGER' };
 
 export type SwResponse<T = unknown> =

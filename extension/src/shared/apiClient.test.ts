@@ -114,3 +114,26 @@ test('renameSession PATCHes /sessions/:id with body {name} and parses the return
     expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ name: 'New name' }) }),
   );
 });
+
+test('search builds /search with every provided filter and parses hits', async () => {
+  const fetchMock = jest.fn().mockResolvedValue(ok([
+    { id: 't1', title: 'GitHub', url: 'https://github.com', sessionId: 's1', sessionName: 'Work' },
+  ]));
+  const client = createApiClient('http://localhost:3000', fetchMock);
+  const r = await client.search('tok', { q: 'git', sessionId: 's1', since: '2026-10-01T00:00:00.000Z', until: '2026-10-08T00:00:00.000Z' });
+  expect(fetchMock).toHaveBeenCalledWith(
+    'http://localhost:3000/search?q=git&sessionId=s1&since=2026-10-01T00%3A00%3A00.000Z&until=2026-10-08T00%3A00%3A00.000Z',
+    expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer tok' }) }),
+  );
+  expect(r).toEqual([{ id: 't1', title: 'GitHub', url: 'https://github.com', sessionId: 's1', sessionName: 'Work' }]);
+});
+
+test('search omits absent filters entirely - undefined stays absent, not "undefined"', async () => {
+  const fetchMock = jest.fn().mockResolvedValue(ok([]));
+  const client = createApiClient('http://localhost:3000', fetchMock);
+  await client.search('tok', { q: 'git' });
+  expect(fetchMock).toHaveBeenCalledWith(
+    'http://localhost:3000/search?q=git',
+    expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer tok' }) }),
+  );
+});

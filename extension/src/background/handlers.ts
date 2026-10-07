@@ -589,7 +589,12 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
-        const results = await client.search(token, msg.sessionId, msg.q);
+        const results = await client.search(token, {
+          q: msg.q,
+          sessionId: msg.sessionId,
+          since: msg.since,
+          until: msg.until,
+        });
         return { ok: true, data: results };
       }
       case 'AUTH_LOGIN':
