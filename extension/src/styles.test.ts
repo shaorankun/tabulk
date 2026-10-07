@@ -67,6 +67,17 @@ test('the highlighted palette row carries a shape cue, not only a tint', () => {
   expect(withShape.map((r) => r.selector)).not.toEqual([]);
 });
 
+test('the active search-scope button is filled, not merely aria-pressed', () => {
+  // Same blindness, P4 edition: the scope switch's selected half carries its state in
+  // aria-pressed only, and jsdom computes no background - so a deleted fill would keep every
+  // DOM test green while the UI showed two identical buttons. This reads the sheet for a
+  // background and a border-color on the pressed rule, the two properties that make it visible.
+  const pressed = all.filter((r) => r.selector.includes('.search-scope button[aria-pressed="true"]'));
+  expect(pressed.length).toBeGreaterThan(0);
+  expect(pressed[0].body).toMatch(/background\s*:/);
+  expect(pressed[0].body).toMatch(/border-color\s*:/);
+});
+
 /* The group swatch palette: nine tokens standing in for the nine chrome.tabGroups colours.
  *
  * The same trap as the two guards above, one level down. The swatch is a 3px x 24px bar inside

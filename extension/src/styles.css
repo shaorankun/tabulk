@@ -474,7 +474,11 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   background: var(--bg-2);
 }
 .topbar .search { flex: 1; max-width: 420px; position: relative; }
-.topbar .search svg { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+/* The icon centers on the *input*, not on the whole search box: top: 50% was correct while
+   .search-bar held only the input (half of ~25.6px = 12.8px), but the controls row from P4
+   doubled the box and dragged the glyph down between the input and the filters. calc() states
+   the geometry instead: border 1 + padding-top 4 + ~half of the 13px line box. */
+.topbar .search svg { position: absolute; left: 8px; top: calc(var(--grid) / 2 + 9px); transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .topbar .search input { width: 100%; padding-left: 28px; }
 /* min-width: 0 lets the meta group shrink below its min-content width instead of pushing the
    topbar wider than the window. It was the measured overflow source at narrow widths: the
@@ -489,6 +493,13 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
    gap declared here - source order decides, which is the trap this file already documents. */
 @media (max-width: 720px) {
   .topbar .meta { gap: var(--grid); }
+
+  /* P4's search controls raised the topbar's single-row min-content to ~482px (rail toggle 29
+     + search box 158 + meta 263 + three gaps), while a 400px window has 385px of client width -
+     the failing run measured 444px of scroll. The row is allowed to break instead: the meta
+     cluster drops to its own line (263px fits), nothing is hidden, and from ~483px up the
+     single-row layout is untouched because flex-wrap only wraps when the items do not fit. */
+  .topbar { flex-wrap: wrap; }
 }
 
 /* Inside a 600px modal the two-column form would be a single very wide row, so the
@@ -522,6 +533,22 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 
 .search-bar { position: relative; }
 .search-bar input { width: 100%; max-width: 420px; }
+/* P4's scope switch and time filter: one row under the input. Without this the default block
+   flow put the scope group and the select on separate lines, and the topbar's min-content
+   (measured at 444px of content in a 385px window at 400px, see the media query below) grew
+   past the viewport. flex-wrap lets the two controls fall to a second line in a narrow search
+   box instead of widening the topbar. */
+.search-controls {
+  display: flex; align-items: center; gap: var(--grid); flex-wrap: wrap;
+  margin-top: calc(var(--grid) / 2);
+}
+.search-scope { display: inline-flex; }
+/* aria-pressed is state, and a state nobody can see is not a state: the pressed half is filled
+   exactly like button.primary (same tokens, so both themes come for free - no literal hex,
+   which is also what the dark-border guard in styles.test.ts demands). */
+.search-scope button[aria-pressed="true"] {
+  background: var(--accent-ink); color: var(--on-accent); border-color: var(--accent-ink);
+}
 .search-status { position: absolute; top: calc(100% + 2px); left: 0; width: 100%; max-width: 420px; background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-ctl); padding: var(--grid); font-size: 12px; }
 .search-status .muted { color: var(--muted); }
 .search-error { color: #b91c1c; }
