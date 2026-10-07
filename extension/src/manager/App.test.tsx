@@ -539,39 +539,45 @@ test('Ctrl+P opens the palette, Enter runs the highlighted command, Escape close
   render(<App />);
   await screen.findByText('Dev Task');
 
-  // Not a dialog yet: the palette must not exist before the chord.
-  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  // Not a dialog yet: the palette must not exist before the chord. The time-filter
+  // select in SearchBar is a combobox too, so `role('combobox')` no longer means
+  // "the palette input" - same trap the settings-modal test below already documents.
+  expect(document.querySelector('.palette-input')).toBeNull();
   fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
-  const input = await screen.findByRole('combobox');
+  await waitFor(() => expect(document.querySelector('.palette-input')).not.toBeNull());
+  const input = document.querySelector('.palette-input') as HTMLInputElement;
 
-  // Every session except the active one is offered, plus the actions.
-  expect(screen.getAllByRole('option').length).toBeGreaterThan(5);
+  // Every session except the active one is offered, plus the actions. Scoped to the palette's
+  // own list: SearchBar's time-filter select contributes <option>s of its own.
+  const list = document.querySelector('.palette-list') as HTMLElement;
+  expect(within(list).getAllByRole('option').length).toBeGreaterThan(5);
 
   // "focus search" hands the other chord to the topbar field. The query is the default locale's
   // copy, folded: the manager opens in Vietnamese, so an English "search in" would match nothing
   // and the palette would never close.
   fireEvent.change(input, { target: { value: 'tim trong phien' } });
   fireEvent.keyDown(input, { key: 'Enter' });
-  await waitFor(() => expect(screen.queryByRole('combobox')).not.toBeInTheDocument());
+  await waitFor(() => expect(document.querySelector('.palette-input')).toBeNull());
   expect(document.querySelector('.topbar .search input')).toHaveFocus();
 
   // And Escape closes without running anything.
   fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
-  await screen.findByRole('combobox');
+  await waitFor(() => expect(document.querySelector('.palette-input')).not.toBeNull());
   fireEvent.keyDown(document, { key: 'Escape' });
-  await waitFor(() => expect(screen.queryByRole('combobox')).not.toBeInTheDocument());
+  await waitFor(() => expect(document.querySelector('.palette-input')).toBeNull());
 });
 
 test('the palette reaches the Maintenance panel through openMaintenance', async () => {
   render(<App />);
   await screen.findByText('Backend');
   fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
-  const input = await screen.findByRole('combobox');
+  await waitFor(() => expect(document.querySelector('.palette-input')).not.toBeNull());
+  const input = document.querySelector('.palette-input') as HTMLInputElement;
   // The vi label folds to "bao tri"; the key-returning unit fixture cannot check
   // folding, so this is the place the real copy meets the real matcher.
   fireEvent.change(input, { target: { value: 'bao tri' } });
   fireEvent.keyDown(input, { key: 'Enter' });
-  await waitFor(() => expect(screen.queryByRole('combobox')).not.toBeInTheDocument());
+  await waitFor(() => expect(document.querySelector('.palette-input')).toBeNull());
   expect(await screen.findByText(/không tìm thấy tab trùng/i)).toBeInTheDocument();
 });
 
@@ -597,5 +603,5 @@ test('the palette is deliberately unreachable with no sessions: that state owns 
   });
   render(<App />);
   fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
-  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  expect(document.querySelector('.palette-input')).toBeNull();
 });

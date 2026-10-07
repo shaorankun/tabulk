@@ -43,14 +43,14 @@ test('with results → shows the title + a link icon opening a new tab (the long
   expect(link).not.toHaveTextContent(/github\.com/);
 });
 
-test('clicking the name (not the link) → onReveal(tabId)', async () => {
+test('clicking the name (not the link) → onReveal(tabId, sessionId)', async () => {
   const onReveal = jest.fn();
-  mockSend(() => [{ id: 't1', title: 'GitHub', url: 'https://github.com' }]);
+  mockSend(() => [{ id: 't1', title: 'GitHub', url: 'https://github.com', sessionId: 's1', sessionName: 'S1' }]);
   render(<SearchBar sessionId="s1" onReveal={onReveal} />);
   const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
   fireEvent.change(input, { target: { value: 'git' } });
   fireEvent.click(await screen.findByText('GitHub'));
-  expect(onReveal).toHaveBeenCalledWith('t1');
+  expect(onReveal).toHaveBeenCalledWith('t1', 's1');
 });
 
 test('with favIconUrl in the session → the img renders next to the title; without it → fallback letter', async () => {
@@ -123,4 +123,81 @@ test('an empty query → sends no SEARCH and shows no dropdown', async () => {
   await new Promise((r) => setTimeout(r, 400));
   expect(send).not.toHaveBeenCalled();
   expect(screen.queryByText(/không có kết quả/i)).not.toBeInTheDocument();
+});
+
+test('default scope stays the current session, with no time filter', async () => {
+  const calls: unknown[] = [];
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    calls.push(m);
+    cb?.({ ok: true, data: [] });
+    return true;
+  });
+  render(<SearchBar sessionId="s1" />);
+  const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'git' } });
+  await waitFor(() => {
+    const search = calls.find((m) => (m as any)?.type === 'SEARCH') as any;
+    expect(search).toMatchObject({ q: 'git', sessionId: 's1' });
+    expect(search.since).toBeUndefined();
+    expect(search.until).toBeUndefined();
+  });
+});
+
+test('switching the scope to All sessions drops sessionId from the message', async () => {
+  const calls: unknown[] = [];
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    calls.push(m);
+    cb?.({ ok: true, data: [] });
+    return true;
+  });
+  render(<SearchBar sessionId="s1" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Tất cả phiên' }));
+  const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'git' } });
+  await waitFor(() => {
+    const search = calls.find((m) => (m as any)?.type === 'SEARCH') as any;
+    expect(search).toMatchObject({ q: 'git' });
+    expect(search.sessionId).toBeUndefined();
+  });
+});
+
+test('a range selection sends since = now - N as an ISO string, keeping the session scope', async () => {
+  const calls: unknown[] = [];
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    calls.push(m);
+    cb?.({ ok: true, data: [] });
+    return true;
+  });
+  render(<SearchBar sessionId="s1" />);
+  fireEvent.change(screen.getByRole('combobox', { name: 'Lọc theo thời gian' }), {
+    target: { value: '24h' },
+  });
+  const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'git' } });
+  await waitFor(() => {
+    const search = calls.find((m) => (m as any)?.type === 'SEARCH') as any;
+    expect(typeof search.since).toBe('string');
+    const sinceMs = new Date(search.since).getTime();
+    expect(sinceMs).toBeGreaterThan(Date.now() - 24 * 3600_000 - 5_000);
+    expect(sinceMs).toBeLessThanOrEqual(Date.now());
+    expect(search.sessionId).toBe('s1');
+  });
+});
+
+test('a cross-session result shows its session chip and its click calls onReveal(tabId, sessionId)', async () => {
+  const onReveal = jest.fn();
+  mockSend(() => [
+    { id: 't9', title: 'Wiki', url: 'https://wiki.example.com', sessionId: 's2', sessionName: 'Research' },
+  ]);
+  // The chip only renders in the all-scope: in the session scope the backend
+  // guarantees every hit belongs to the active session, so that path cannot
+  // produce a cross-session row at all (spec P4-D1).
+  render(<SearchBar sessionId="s1" onReveal={onReveal} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Tất cả phiên' }));
+  const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'wiki' } });
+  expect(await screen.findByText('Wiki')).toBeInTheDocument();
+  expect(screen.getByText('Research')).toHaveClass('search-session');
+  fireEvent.click(screen.getByText('Wiki'));
+  expect(onReveal).toHaveBeenCalledWith('t9', 's2');
 });

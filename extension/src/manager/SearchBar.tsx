@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
-import type { BackendSession } from '../shared/types';
+import type { BackendSession, SearchHit } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { errorMessage } from '../shared/i18n/errors';
 import { send } from './service';
 
 type Status = 'idle' | 'searching' | 'done' | 'error';
 
-type SearchHit = { id: string; title: string; url: string; distance?: number };
+type Range = 'none' | '24h' | '7d' | '30d';
+
+const RANGE_MS = { '24h': 24 * 3600_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000 } as const;
 
 export function SearchBar({
   sessionId,
@@ -16,10 +18,12 @@ export function SearchBar({
 }: {
   sessionId: string;
   session?: BackendSession | null;
-  onReveal?: (tabId: string) => void;
+  onReveal?: (tabId: string, sessionId: string) => void;
   inputRef?: Ref<HTMLInputElement>;
 }) {
   const [q, setQ] = useState('');
+  const [scope, setScope] = useState<'session' | 'all'>('session');
+  const [range, setRange] = useState<Range>('none');
   const [results, setResults] = useState<SearchHit[]>([]);
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
@@ -46,7 +50,13 @@ export function SearchBar({
     }
     const handle = window.setTimeout(() => {
       setStatus('searching');
-      send({ type: 'SEARCH', sessionId, q: value })
+      const msg: { type: 'SEARCH'; q: string; sessionId?: string; since?: string } = {
+        type: 'SEARCH',
+        q: value,
+        ...(scope === 'all' ? {} : { sessionId }),
+        ...(range === 'none' ? {} : { since: new Date(Date.now() - RANGE_MS[range]).toISOString() }),
+      };
+      send(msg)
         .then((res) => {
           if (value === lastQ.current) return;
           lastQ.current = value;
@@ -66,7 +76,7 @@ export function SearchBar({
         });
     }, 250);
     return () => window.clearTimeout(handle);
-  }, [q, sessionId]);
+  }, [q, sessionId, scope, range]);
 
   return (
     <div className="search-bar">
@@ -78,6 +88,35 @@ export function SearchBar({
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
+      <div className="search-controls">
+        <div className="search-scope" role="group" aria-label={t('search.aria')}>
+          <button
+            type="button"
+            aria-pressed={scope === 'session'}
+            onClick={() => setScope('session')}
+          >
+            {t('search.scopeThis')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={scope === 'all'}
+            onClick={() => setScope('all')}
+          >
+            {t('search.scopeAll')}
+          </button>
+        </div>
+        <select
+          className="search-range"
+          aria-label={t('search.rangeAria')}
+          value={range}
+          onChange={(e) => setRange(e.target.value as Range)}
+        >
+          <option value="none">{t('search.rangeNone')}</option>
+          <option value="24h">{t('search.range24h')}</option>
+          <option value="7d">{t('search.range7d')}</option>
+          <option value="30d">{t('search.range30d')}</option>
+        </select>
+      </div>
       {status !== 'idle' && (
         <div className={`search-status ${status}`} role="status" aria-live="polite">
           {status === 'searching' && <span className="muted">{t('search.searching')}</span>}
@@ -112,7 +151,7 @@ export function SearchBar({
                   type="button"
                   className="search-title"
                   title={t('search.revealAria', { title: r.title })}
-                  onClick={() => onReveal?.(r.id)}
+                  onClick={() => onReveal?.(r.id, r.sessionId)}
                 >
                   {r.title}
                 </button>
@@ -126,6 +165,9 @@ export function SearchBar({
                 >
                   ↗
                 </a>
+                {scope === 'all' && r.sessionName && (
+                  <span className="search-session" title={r.sessionName}>{r.sessionName}</span>
+                )}
                 {r.distance !== undefined && <code>{r.distance.toFixed(4)}</code>}
               </li>
             );
