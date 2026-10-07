@@ -124,9 +124,9 @@ History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a
 - New backlog at the time: the BullMQ failed list had 156 old jobs (embed 401) + ~74k tabs awaiting backfill → **resolved by the separate backfill plan, Owed item 2** (embedded 74,310/74,310, wait=0 failed=0).
 
 ## Owed / not done yet (priority order)
-(The most recent round of work is the 2026-10-06 maintenance-live round (item 0c below); its
-History block is the last one in this file. The open things are number 3 - a deliberate non-goal
-rather than an oversight - and the two specced-but-unplanned roadmap items P4 and P5. Item 6,
+(The most recent round of work is the 2026-10-08 P4 cross-session search round (item 0d below);
+its History block is the last one in this file. The open things are number 3 - a deliberate
+non-goal rather than an oversight - and the one specced-but-unplanned roadmap item P5. Item 6,
 the old Playwright flake, is closed; its evidence stays below as the regression alarm it now is.)
 0. **P1 of the 5-feature roadmap COMPLETED 2026-10-01** — the Command Palette round (`Ctrl/Cmd+P`).
    Plan: docs/superpowers/plans/2026-10-01-command-palette.md (read its Outcome table first), ledger:
@@ -146,6 +146,13 @@ the old Playwright flake, is closed; its evidence stays below as the regression 
    (plan, M7), then one per task `a5c1371`/`973ea97`/`9e268e1`/`8da9495`/`068daf0`/`6a2ab75`/
    `3984ad4`/`7ea8ef3`, then the closing docs commit. `extension/` plus docs; `backend/` and
    `ai-service/` untouched.
+0d. **P4 of the 5-feature roadmap COMPLETED 2026-10-08** — cross-session, time-filtered search.
+   Plan: docs/superpowers/plans/2026-10-08-cross-session-search.md, spec:
+   docs/superpowers/specs/2026-10-08-cross-session-search-design.md, decisions P4-D1–P4-D11, ledger:
+   .superpowers/sdd/2026-10-08-cross-session-search/progress.md. Backend `GET /search` (all filter
+   params optional), extension `SEARCH` contract + SearchBar scope/time controls + switch-then-reveal
+   on cross-session hits; no `lastAccessedAt` index (measured, P4-D8). Touched `backend/` and
+   `extension/`; `ai-service/` untouched.
 5. **P2 of the 5-feature roadmap COMPLETED 2026-10-02** — the Chrome tab-group colour round.
    Plan: docs/superpowers/plans/2026-10-02-chrome-tab-groups.md, ledger:
    .superpowers/sdd/2026-10-02-chrome-tab-groups/progress.md, decisions D1–D5. Backend and
@@ -164,9 +171,9 @@ the old Playwright flake, is closed; its evidence stays below as the regression 
      places — 12 colours instead of 9, a `Group.color` migration that is no longer wanted, capture
      in scope, and a token mapping that assumed an sRGB value Chrome does not publish. The wrong
      version is part of the record, so the corrections can be checked against it.
-   **P4 and P5 are specced but have no task-level plan yet** — the agreement is to write that plan
-   immediately before each one starts, not in advance, so the plan is written against the code that
-   exists at that moment.
+   **P5 is specced but has no task-level plan yet** — the agreement is to write that plan
+   immediately before it starts, not in advance, so the plan is written against the code that
+   exists at that moment (P4's was written 2026-10-08, the day its round started — item 0d).
 1. AI auto-split v2 COMPLETED 2026-09-26 — plan: docs/superpowers/plans/2026-09-26-split-v2.md, spec: docs/superpowers/specs/2026-09-26-split-v2-design.md.
 2. Embed backfill COMPLETED 2026-09-26 — plan: docs/superpowers/plans/2026-09-26-embed-backfill.md, ledger: .superpowers/sdd/2026-09-26-embed-backfill/progress.md.
    Real verification: DB embedded=74,310/74,310 (missing 0), Redis wait=0 failed=0 (re-running the CLI idempotently already recovered the last 15 stragglers).
@@ -320,3 +327,11 @@ docs commit; ledger `.superpowers/sdd/2026-10-06-maintenance-live/progress.md`):
   cleanup+getSession twice and tabs.query twice, so every test queues 2) applies to any future
   GET_SESSION-based handler test.
 - Verified (commands run, output read): extension `npx jest` **423/423 (46 suites)**, `npx tsc --noEmit` **0**, `npm run build` **OK**; `npx playwright test` **10/10** (9 existing specs + the new `archive.spec.ts`); `node scripts/check-english.mjs` **clean (229 files)** + the self-test passes. Backend and ai-service untouched.
+
+History of the 2026-10-08 P4 cross-session search round (P4 of the 5-feature roadmap; 6-task plan executed inline, one commit per task; decisions P4-D1–P4-D11 in `docs/decisions.md`, spec `docs/superpowers/specs/2026-10-08-cross-session-search-design.md`; commits `33ac248` (spec) + `32bf087` (plan), then `77d1b25`/`4130335`/`c9d76db`/`2dc9c69` per task, then the Task 6 code commit (e2e + repairs) and this docs commit; ledger `.superpowers/sdd/2026-10-08-cross-session-search/progress.md`):
+- **Task 1's measurement is the round's foundation**: four `EXPLAIN ANALYZE` runs against the live compose DB (`Tab` 78,167 rows, 78,031 embedded) — vector unfiltered **593.7ms**, vector + 7-day bound **27.3ms**, keyword **42.4ms**, keyword + 7-day bound **14.8ms**. The gate asked for `@@index([lastAccessedAt])` only if a time-filtered query were >2x *slower* and seq-scanned purely for the date bound; it is the opposite (the bound makes the query ~22x *faster* by pruning rows before the sort), so **no index and no migration were created** (P4-D8). The numbers ride here because the ledger itself is gitignored.
+- What shipped: backend `GET /search` with every filter optional (absent `sessionId` = all owned sessions, inclusive ISO `since`/`until` on `lastAccessedAt`, 400 when `since > until`, hits carry `sessionId`+`sessionName`, distance vector-only, LIMIT 10; `/sessions/:id/search` kept as a wrapper that forces its path id); extension `SEARCH` message + `SearchHit` + `apiClient.search`, the SearchBar scope switch and time range (a range sends `since = now - N` only; default scope = current session, default range = none), the session-name chip on cross-session hits, and `onReveal` switching the active session before the existing reveal flash (P4-D6). `ai-service/` untouched for the whole round.
+- The plan-gap the full suite caught (Tasks 4/5 verified jest+tsc only; the first Playwright run since then failed 3 specs): **Task 4's plan specified JSX and no CSS**. The controls stacked as block elements, `.search` min-content hit 136px, and a 400px window scrolled to 444px (client 385) — the responsive specs that had been green for weeks failed, i.e. the regression alarm doing its job. Repairs: `flex-wrap` on `.topbar` inside the `max-width: 720px` query (one row needs ~482px; below that the meta cluster wraps to its own line), a one-row `.search-controls` flex, a filled pressed state for the scope toggle (`aria-pressed` was styled nowhere — pinned by a new sheet test in `styles.test.ts`), and the magnifier anchored to the input's own center instead of `top: 50%` of the now-taller `.search` box (verified once in a throwaway browser measurement, then deleted: input center 21.5 vs icon center 21). `palette.spec.ts`'s bare `role('combobox')`/`role('option')` queries became ambiguous against the new time-filter select and were scoped to `.palette-input` / `.palette-list [role="option"]` — the same trap `App.test.tsx` had already documented in Task 4.
+- E2E rulings the spec earned by failing first: session **creation** order alone decides which session is active (`updatedAt` is written once at insert, sync never touches it, and the manager takes `sessions[0]`), so `Main` is created last and the spec pins the `h1` before the first search; the first search of a cold ai-service waits on the model load (the backend answered in milliseconds — proved by fetching from the service worker mid-run), so that one wait is 30s with the reason in a comment; the session-chip assertion is scoped inside its own `<li>` because all three hits render chips.
+- Mutation proofs: dropping `setActiveId` from `onReveal` fails the spec at the flash assertion (restored → green); deleting the pressed fill fails `styles.test.ts`; the responsive pins needed no separate mutation because the pre-fix failing run *was* the mutated state.
+- Verified (commands run, output read): extension `npx jest` **432/432 (46 suites)**, `npx tsc --noEmit` **0**, `npm run build` **OK**, `npx playwright test` **11/11** (10 existing specs + the new `search.spec.ts`); backend `npm test` **28/28**, `npm run test:e2e` **80/80**, `npx tsc --noEmit` **0**; `node scripts/check-english.mjs` **clean (230 files)** + `node scripts/check-english.test.mjs` all rules pass.
