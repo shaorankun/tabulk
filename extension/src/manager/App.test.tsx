@@ -518,6 +518,31 @@ test('clicking a cross-session search result switches the active session, then r
   });
 });
 
+test('clicking a hit from a session that was deleted meanwhile keeps the current session', async () => {
+  const ghost = { id: 'tghost', title: 'Ghost', url: 'https://ghost.example.com', sessionId: 'gone', sessionName: 'Deleted session' };
+  // GET_STATE lists only s1, and GET_SESSION fails for 'gone' - the exact shape of a search
+  // result whose session was deleted while the dropdown was still open.
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: mockState().data });
+    else if (msg.type === 'GET_SESSION')
+      cb?.(msg.sessionId === 'gone' ? { ok: false, error: 'session-not-found' } : { ok: true, data: session });
+    else if (msg.type === 'SEARCH') cb?.({ ok: true, data: [ghost] });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  const input = await screen.findByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'ghost' } });
+  fireEvent.click(await screen.findByText('Ghost'));
+  // The switch used to be unconditional: activeId went to the dead id, GET_SESSION failed,
+  // and `error` replaced the whole manager with ErrorState - the user lost the screen they
+  // were on because of a stale search row. The mock answers synchronously, so after one
+  // short wait the terminal state (bug or fix) has already rendered.
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.getByRole('heading', { name: 'Dev Task' })).toBeInTheDocument();
+  expect(screen.getByRole('searchbox')).toBeInTheDocument();
+});
+
 /**
  * The topbar has advertised a "Ctrl K" badge since 13dc0a6 with no handler behind it. These
  * make the badge true. Cmd on macOS reports the same physical chord as Ctrl, so both are

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import type { BackendSession, SearchHit } from '../shared/types';
+import type { UiToSw } from '../shared/protocol';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { errorMessage } from '../shared/i18n/errors';
 import { send } from './service';
@@ -7,6 +8,8 @@ import { send } from './service';
 type Status = 'idle' | 'searching' | 'done' | 'error';
 
 type Range = 'none' | '24h' | '7d' | '30d';
+
+type SearchMsg = Extract<UiToSw, { type: 'SEARCH' }>;
 
 const RANGE_MS = { '24h': 24 * 3600_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000 } as const;
 
@@ -28,7 +31,11 @@ export function SearchBar({
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
   const [failed, setFailed] = useState<Set<string>>(new Set());
-  const lastQ = useRef('');
+  // Key of the most recently *started* request (query + scope + range + session).
+  // A response is stale unless it still matches that key: keying on the query text
+  // alone let a scope/range toggle re-run the effect with the same q and have its
+  // response discarded, sticking the dropdown on "Searching…" forever.
+  const requestKey = useRef('');
   const { t } = useI18n();
 
   const favByUrl = useMemo(() => {
@@ -42,15 +49,17 @@ export function SearchBar({
   useEffect(() => {
     const value = q.trim();
     if (!value) {
-      lastQ.current = '';
+      requestKey.current = '';
       setStatus('idle');
       setResults([]);
       setError('');
       return;
     }
+    const key = `${value}|${scope}|${range}|${sessionId}`;
+    requestKey.current = key;
     const handle = window.setTimeout(() => {
       setStatus('searching');
-      const msg: { type: 'SEARCH'; q: string; sessionId?: string; since?: string } = {
+      const msg: SearchMsg = {
         type: 'SEARCH',
         q: value,
         ...(scope === 'all' ? {} : { sessionId }),
@@ -58,8 +67,7 @@ export function SearchBar({
       };
       send(msg)
         .then((res) => {
-          if (value === lastQ.current) return;
-          lastQ.current = value;
+          if (key !== requestKey.current) return;
           if (res.ok && res.data) {
             setResults(res.data as SearchHit[]);
             setStatus('done');
@@ -69,8 +77,7 @@ export function SearchBar({
           }
         })
         .catch(() => {
-          if (value === lastQ.current) return;
-          lastQ.current = value;
+          if (key !== requestKey.current) return;
           setError('search-failed');
           setStatus('error');
         });
@@ -89,7 +96,7 @@ export function SearchBar({
         onChange={(e) => setQ(e.target.value)}
       />
       <div className="search-controls">
-        <div className="search-scope" role="group" aria-label={t('search.aria')}>
+        <div className="search-scope" role="group" aria-label={t('search.scopeAria')}>
           <button
             type="button"
             aria-pressed={scope === 'session'}
@@ -134,7 +141,9 @@ export function SearchBar({
             const fav = favByUrl.get(r.url);
             const showImg = fav && !failed.has(r.url);
             return (
-              <li key={r.url}>
+              // r.id is the tab's primary key: unique across sessions, unlike the url
+            // (the same page can sit in two sessions - that is not a duplicate row).
+            <li key={r.id}>
                 {showImg ? (
                   <img
                     className="favicon"

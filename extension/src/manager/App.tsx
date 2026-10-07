@@ -296,7 +296,17 @@ export function App() {
                 session={session}
                 inputRef={searchRef}
                 onReveal={(tabId, fromSessionId) => {
-                  if (fromSessionId && fromSessionId !== activeId) setActiveId(fromSessionId);
+                  // A search result can outlive its session (deleted while the dropdown was
+                  // open): switching to a session that no longer exists makes GET_SESSION fail
+                  // and `error` replaces the whole manager with ErrorState. Only switch when
+                  // the target session is still in the list; the reveal below then no-ops.
+                  if (
+                    fromSessionId &&
+                    fromSessionId !== activeId &&
+                    state.sessions.some((s) => s.id === fromSessionId)
+                  ) {
+                    setActiveId(fromSessionId);
+                  }
                   setReveal({ tabId, at: Date.now() });
                 }}
               />

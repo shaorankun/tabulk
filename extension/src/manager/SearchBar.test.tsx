@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { SearchBar } from './SearchBar';
 import { translate } from '../shared/i18n/translate';
 
@@ -200,4 +200,47 @@ test('a cross-session result shows its session chip and its click calls onReveal
   expect(screen.getByText('Research')).toHaveClass('search-session');
   fireEvent.click(screen.getByText('Wiki'));
   expect(onReveal).toHaveBeenCalledWith('t9', 's2');
+});
+
+test('toggling the scope after results re-runs the search and applies the new response', async () => {
+  // The guard used to compare the query text only, so re-running the effect with the
+  // same q (scope or range toggled after results exist) sent a second SEARCH whose
+  // response was then discarded as "stale" - the dropdown stuck on "Searching…" forever.
+  let n = 0;
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    void m;
+    n += 1;
+    cb?.({ ok: true, data: [{ id: `t${n}`, title: n === 1 ? 'First' : 'Second', url: 'https://x.test' }] });
+    return true;
+  });
+  render(<SearchBar sessionId="s1" />);
+  const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'git' } });
+  expect(await screen.findByText('First')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Tất cả phiên' }));
+  expect(await screen.findByText('Second')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveClass('done');
+});
+
+test('clearing the query while a response is in flight drops the late response', async () => {
+  // Same guard, other direction: a response for a query the user already cleared must
+  // not repaint the dropdown with results the input no longer asks for.
+  let respond: ((r: unknown) => void) | undefined;
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((_m: unknown, cb?: (r: unknown) => void) => {
+    respond = cb;
+    return true;
+  });
+  render(<SearchBar sessionId="s1" />);
+  const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'git' } });
+  await new Promise((r) => setTimeout(r, 300));
+  expect(respond).toBeDefined();
+  fireEvent.change(input, { target: { value: '' } });
+  await act(async () => {
+    respond!({ ok: true, data: [{ id: 'stale', title: 'Stale', url: 'https://stale.test' }] });
+  });
+  // act flushed the response chain synchronously: either it repainted the dropdown
+  // (bug: the cleared query was not enough to reject it) or it never did (fix).
+  expect(screen.queryByText('Stale')).not.toBeInTheDocument();
+  expect(document.querySelector('.search-status')).toBeNull();
 });
