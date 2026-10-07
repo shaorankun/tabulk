@@ -83,10 +83,14 @@ test('Ctrl+P opens the palette, a folded query finds the command, and focus move
     expect(await manager.locator('.palette-input').count()).toBe(0);
 
     // The palette claims the input from the Modal that just focused its own panel.
+    // `.palette-input`, not getByRole('combobox'): P4's time-filter <select> is a combobox too,
+    // so the bare role is ambiguous now (same repair App.test.tsx needed).
     await manager.keyboard.press('Control+P');
-    await expect(manager.getByRole('combobox')).toBeFocused();
+    await expect(manager.locator('.palette-input')).toBeFocused();
+    // Scoped to the palette's own list: P4's time-filter <select> contributes four <option>s of
+    // its own, so the bare role('option') counts them too (same trap as the combobox above).
     expect(
-      await manager.getByRole('option').count(),
+      await manager.locator('.palette-list [role="option"]').count(),
       'an empty query lists every action but the destructive one',
     ).toBeGreaterThan(5);
 
@@ -100,10 +104,10 @@ test('Ctrl+P opens the palette, a folded query finds the command, and focus move
     // the focus would land back on this row and the assertion below would fail.
     await manager.locator('.session-rail li button.rail-select').first().click();
     await manager.keyboard.press('Control+P');
-    await expect(manager.getByRole('combobox')).toBeFocused();
+    await expect(manager.locator('.palette-input')).toBeFocused();
     // Typed with no diacritics at all, and it still has to reach the accented catalog copy.
-    await manager.getByRole('combobox').fill('tim trong phien');
-    await expect(manager.getByRole('option')).toHaveCount(1);
+    await manager.locator('.palette-input').fill('tim trong phien');
+    await expect(manager.locator('.palette-list [role="option"]')).toHaveCount(1);
     await manager.keyboard.press('Enter');
     await expect(manager.locator('.palette-input')).toHaveCount(0);
     await expect(manager.locator('.topbar .search input')).toBeFocused();
@@ -112,9 +116,9 @@ test('Ctrl+P opens the palette, a folded query finds the command, and focus move
     // is therefore only findable through its keyword. One row, and it is that command.
     await manager.locator('.session-rail li button.rail-select').first().click();
     await manager.keyboard.press('Control+P');
-    await manager.getByRole('combobox').fill('cai dat');
-    await expect(manager.getByRole('option')).toHaveCount(1);
-    await expect(manager.getByRole('option').first()).toHaveText('Settings');
+    await manager.locator('.palette-input').fill('cai dat');
+    await expect(manager.locator('.palette-list [role="option"]')).toHaveCount(1);
+    await expect(manager.locator('.palette-list [role="option"]').first()).toHaveText('Settings');
     await manager.keyboard.press('Enter');
     // Exactly one dialog: the palette unmounted instead of stacking behind the settings one.
     await expect(manager.locator('.modal-title')).toHaveCount(1);
@@ -124,7 +128,7 @@ test('Ctrl+P opens the palette, a folded query finds the command, and focus move
     await manager.keyboard.press('Escape');
     await expect(manager.locator('.modal')).toHaveCount(0);
     await manager.keyboard.press('Control+P');
-    await expect(manager.getByRole('combobox')).toBeVisible();
+    await expect(manager.locator('.palette-input')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
   } finally {
