@@ -24,6 +24,10 @@ export type UiToSw =
   | { type: 'TAB_MOVE'; id: string; groupId: string }
   | { type: 'TAB_KEEP'; url: string; keep: boolean }
   | { type: 'TAB_CLOSE_KEEP'; url: string }
+  // Maintenance's live-duplicate block: close every extra copy of one exact url, keep the
+  // M3 keeper. Url, not id - same rationale as ACTIVATE_TAB, and TAB_CLOSE_KEEP already
+  // matches live tabs by url.
+  | { type: 'TAB_CLOSE_DUPES'; url: string }
   // Sent by URL, not by tab id: the id in the backend is a database id, not the one Chrome
   // assigned, so there is nothing to send but the url. The background matches it against the
   // live tabs and activates the winner.

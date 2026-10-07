@@ -6,7 +6,12 @@ import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
-import { runMaintenance } from '../shared/engine/maintenance';
+import {
+  runMaintenance,
+  toLiveTab,
+  pickKeeper,
+  type LiveTab,
+} from '../shared/engine/maintenance';
 import { syncBadge } from './badge';
 import { scheduleFlush } from './alarms';
 import {
@@ -453,6 +458,28 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         }
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: { closed: ids.length } };
+      }
+      case 'TAB_CLOSE_DUPES': {
+        const open = await chrome.tabs.query({});
+        const copies = open
+          .map(toLiveTab)
+          .filter((t): t is LiveTab => t !== null)
+          .filter((t) => t.url === msg.url);
+        let closed = 0;
+        if (copies.length >= 2) {
+          const keeper = pickKeeper(copies);
+          const toRemove = copies.filter((t) => t.id !== keeper.id).map((t) => t.id);
+          closed = toRemove.length;
+          try {
+            await chrome.tabs.remove(toRemove);
+          } catch {
+            // a copy closed itself between query and remove - count what we tried, like TAB_CLOSE_KEEP
+          }
+        }
+        // Same refresh chain TAB_DELETE uses: the App listener sees sessionTouchedAt and
+        // refetches, which reruns the sweep and drops this cluster from the open panel.
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        return { ok: true, data: { closed } };
       }
       case 'GROUP_SPLIT': {
         const token = await getToken();

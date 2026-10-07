@@ -797,3 +797,45 @@ test('GET_SESSION stores a maintenanceReport in storage.local', async () => {
   });
   expect(typeof stored.maintenanceReport.generatedAt).toBe('number');
 });
+
+test('TAB_CLOSE_DUPES: keeps the active copy even when it is older, closes the rest (M3)', async () => {
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
+    { id: 1, url: 'https://same.com', active: false, lastAccessed: 999, windowId: 1, groupId: -1 },
+    { id: 2, url: 'https://same.com', active: true, lastAccessed: 1, windowId: 1, groupId: -1 },
+    { id: 3, url: 'https://other.com', active: true, lastAccessed: 50, windowId: 1, groupId: -1 },
+  ]);
+  (chrome.tabs.remove as jest.Mock).mockClear();
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+  expect(res).toEqual({ ok: true, data: { closed: 1 } });
+  expect(chrome.tabs.remove).toHaveBeenCalledWith([1]);
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
+test('TAB_CLOSE_DUPES with fewer than two copies closes nothing but still refreshes', async () => {
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
+    { id: 1, url: 'https://same.com', active: true, lastAccessed: 1, windowId: 1, groupId: -1 },
+  ]);
+  (chrome.tabs.remove as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+  expect(res).toEqual({ ok: true, data: { closed: 0 } });
+  expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
+test('TAB_CLOSE_DUPES: tabs.remove rejecting still answers ok and still touches the session', async () => {
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
+    { id: 1, url: 'https://same.com', active: false, lastAccessed: 1, windowId: 1, groupId: -1 },
+    { id: 2, url: 'https://same.com', active: false, lastAccessed: 2, windowId: 1, groupId: -1 },
+  ]);
+  (chrome.tabs.remove as jest.Mock).mockClear().mockRejectedValueOnce(new Error('gone'));
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+  expect(res.ok).toBe(true);
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
