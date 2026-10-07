@@ -17,6 +17,7 @@ describe('Search (e2e)', () => {
   let oldTabId: string;
   let nullAccessedTabId: string;
   let keywordSessionId: string;
+  let grpCId: string;
   const uid = Date.now();
 
   // Mock AI service /embed - no need for ai-service to be running
@@ -133,6 +134,7 @@ describe('Search (e2e)', () => {
       .post(`/sessions/${keywordSessionId}/groups`)
       .set('Authorization', `Bearer ${token}`)
       .send({ name: 'G3' });
+    grpCId = grpC.body.id;
 
     await prisma.tab.create({
       data: {
@@ -201,6 +203,20 @@ describe('Search (e2e)', () => {
     expect(typeof res.body[0].distance).toBe('number');
   });
 
+  it('GET /search unscoped never returns another user\'s tabs', async () => {
+    // The `s."userId" = userId` filter is the ONLY thing standing between an unscoped
+    // query and every other user's tab history, so the absence is asserted directly:
+    // all seeded rows belong to the `token` user.
+    const res = await request(app.getHttpServer())
+      .get('/search')
+      .set('Authorization', `Bearer ${otherToken}`)
+      .query({ q: 'youtube' })
+      .expect(200);
+
+    expect(res.body).toHaveLength(0);
+    expect(res.body).not.toContainEqual(expect.objectContaining({ title: 'YouTube' }));
+  });
+
   it('GET /search with since excludes stale and never-accessed rows', async () => {
     const res = await request(app.getHttpServer())
       .get('/search')
@@ -221,6 +237,19 @@ describe('Search (e2e)', () => {
         since: new Date(Date.now() - 400 * 86_400_000).toISOString(),
         until: new Date(Date.now() - 30 * 86_400_000).toISOString(),
       })
+      .expect(200);
+
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0]).toMatchObject({ title: 'Old research', sessionName: 'Search B', sessionId: sessionBId });
+  });
+
+  it('GET /search with until alone applies only the upper bound (no implicit since)', async () => {
+    // The untilClause must be independent of sinceClause: with no lower bound the recent
+    // row and the never-accessed row are excluded purely by the upper bound.
+    const res = await request(app.getHttpServer())
+      .get('/search')
+      .set('Authorization', `Bearer ${token}`)
+      .query({ q: 'youtube', until: new Date(Date.now() - 30 * 86_400_000).toISOString() })
       .expect(200);
 
     expect(res.body).toHaveLength(1);
@@ -273,5 +302,30 @@ describe('Search (e2e)', () => {
       sessionId: keywordSessionId,
     });
     expect(res.body[0].distance).toBeUndefined();
+  });
+
+  it('keyword fallback orders most-recently-accessed first, never-accessed last', async () => {
+    // A second matching row in the keyword-only session: 40 days old, so it must come
+    // BEFORE the existing row (null lastAccessedAt -> NULLS LAST). createdAt order would
+    // put the newly seeded row last, so this pins both halves of the ORDER BY.
+    await prisma.tab.create({
+      data: {
+        title: 'Old pending row',
+        url: 'https://pending-older.example.net',
+        groupId: grpCId,
+        lastAccessedAt: new Date(Date.now() - 40 * 86_400_000),
+      },
+    });
+
+    const res = await request(app.getHttpServer())
+      .get('/search')
+      .set('Authorization', `Bearer ${token}`)
+      .query({ q: 'pending', sessionId: keywordSessionId })
+      .expect(200);
+
+    expect(res.body.map((r: { title: string }) => r.title)).toEqual([
+      'Old pending row',
+      'Keyboard-only tab',
+    ]);
   });
 });

@@ -87,8 +87,10 @@ export class SearchService {
         AND (LOWER(t.title) ILIKE ${pattern} OR LOWER(t.url) ILIKE ${pattern})
         ${sinceClause}
         ${untilClause}
-      ORDER BY t."createdAt" ASC
-      LIMIT 10
+        -- the fallback answers "what was I reading": most recent first,
+        -- never-accessed rows last (they only carry createdAt as a proxy)
+        ORDER BY t."lastAccessedAt" DESC NULLS LAST
+        LIMIT 10
     `;
   }
 }
