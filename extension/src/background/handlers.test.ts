@@ -896,3 +896,188 @@ test('the live query failing still writes a row-only report (P3 behaviour never 
   expect(stored.maintenanceReport.liveDuplicates).toEqual([]);
   expect(stored.maintenanceReport.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
 });
+
+const staleSession = (url: string) => ({
+  id: 's1',
+  name: 'S1',
+  updatedAt: 0,
+  groups: [{ id: 'g', name: 'G', tabs: [{
+    id: 't1',
+    title: 'Old tab',
+    url,
+    groupId: 'g1',
+    lastAccessedAt: new Date(Date.now() - 60 * 86_400_000).toISOString(),
+  }] }],
+});
+
+const liveTab = (id: number, url: string, over: Record<string, unknown> = {}) => ({
+  id, url, title: `Live ${id}`, active: false, lastAccessed: 1,
+  windowId: 1, groupId: -1, ...over,
+});
+
+/**
+ * Queue BOTH of GET_SESSION's getSession calls (its own response and the sweep's
+ * re-fetch) with the same payload - one Once would let the sweep see the factory
+ * default (no stale rows) and the archive stage would never run.
+ */
+function queueStaleSession(client: { getSession: unknown }, url: string) {
+  const s = staleSession(url);
+  (client.getSession as jest.Mock).mockResolvedValueOnce(s).mockResolvedValueOnce(s);
+}
+
+/** Fresh chrome.tabGroups stub: no jest-chrome defaults, no leftover Once queues. */
+function stubTabGroups() {
+  const tg: Record<string, jest.Mock> = {};
+  (chrome as any).tabGroups = tg;
+  tg.update = jest.fn().mockResolvedValue({});
+  tg.get = jest.fn();
+  return tg;
+}
+
+function stubTabsGroup() {
+  const group = jest.fn().mockResolvedValue(7);
+  (chrome.tabs as any).group = group;
+  const ungroup = jest.fn();
+  (chrome.tabs as any).ungroup = ungroup;
+  return { group, ungroup };
+}
+
+test('auto-archive: an ungrouped stale copy is grouped, titled Archived, and the row leaves the list (M2)', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  const tg = stubTabGroups();
+  const { group } = stubTabsGroup();
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  queueStaleSession(client, 'https://old.example.com');
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([liveTab(42, 'https://old.example.com')]);
+
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  // Official docs: windowId is options.createProperties.windowId, not top-level.
+  expect(group).toHaveBeenCalledWith({ tabIds: [42], createProperties: { windowId: 1 } });
+  expect(tg.update).toHaveBeenCalledWith(7, { title: 'Archived' });
+  const stored = await chrome.storage.local.get('maintenanceReport');
+  expect(stored.maintenanceReport.staleTabs).toEqual([]);
+});
+
+test('a stale copy the user grouped under Work is never touched: the row stays listed (Review Focus 2)', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  const tg = stubTabGroups();
+  tg.get = jest.fn().mockResolvedValue({ id: 5, title: 'Work' });
+  const { group } = stubTabsGroup();
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  queueStaleSession(client, 'https://old.example.com');
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    liveTab(42, 'https://old.example.com', { groupId: 5 }),
+  ]);
+
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(tg.get).toHaveBeenCalledWith(5);
+  expect(group).not.toHaveBeenCalled();
+  const stored = await chrome.storage.local.get('maintenanceReport');
+  expect(stored.maintenanceReport.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
+});
+
+test('tabGroups.get failing lists the row: unknown is never read as Archived (Review Focus 2)', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  const tg = stubTabGroups();
+  tg.get = jest.fn().mockRejectedValue(new Error('nope'));
+  const { group } = stubTabsGroup();
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  queueStaleSession(client, 'https://old.example.com');
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    liveTab(44, 'https://old.example.com', { groupId: 7 }),
+  ]);
+
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  // Resolution must be ATTEMPTED - without this the test would pass against code
+  // that never talks to tabGroups at all (listed is what old code does anyway).
+  expect(tg.get).toHaveBeenCalledWith(7);
+  expect(group).not.toHaveBeenCalled();
+  const stored = await chrome.storage.local.get('maintenanceReport');
+  expect(stored.maintenanceReport.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
+});
+
+test('tabGroups.update failing rolls the copies back out and the row stays listed (M7, Review Focus 1)', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  const tg = stubTabGroups();
+  tg.update = jest.fn().mockRejectedValue(new Error('title refused'));
+  const { group, ungroup } = stubTabsGroup();
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  queueStaleSession(client, 'https://old.example.com');
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([liveTab(42, 'https://old.example.com')]);
+
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(group).toHaveBeenCalledWith({ tabIds: [42], createProperties: { windowId: 1 } });
+  expect(ungroup).toHaveBeenCalledWith([42]);
+  const stored = await chrome.storage.local.get('maintenanceReport');
+  expect(stored.maintenanceReport.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
+});
+
+test('a copy already inside the Archived group counts as handled: row gone, nothing grouped', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  const tg = stubTabGroups();
+  tg.get = jest.fn().mockResolvedValue({ id: 9, title: 'Archived' });
+  const { group } = stubTabsGroup();
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  queueStaleSession(client, 'https://old.example.com');
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    liveTab(43, 'https://old.example.com', { groupId: 9 }),
+  ]);
+
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(group).not.toHaveBeenCalled();
+  const stored = await chrome.storage.local.get('maintenanceReport');
+  expect(stored.maintenanceReport.staleTabs).toEqual([]);
+});
+
+test('autoArchiveStale off: no group/title calls at all, every stale row stays (Review Focus 5)', async () => {
+  await chrome.storage.sync.set({ settings: { autoArchiveStale: false } });
+  try {
+    await chrome.storage.local.remove('maintenanceReport');
+    const tg = stubTabGroups();
+    tg.get = jest.fn().mockResolvedValue({ id: 5, title: 'Work' });
+    const { group } = stubTabsGroup();
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    queueStaleSession(client, 'https://old.example.com');
+    // The copy IS grouped: without the settings guard tabGroups.get would fire here,
+    // which is exactly the regression this test exists to catch.
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      liveTab(42, 'https://old.example.com', { groupId: 5 }),
+    ]);
+
+    const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+    expect(res.ok).toBe(true);
+    expect(tg.get).not.toHaveBeenCalled();
+    expect(group).not.toHaveBeenCalled();
+    const stored = await chrome.storage.local.get('maintenanceReport');
+    expect(stored.maintenanceReport.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
+  } finally {
+    await chrome.storage.sync.remove('settings');
+  }
+});
+
+test('stale copies in two windows are grouped per window, one Archived group each', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  const tg = stubTabGroups();
+  const { group } = stubTabsGroup();
+  group.mockReset().mockResolvedValueOnce(7).mockResolvedValueOnce(8);
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  queueStaleSession(client, 'https://old.example.com');
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    liveTab(1, 'https://old.example.com', { windowId: 1 }),
+    liveTab(2, 'https://old.example.com', { windowId: 2 }),
+  ]);
+
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(group).toHaveBeenNthCalledWith(1, { tabIds: [1], createProperties: { windowId: 1 } });
+  expect(group).toHaveBeenNthCalledWith(2, { tabIds: [2], createProperties: { windowId: 2 } });
+  expect(tg.update).toHaveBeenNthCalledWith(1, 7, { title: 'Archived' });
+  expect(tg.update).toHaveBeenNthCalledWith(2, 8, { title: 'Archived' });
+  const stored = await chrome.storage.local.get('maintenanceReport');
+  expect(stored.maintenanceReport.staleTabs).toEqual([]);
+});

@@ -11,10 +11,14 @@ import {
   toLiveTab,
   pickKeeper,
   clusterLiveDuplicates,
+  planStaleArchive,
+  ARCHIVED_GROUP_TITLE,
+  TAB_GROUP_ID_NONE,
   type LiveTab,
   type LiveDuplicateCluster,
+  type ArchivePlan,
 } from '../shared/engine/maintenance';
-import type { Settings } from '../shared/types';
+import type { BackendTab, Settings } from '../shared/types';
 import { syncBadge } from './badge';
 import { scheduleFlush } from './alarms';
 import {
@@ -85,6 +89,54 @@ async function cleanupSession(token: string, client: ApiClient, session: { group
 }
 
 /**
+ * Group every entry's copies into the per-window `Archived` group: one group per window
+ * per run (the run-local Map is the cache), created through tabs.group - chrome.tabGroups
+ * has no create method (P2b) - and titled through tabGroups.update. A failed title write
+ * ungroups what it just grouped so no half-created untitled group survives, and the row
+ * comes back in failedRows (M7) instead of vanishing from the panel.
+ */
+async function executeArchivePlan(
+  entries: ArchivePlan['archive'],
+): Promise<BackendTab[]> {
+  const failed: BackendTab[] = [];
+  const windowArchivedId = new Map<number, number>();
+  for (const entry of entries) {
+    const byWindow = new Map<number, number[]>();
+    for (const t of entry.tabs) {
+      const ids = byWindow.get(t.windowId);
+      if (ids) ids.push(t.id);
+      else byWindow.set(t.windowId, [t.id]);
+    }
+    let entryFailed = false;
+    for (const [windowId, ids] of byWindow) {
+      try {
+        const cached = windowArchivedId.get(windowId);
+        if (cached !== undefined) {
+          await chrome.tabs.group({ tabIds: ids, groupId: cached });
+          continue;
+        }
+        const groupId = await chrome.tabs.group({ tabIds: ids, createProperties: { windowId } });
+        try {
+          await chrome.tabGroups.update(groupId, { title: ARCHIVED_GROUP_TITLE });
+        } catch (titleError) {
+          try {
+            await chrome.tabs.ungroup(ids);
+          } catch {
+            // best effort: the copies may already be gone
+          }
+          throw titleError;
+        }
+        windowArchivedId.set(windowId, groupId);
+      } catch {
+        entryFailed = true;
+      }
+    }
+    if (entryFailed) failed.push(entry.row);
+  }
+  return failed;
+}
+
+/**
  * Re-fetch the session after cleanup/sync and store the maintenance report.
  * Best-effort on purpose: a failed sweep must never change the handler's
  * response, so the previous report simply stays until the next pass.
@@ -100,16 +152,44 @@ async function sweepAndStoreReport(
   try {
     const fresh = await client.getSession(token, sessionId);
     const rowReport = runMaintenance(fresh.groups, settings.staleThresholdDays ?? 30);
-    let liveDuplicates: LiveDuplicateCluster[] = [];
+    let live: LiveTab[] = [];
     try {
-      const live = (await chrome.tabs.query({}))
+      live = (await chrome.tabs.query({}))
         .map(toLiveTab)
         .filter((t): t is LiveTab => t !== null);
-      liveDuplicates = clusterLiveDuplicates(live);
     } catch {
       // no live view: the row-only report below still gets written
     }
-    await chrome.storage.local.set({ maintenanceReport: { ...rowReport, liveDuplicates } });
+    const liveDuplicates = clusterLiveDuplicates(live);
+
+    let staleTabs = rowReport.staleTabs;
+    if (rowReport.staleTabs.length > 0) {
+      const staleUrls = new Set(rowReport.staleTabs.map((t) => t.url));
+      const titles = new Map<number, string | undefined>();
+      if (settings.autoArchiveStale) {
+        const grouped = new Set(
+          live
+            .filter((t) => staleUrls.has(t.url) && t.groupId !== TAB_GROUP_ID_NONE)
+            .map((t) => t.groupId),
+        );
+        for (const id of grouped) {
+          try {
+            titles.set(id, (await chrome.tabGroups.get(id)).title);
+          } catch {
+            titles.set(id, undefined); // unknown: the plan lists the row instead of archiving
+          }
+        }
+      }
+      const plan = planStaleArchive(
+        rowReport.staleTabs, live, titles, settings.autoArchiveStale,
+      );
+      const failedRows = plan.archive.length ? await executeArchivePlan(plan.archive) : [];
+      staleTabs = [...plan.listed, ...failedRows];
+    }
+
+    await chrome.storage.local.set({
+      maintenanceReport: { ...rowReport, staleTabs, liveDuplicates },
+    });
   } catch {
     // keep the previous report
   }
