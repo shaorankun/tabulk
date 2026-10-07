@@ -1637,16 +1637,16 @@ git diff --stat -- ../backend ../ai-service   -> must print nothing
 
 ---
 
-## Outcome (filled in by Task 9)
+## Outcome (executed 2026-10-06)
 
 | Task | Commit | Result |
 |---|---|---|
-| 1 | `feat(extension): cluster live tabs by exact URL (LiveTab, pickKeeper)` | |
-| 2 | `feat(extension): plan stale auto-archive, never touching user groups` | |
-| 3 | `feat(extension): autoArchiveStale setting, default on` | |
-| 4 | `feat(extension): TAB_CLOSE_DUPES keeps the keeper and closes the copies` | |
-| 5 | `feat(extension): the sweep reports live open duplicates` | |
-| 6 | `feat(extension): the sweep archives stale ungrouped tabs into Archived` | |
-| 7 | `feat(extension): live-duplicate block in the maintenance panel` | |
-| 8 | `test(e2e): live-duplicate close and auto-archive in a real browser` | |
-| 9 | `docs(maintenance): record the live-duplicates + auto-archive round` | |
+| 1 | `feat(extension): cluster live tabs by exact URL (LiveTab, pickKeeper)` | jest 395/395; mutation (active-branch removal) caught 2 tests; ruling: plan test input corrected |
+| 2 | `feat(extension): plan stale auto-archive, never touching user groups` | jest 403/403; mutation (ungrouped `===` -> `!==`) caught 5 tests |
+| 3 | `feat(extension): autoArchiveStale setting, default on` | jest 407/407; mutation (default false) caught 2 (the M4 pin) |
+| 4 | `feat(extension): TAB_CLOSE_DUPES keeps the keeper and closes the copies` | jest 410/410; mutation (`pickKeeper` -> `copies[0]`) caught 1 |
+| 5 | `feat(extension): the sweep reports live open duplicates` | jest 412/412; mutation (cluster -> `[]`) caught 1; 3 rulings (apiClientFor is a factory, reject-once eaten by cleanupSession + `toHaveBeenCalledTimes(2)`, queue 1 -> 2 for the two GET_SESSION flows) |
+| 6 | `feat(extension): the sweep archives stale ungrouped tabs into Archived` | jest 419/419; both mutations caught (`failed.push` removal, `autoArchiveStale` guard removal); ruling: `tabs.group` wants `createProperties.windowId`, not top-level (official docs + @types, tsc TS2769) |
+| 7 | `feat(extension): live-duplicate block in the maintenance panel` | jest 423/423; both mutations caught (`?? []`, ternary live-guard); ruling: live-only report keeps exactly 1 empty (the stale one) |
+| 8 | `test(e2e): live-duplicate close and auto-archive in a real browser` | playwright 10/10 (full suite); mutation (`autoArchiveStale: false`) fails at the Archived poll; 2 rulings (@IsUrl `require_tld` -> `https://example.com/arch-*`, report assertion suffix) |
+| 9 | `docs(maintenance): record the live-duplicates + auto-archive round` | this commit: AGENTS.md History block + Owed 0c + Outcome table; final chain jest 423/423 + tsc 0 + build OK + playwright 10/10 + guard clean 229 + self-test |

@@ -124,10 +124,10 @@ History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a
 - New backlog at the time: the BullMQ failed list had 156 old jobs (embed 401) + ~74k tabs awaiting backfill → **resolved by the separate backfill plan, Owed item 2** (embedded 74,310/74,310, wait=0 failed=0).
 
 ## Owed / not done yet (priority order)
-(The most recent round of work is the 2026-10-06 P3 tab-age round (item 0b below); its History
-block is the last one in this file. The open things are number 3 - a deliberate non-goal rather
-than an oversight - and the two specced-but-unplanned roadmap items P4 and P5. Item 6, the old
-Playwright flake, is closed; its evidence stays below as the regression alarm it now is.)
+(The most recent round of work is the 2026-10-06 maintenance-live round (item 0c below); its
+History block is the last one in this file. The open things are number 3 - a deliberate non-goal
+rather than an oversight - and the two specced-but-unplanned roadmap items P4 and P5. Item 6,
+the old Playwright flake, is closed; its evidence stays below as the regression alarm it now is.)
 0. **P1 of the 5-feature roadmap COMPLETED 2026-10-01** — the Command Palette round (`Ctrl/Cmd+P`).
    Plan: docs/superpowers/plans/2026-10-01-command-palette.md (read its Outcome table first), ledger:
    .superpowers/sdd/2026-10-01-command-palette/progress.md.
@@ -137,6 +137,14 @@ Playwright flake, is closed; its evidence stays below as the regression alarm it
    Commits: `4cd4ee6` (docs), then one per task `eee9a85`/`c42c2c8`/`9b84228`/`2005507`/`768b62e`/
    `0177562`/`7858cbb`/`d428a1d`, then `a635c46` (narrow-window fix) + `86315db` (Task 9) and the
    closing docs commit. Touched `backend/` (two columns, DTO, sync service) and `extension/`;
+   `ai-service/` untouched.
+0c. **2026-10-06 maintenance-live COMPLETED** — the live half of P3: open-duplicate detection on
+   the sweep + stale auto-archive into a Chrome group titled `Archived`, `TAB_CLOSE_DUPES`, and a
+   live block in the maintenance panel. Plan: docs/superpowers/plans/2026-10-06-maintenance-live.md,
+   spec: docs/superpowers/specs/2026-10-06-maintenance-live-design.md, decisions M1-M7, ledger:
+   .superpowers/sdd/2026-10-06-maintenance-live/progress.md. Commits: `9b83735` (spec) + `d8bb527`
+   (plan, M7), then one per task `a5c1371`/`973ea97`/`9e268e1`/`8da9495`/`068daf0`/`6a2ab75`/
+   `3984ad4`/`7ea8ef3`, then the closing docs commit. `extension/` plus docs; `backend/` and
    `ai-service/` untouched.
 5. **P2 of the 5-feature roadmap COMPLETED 2026-10-02** — the Chrome tab-group colour round.
    Plan: docs/superpowers/plans/2026-10-02-chrome-tab-groups.md, ledger:
@@ -258,3 +266,57 @@ History of the 2026-10-06 P3 tab-age round (P3 of the 5-feature roadmap; 9-task 
 - Two plan deviations carried to review: Tasks 7 and 8 wrote **Vietnamese** translations for the 17 new catalog keys (counted with `node`, not by reading the spec's list) although the plan specified `vi === en` (house style since the i18n round keeps the English term inside the Vietnamese label - e.g. `maintenance.title`'s vi value ends with the English word `Maintenance` in parentheses), and the panel renders `lastAccessedAt` as locale-independent `YYYY-MM-DD` (now P3-D7). `settings.spec.ts` also broke the plan's Task-8 select count, and the plan's own file path for styles was wrong twice (`extension/src/manager/styles.css` -> `extension/src/styles.css`, fixed in the closing docs commit).
 - Chrome-docs check closed out at Task 9 (the claim in the roadmap said "verified in the official Chrome docs before the handler is written", which had not actually happened): the `tabs` reference confirms `Tab.lastAccessed` is milliseconds since epoch, **Chrome 121+**. An older browser therefore has no value at all, and the capture's Task 6 test already pins that case - `lastAccessedAt` is omitted, and null means "unknown, not old" in the sweep. The roadmap sentence was rewritten to record what is true instead of what was intended.
 - Verified (commands run, output read): extension `npx jest` **388/388 (46 suites)**, `npx tsc --noEmit` **0**, `npm run build` **OK**; `npx playwright test` **9/9** (8 existing specs + the new `maintenance.spec.ts`, full suite after the fixes); backend `npm test` **28/28**, `npm run test:e2e` **73/73**, `npx tsc --noEmit` **0**; `node scripts/check-english.mjs` **clean (228 files)** + `check-english.test.mjs` all rules pass. `ai-service/` was not touched and was not run.
+
+History of the 2026-10-06 maintenance-live round (the live half of P3; 9-task plan executed
+inline, TDD per task; decisions in `docs/decisions.md` M1-M7 recorded with the spec; commits
+`9b83735` (spec M1-M6) + `d8bb527` (plan, M7) as the docs base, then one per task
+`a5c1371`/`973ea97`/`9e268e1`/`8da9495`/`068daf0`/`6a2ab75`/`3984ad4`/`7ea8ef3`, then the closing
+docs commit; ledger `.superpowers/sdd/2026-10-06-maintenance-live/progress.md`):
+- Skills: `executing-plans` (inline) + `test-driven-development` (RED -> GREEN -> mutation -> commit
+  per task, all 9), `verification-before-completion` (every count read from output),
+  `chrome-extensions` (the `tabs.group` options shape checked against the official docs after tsc
+  rejected the plan's call), `systematic-debugging` (Task 8's 400 from the sync DTO, then the
+  report-poll timeout diagnosed with a sentinel dump).
+- What shipped (M1-M7): the sweep's report gains `liveDuplicates` (clusters of same-exact-URL tabs
+  currently open, keeper = the most active one, built at report time - not from the stored
+  duplicate rows) and a stale list that now splits `listed` (rows with no ungrouped live copy) from
+  rows that were archived. With `autoArchiveStale` (new setting, default on, M3) the sweep reads
+  each tab's Chrome group once, and only a stale row with an *ungrouped* live copy is archived:
+  `chrome.tabs.group({ tabIds, createProperties: { windowId } })`, then the group is titled
+  `Archived` (M7). The panel gains a live block - keeper badge + `Close extras` per cluster, sent
+  as `TAB_CLOSE_DUPES` (closes the copies, keeps the keeper, M6) - and an old-report fallback
+  (`?? []`). `ai-service/` untouched.
+- Four plan bugs caught by execution, each a ledger ruling:
+  1. Task 6 passed `windowId` **top-level** to `chrome.tabs.group`; the official docs and
+     `@types/chrome` both put it at `options.createProperties.windowId` - tsc rejected the call
+     (TS2769) before any test ran (the fixtures asserted `{ tabIds, windowId }`, so the whole
+     stage was pinned to the wrong shape).
+  2. Task 7 asserted **zero** `.maintenance-empty` for a live-only report, but the stale section's
+     own "no stale tabs" empty is correct when the report has none and the plan's GREEN left that
+     section untouched - the plan test could never pass against the plan implementation. Narrowed
+     to exactly one remaining empty, with the `liveDuplicates.length` guard in the duplicates
+     ternary as the mutation pin (its removal kills all three live-block tests).
+  3. Task 8 seeded backend rows with `http://localhost:3000/...` URLs; the sync DTO is `@IsUrl()`
+     with class-validator's default `require_tld`, so every row returned 400 "must be a URL
+     address" (reproduced with a raw probe before any browser opened). Switched to
+     `https://example.com/arch-*` - the restore.spec FIXTURE precedent: a real TLD, and actually
+     navigable, which no loopback candidate with a TLD-free host could guarantee offline-free.
+  4. The same plan's report assertion (`staleTabs[0].url.endsWith('/ghost-row')`) was written for
+     that localhost URL and went silently false after the fix; a one-off sentinel poll (return the
+     report as JSON, compare against a sentinel string) dumped the real report - which was
+     otherwise correct (staleTabs=[Ghost row], liveDuplicates=1) - and the suffix was updated to
+     `/arch-ghost-row`.
+- Mutation proofs actually run: Task 6's `failed.push` removal (the M7 pin) and the
+  `autoArchiveStale` guard removal (Review Focus 5) each failed 1 unit test; Task 7's `?? []`
+  removal (TypeError on the old-report test) and the ternary-guard removal (3 tests); Task 8's
+  `autoArchiveStale: false` in `DEFAULT_SETTINGS` fails `e2e/archive.spec.ts` at the
+  Archived-group poll, restored and rebuilt green. Every assertion in the new E2E reads the real
+  browser (real `tabGroups`, real tabs, real `storage.local`); only the two backend rows are
+  planted, via the sync endpoint.
+- Environment notes: Docker Desktop was fully down at the start of Task 8 (engine not running -
+  the per-user install path, `$env:LocalAppData\Programs\DockerDesktop\Docker Desktop.exe`);
+  started, and the compose stack came back up with port 3000 answering. The session's own new
+  lib-style conventions held - the mock-queue discovery of Tasks 5/6 (GET_SESSION runs
+  cleanup+getSession twice and tabs.query twice, so every test queues 2) applies to any future
+  GET_SESSION-based handler test.
+- Verified (commands run, output read): extension `npx jest` **423/423 (46 suites)**, `npx tsc --noEmit` **0**, `npm run build` **OK**; `npx playwright test` **10/10** (9 existing specs + the new `archive.spec.ts`); `node scripts/check-english.mjs` **clean (229 files)** + the self-test passes. Backend and ai-service untouched.
