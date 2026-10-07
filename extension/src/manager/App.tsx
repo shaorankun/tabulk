@@ -295,7 +295,10 @@ export function App() {
                 sessionId={activeId}
                 session={session}
                 inputRef={searchRef}
-                onReveal={(tabId) => setReveal({ tabId, at: Date.now() })}
+                onReveal={(tabId, fromSessionId) => {
+                  if (fromSessionId && fromSessionId !== activeId) setActiveId(fromSessionId);
+                  setReveal({ tabId, at: Date.now() });
+                }}
               />
             ) : null}
           </div>

@@ -472,6 +472,52 @@ test('a tab whose url is in keepUrls → the toggle renders already on (aria-pre
   expect(screen.getAllByRole('button', { name: /đóng.*giữ/i })).toHaveLength(1);
 });
 
+test('clicking a cross-session search result switches the active session, then reveals the row', async () => {
+  const redirect = {
+    id: 'tb',
+    title: 'Wiki',
+    url: 'https://wiki.example.com',
+    sessionId: 's2',
+    sessionName: 'Research',
+  };
+  const sessionB = {
+    id: 's2',
+    name: 'Research',
+    updatedAt: 1758412800000,
+    groups: [
+      {
+        id: 'g2',
+        name: 'Reading',
+        tabs: [{ id: 'tb', title: 'Wiki', url: 'https://wiki.example.com', groupId: 'g2' }],
+      },
+    ],
+  };
+  // GET_SESSION answers per requested id: s1 keeps the Dev Task header until the
+  // click really switches activeId to s2. Returning sessionB for every id would
+  // show Research from the first fetch, making the switch assertion vacuous.
+  // The header is queried as a heading because the rail's own "Research" label
+  // makes findByText('Research') ambiguous (2 matches, guaranteed).
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: msg.sessionId === 's2' ? sessionB : session });
+    else if (msg.type === 'SEARCH') cb?.({ ok: true, data: [redirect] });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  const input = await screen.findByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'wiki' } });
+  fireEvent.click(await screen.findByText('Wiki'));
+
+  // The session switched: the detail header now shows the target session's name.
+  await screen.findByRole('heading', { name: 'Research' });
+  // The reveal fired on the arrived session: the owning group auto-expanded and the row flashed.
+  await waitFor(() => {
+    const row = document.querySelector('[data-tab-id="tb"]');
+    expect(row?.closest('.tab-row')?.classList.contains('flash')).toBe(true);
+  });
+});
+
 /**
  * The topbar has advertised a "Ctrl K" badge since 13dc0a6 with no handler behind it. These
  * make the badge true. Cmd on macOS reports the same physical chord as Ctrl, so both are
