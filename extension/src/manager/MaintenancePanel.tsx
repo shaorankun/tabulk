@@ -28,6 +28,17 @@ export function MaintenancePanel({
     void Promise.all(ids.map((id) => send({ type: 'TAB_DELETE', id }))).then(onRefresh);
   };
 
+  // Live duplicates are closed by exact url (TAB_CLOSE_DUPES); the handler writes
+  // sessionTouchedAt and the existing App listener refetches, so onRefresh here is the
+  // same belt-and-braces TAB_DELETE already does - not a second refetch chain.
+  const closeExtras = (url: string) => {
+    void send({ type: 'TAB_CLOSE_DUPES', url }).then(onRefresh);
+  };
+
+  // ?? []: a report written by an older version of the extension has no such field.
+  const liveDuplicates = report.liveDuplicates ?? [];
+  const liveExtraCount = liveDuplicates.reduce((n, c) => n + c.close.length, 0);
+
   const duplicateIds = report.duplicates.flatMap((c) => c.duplicates.map((d) => d.id));
   const staleIds = report.staleTabs.map((s) => s.id);
 
@@ -47,29 +58,60 @@ export function MaintenancePanel({
             </>
           )}
         </div>
-        {report.duplicates.length === 0 ? (
+        {report.duplicates.length === 0 && liveDuplicates.length === 0 ? (
           <p className="maintenance-empty">{t('maintenance.noDuplicates')}</p>
         ) : (
-          report.duplicates.map((cluster) => (
-            <div key={cluster.normalisedUrl} className="maintenance-cluster">
-              <div className="maintenance-cluster-url">{cluster.normalisedUrl}</div>
-              <div className="maintenance-tab maintenance-tab--keep">
-                <span className="maintenance-tab-title">{cluster.keep.title}</span>
-                <span className="maintenance-badge">{t('maintenance.keep')}</span>
-              </div>
-              {cluster.duplicates.map((d) => (
-                <div key={d.id} className="maintenance-tab maintenance-tab--dup">
-                  <span className="maintenance-tab-title">{d.title}</span>
+          <>
+            {report.duplicates.map((cluster) => (
+              <div key={cluster.normalisedUrl} className="maintenance-cluster">
+                <div className="maintenance-cluster-url">{cluster.normalisedUrl}</div>
+                <div className="maintenance-tab maintenance-tab--keep">
+                  <span className="maintenance-tab-title">{cluster.keep.title}</span>
+                  <span className="maintenance-badge">{t('maintenance.keep')}</span>
                 </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => removeIds(cluster.duplicates.map((d) => d.id))}
-              >
-                {t('maintenance.removeDuplicates', { count: cluster.duplicates.length })}
-              </button>
-            </div>
-          ))
+                {cluster.duplicates.map((d) => (
+                  <div key={d.id} className="maintenance-tab maintenance-tab--dup">
+                    <span className="maintenance-tab-title">{d.title}</span>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => removeIds(cluster.duplicates.map((d) => d.id))}
+                >
+                  {t('maintenance.removeDuplicates', { count: cluster.duplicates.length })}
+                </button>
+              </div>
+            ))}
+            {liveDuplicates.length > 0 && (
+              <div className="maintenance-live">
+                <div className="maintenance-section-head">
+                  <h4 className="maintenance-section-title">
+                    {t('maintenance.liveDuplicates')}
+                  </h4>
+                  <span className="maintenance-count">
+                    {t('maintenance.duplicatesCount', { count: liveExtraCount })}
+                  </span>
+                </div>
+                {liveDuplicates.map((cluster) => (
+                  <div key={cluster.url} className="maintenance-cluster">
+                    <div className="maintenance-cluster-url">{cluster.url}</div>
+                    <div className="maintenance-tab maintenance-tab--keep">
+                      <span className="maintenance-tab-title">{cluster.keep.title}</span>
+                      <span className="maintenance-badge">{t('maintenance.keep')}</span>
+                    </div>
+                    {cluster.close.map((c) => (
+                      <div key={c.id} className="maintenance-tab maintenance-tab--dup">
+                        <span className="maintenance-tab-title">{c.title}</span>
+                      </div>
+                    ))}
+                    <button type="button" onClick={() => closeExtras(cluster.url)}>
+                      {t('maintenance.closeDupes')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </section>
       <section className="maintenance-section">

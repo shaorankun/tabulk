@@ -1,6 +1,8 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MaintenancePanel } from './MaintenancePanel';
-import type { MaintenanceReport, DuplicateCluster } from '../shared/engine/maintenance';
+import type {
+  MaintenanceReport, DuplicateCluster, LiveDuplicateCluster,
+} from '../shared/engine/maintenance';
 import * as managerService from './service';
 
 jest.mock('./service', () => ({ send: jest.fn(() => Promise.resolve({ ok: true })) }));
@@ -31,6 +33,18 @@ const staleTab = {
   groupId: 'g1',
   lastAccessedAt: '2026-08-01T00:00:00.000Z',
   accessCount: 4,
+};
+
+const liveCluster: LiveDuplicateCluster = {
+  url: 'https://same.example.com',
+  keep: {
+    id: 5, url: 'https://same.example.com', title: 'Live keep',
+    active: true, lastAccessed: 10, groupId: -1, windowId: 1,
+  },
+  close: [{
+    id: 6, url: 'https://same.example.com', title: 'Live copy',
+    active: false, lastAccessed: 9, groupId: -1, windowId: 1,
+  }],
 };
 
 beforeEach(() => send.mockClear());
@@ -103,5 +117,54 @@ describe('MaintenancePanel', () => {
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     const ids = send.mock.calls.map((c: [{ type: string; id: string }]) => c[0].id);
     expect(ids.sort()).toEqual(['s1', 's2']);
+  });
+
+  it('renders the live block: own count, keeper badge, close-extras button', () => {
+    render(<MaintenancePanel report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
+    const live = document.querySelector('.maintenance-live');
+    expect(live).not.toBeNull();
+    const scope = within(live as HTMLElement);
+    expect(scope.getByText('Live keep')).toBeInTheDocument();
+    expect(scope.getByText('Live copy')).toBeInTheDocument();
+    expect(scope.getByText('Gi\u1EEF')).toBeInTheDocument();
+    expect(scope.getByText('1 tab tr\u00F9ng')).toBeInTheDocument();
+  });
+
+  it('the close-extras button sends TAB_CLOSE_DUPES with the exact url, then refreshes', async () => {
+    const onRefresh = jest.fn();
+    render(<MaintenancePanel report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={onRefresh} />);
+    const scope = within(document.querySelector('.maintenance-live') as HTMLElement);
+    fireEvent.click(
+      scope.getByRole('button', { name: /\u0110\u00F3ng tab tr\u00F9ng|close extras/i }),
+    );
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith({
+        type: 'TAB_CLOSE_DUPES',
+        url: 'https://same.example.com',
+      }),
+    );
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+  });
+
+  it('live duplicates alone suppress the duplicates empty message (only the stale one may stay)', () => {
+    render(<MaintenancePanel report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
+    // Exactly one empty message may remain - the stale section's own "no stale tabs",
+    // correct when the report has none. The duplicates' empty must be gone (a live-only
+    // report used to show it too); removing the liveDuplicates.length check in the
+    // ternary brings it back and fails this length.
+    expect(document.querySelectorAll('.maintenance-empty')).toHaveLength(1);
+    expect(document.querySelector('.maintenance-tab--stale')).toBeNull();
+  });
+
+  it('a report stored before this round (no liveDuplicates field) still renders (Review Focus 3)', () => {
+    const old = {
+      duplicates: [],
+      staleTabs: [],
+      staleThresholdDays: 30,
+      generatedAt: 0,
+    } as unknown as MaintenanceReport;
+    render(<MaintenancePanel report={old} onRefresh={jest.fn()} />);
+    expect(document.querySelectorAll('.maintenance-empty')).toHaveLength(2);
+    expect(document.querySelector('.maintenance-live')).toBeNull();
   });
 });
