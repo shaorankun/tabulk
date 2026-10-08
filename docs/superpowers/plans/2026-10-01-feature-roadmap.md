@@ -18,7 +18,7 @@ it starts. See "Why one plan at a time" below.
 | 1 | **P2** | Real Chrome tab groups + a real group colour | `2026-10-02-chrome-tab-groups.md` | M | extension only | **done** |
 | 2 | **P3** | Tab age: dedupe + stale archive | `2026-10-06-tab-age-and-dedupe.md` | M | extension + migration + a sweep | **done** |
 | 5 | **P4** | Cross-session, time-filtered search | `2026-10-08-cross-session-search.md` | M | backend query + extension UI | **done** |
-| 3 | **P5** | Undo for the operations that mutate tabs | `2026-10-03-undo.md` | L | backend table + every mutating path |
+| 3 | **P5** | Undo for the operations that mutate tabs | `2026-10-08-undo.md` | L | backend table + every mutating path |
 
 **The Plan file column names the documentation files.** P1 to P4 have theirs (P3's plan and
 design spec were written 2026-10-06, P4's 2026-10-08, each the day its phase started); P5 does not
