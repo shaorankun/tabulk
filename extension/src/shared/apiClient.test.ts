@@ -100,6 +100,19 @@ test('DELETE 204 No Content → resolves (no throw when the json is empty)', asy
   await expect(client.deleteTab('tok', 't1')).resolves.toBeUndefined();
 });
 
+test('deleteTab appends ?source=cleanup only when the caller asks for it', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 204, json: async () => { throw new SyntaxError('Unexpected end of input'); } });
+  const client = createApiClient('http://x', fetchMock);
+  await client.deleteTab('tok', 't1', 'cleanup');
+  expect(fetchMock).toHaveBeenCalledWith(
+    'http://x/tabs/t1?source=cleanup',
+    expect.objectContaining({ method: 'DELETE' }),
+  );
+  fetchMock.mockClear();
+  await client.deleteTab('tok', 't1');
+  expect(fetchMock).toHaveBeenCalledWith('http://x/tabs/t1', expect.objectContaining({ method: 'DELETE' }));
+});
+
 test('renameSession PATCHes /sessions/:id with body {name} and parses the returned session', async () => {
   const fetchMock = jest.fn().mockResolvedValue({
     ok: true,

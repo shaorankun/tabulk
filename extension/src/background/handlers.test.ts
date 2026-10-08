@@ -454,7 +454,7 @@ test('CAPTURE_NOW: after sync, a tab closed past the grace period is deleted + s
   (chrome.storage.local.set as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
   expect(res.ok).toBe(true);
-  expect(client.deleteTab).toHaveBeenCalledWith('tok', 'old');
+  expect(client.deleteTab).toHaveBeenCalledWith('tok', 'old', 'cleanup');
   expect(client.deleteTab).not.toHaveBeenCalledWith('tok', 'open');
   expect(client.deleteTab).not.toHaveBeenCalledWith('tok', 'new');
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
@@ -505,7 +505,7 @@ test('GET_SESSION: a tab closed past the grace period is deleted as soon as the 
   (chrome.storage.local.set as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
   expect(res.ok).toBe(true);
-  expect(client.deleteTab).toHaveBeenCalledWith('tok', 'old');
+  expect(client.deleteTab).toHaveBeenCalledWith('tok', 'old', 'cleanup');
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
   );

@@ -77,7 +77,7 @@ async function cleanupSession(token: string, client: ApiClient, session: { group
   await setClosedSince(closedSinceNext);
   for (const id of toDelete) {
     try {
-      await client.deleteTab(token, id);
+      await client.deleteTab(token, id, 'cleanup');
     } catch {
       // skip: cleanup must not fail capture/sync, retry on the next pass
     }

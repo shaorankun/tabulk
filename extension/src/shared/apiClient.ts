@@ -32,7 +32,7 @@ export interface ApiClient {
   renameGroup(token: string, id: string, name: string): Promise<void>;
   deleteGroup(token: string, id: string): Promise<void>;
   createTab(token: string, groupId: string, title: string, url: string): Promise<{ id: string }>;
-  deleteTab(token: string, id: string): Promise<void>;
+  deleteTab(token: string, id: string, source?: 'user' | 'cleanup'): Promise<void>;
   moveTab(token: string, id: string, groupId: string): Promise<BackendTab>;
   splitGroup(token: string, sessionId: string, groupId: string): Promise<SplitResult>;
 }
@@ -147,8 +147,9 @@ export function createApiClient(
         headers: authHeaders(token),
         body: JSON.stringify({ title, url }),
       }),
-    deleteTab: async (token, id) => {
-      await req<unknown>(`/tabs/${id}`, { method: 'DELETE', headers: authHeaders(token) });
+    deleteTab: async (token, id, source) => {
+      const q = source === 'cleanup' ? '?source=cleanup' : '';
+      await req<unknown>(`/tabs/${id}${q}`, { method: 'DELETE', headers: authHeaders(token) });
     },
     moveTab: async (token, id, groupId) =>
       req<BackendTab>(`/tabs/${id}`, {
