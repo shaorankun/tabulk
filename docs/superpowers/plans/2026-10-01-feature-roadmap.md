@@ -4,9 +4,10 @@
 software on its own. One plan document per feature, written immediately before the phase it
 covers.
 
-**Status: this is the planning artefact for all five. P1, P2 (with P2b), P3 and P4 have
-task-level plans and have shipped; P5 does not have its plan yet, and gets it immediately before
-it starts. See "Why one plan at a time" below.
+**Status: this is the planning artefact for all five. P1, P2 (with P2b), P3, P4 and P5 Phase 1
+have task-level plans and have shipped; the remaining open work is P5 Phase 2 (the extension
+toast + history panel) and the specced-but-unplanned P2b-backlog items recorded in AGENTS.md. See
+"Why one plan at a time" below.
 
 ---
 
@@ -18,13 +19,12 @@ it starts. See "Why one plan at a time" below.
 | 1 | **P2** | Real Chrome tab groups + a real group colour | `2026-10-02-chrome-tab-groups.md` | M | extension only | **done** |
 | 2 | **P3** | Tab age: dedupe + stale archive | `2026-10-06-tab-age-and-dedupe.md` | M | extension + migration + a sweep | **done** |
 | 5 | **P4** | Cross-session, time-filtered search | `2026-10-08-cross-session-search.md` | M | backend query + extension UI | **done** |
-| 3 | **P5** | Undo for the operations that mutate tabs | `2026-10-08-undo.md` | L | backend table + every mutating path |
+| 3 | **P5** | Undo for the operations that mutate tabs | `2026-10-08-undo.md` | L | backend table + every mutating path | **done (Phase 1)** |
 
 **The Plan file column names the documentation files.** P1 to P4 have theirs (P3's plan and
-design spec were written 2026-10-06, P4's 2026-10-08, each the day its phase started); P5 does not
-yet exist, because a task-level plan is written immediately before its phase starts (see *Why one
-plan at a time* below) - those names are the filenames each phase will get, not links. Do not go
-looking for it until it is written.
+design spec were written 2026-10-06, P4's and P5's 2026-10-08, each the day its phase started), and
+P5's exists — a task-level plan is written immediately before its phase starts (see *Why one plan
+at a time* below), which is why P5's was the last to appear.
 
 **Why this order.** P1 first because it needs no contract change, no migration and no new
 permission - the cheapest way to find out whether the keyboard-first idea holds up. P2 before P3
@@ -177,25 +177,32 @@ state -> the results list with the session name -> E2E.
 
 **Goal:** nothing that mutates the tab list is irreversible.
 
-**Decisions**
-- A backend `OperationLog` row: `{ id, userId, kind, payload Json, createdAt }`, where `kind` is
-  one of `restore` / `close-to-save` / `split` / `dedupe-close` / `stale-close` / `tab-delete`, and
-  `payload` is exactly what is needed to invert it. Retention 30 days, pruned by a job.
-- The endpoint is `GET /operations?limit=20` and `POST /operations/:id/undo`, and **undo is itself
-  logged** - so an undo can be undone, and a second undo of the same operation is a 409 rather than
-  double damage.
-- Each mutating path writes its log row **in the same transaction** as the mutation, or the log
-  is a lie.
-- The extension shows a toast with Undo on every destructive action, plus a history panel in the
-  manager.
-- This is the only phase that changes shared behaviour rather than adding to it, so it gets a
-  full review round, not a pass.
+**Phase 1 (COMPLETED 2026-10-08):** the backend undo subsystem — plan
+`2026-10-08-undo.md`, spec `docs/superpowers/specs/2026-10-08-undo-design.md`, decisions
+P5-D1..P5-D10. An `OperationLog` row `{ id, userId, kind, payload Json, undone, undoneAt,
+createdAt }` logged in the same transaction as the mutation (P5-D4); `GET /operations?limit=20`
+and `POST /operations/:id/undo` with an atomic 409 on a second undo (P5-D5); undo is itself
+logged so undo-of-undo toggles back (P5-D6); a split inverse never deletes a group that gained
+tabs (P5-D7); missing parents fall back or 409 (P5-D8); retention 30 days pruned by the history
+poll rather than a job (P5-D9); split redo recreates the created groups with ids and names
+(P5-D10). The extension change in Phase 1 is `source=cleanup` plumbing only (P5-D3).
 
-**Tasks:** the table + payload types -> the log helper -> one operation end to end (tab-delete) ->
-each remaining kind -> undo + re-undo -> the toast + the history panel -> retention.
+**Phase 2 (open):** the extension toast with Undo on every destructive action plus a history
+panel in the manager (P5-D1), and the client-side undo for the four Chrome-only kinds (P5-D2).
+
+**Amended when the design was written (2026-10-08)** rather than assumed from the roadmap — the
+same correction the P2 section records above: Phase 1 logs only the two database-mutating kinds,
+because the other four (`restore`/`close-to-save`/`dedupe-close`/`stale-close`) are Chrome-only
+window mutations with no database row to invert (P5-D2); retention is pruned by the poll, not "by
+a job" (P5-D9); and the toast + history panel are Phase 2, not Phase 1 (P5-D1).
+
+**Tasks:** the table + payload types -> the log helper -> both mutating paths write their log ->
+GET /operations + pruning -> the tab-delete inverse -> the split inverse + the redo toggle -> the
+e2e integration suite -> docs/review. A second undo is a 409, and undo-of-undo is a redo.
 
 **Risk:** high, and deliberately last. The dangerous failure is an undo that half-applies, so the
-transaction boundary and the 409 are the two things the tests must pin.
+transaction boundary and the 409 are the two things the tests pinned — and the whole branch gets a
+full review round, not a pass.
 
 ---
 

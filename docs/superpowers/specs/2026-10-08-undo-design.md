@@ -54,17 +54,19 @@ If an operation has already been undone, `POST /operations/:id/undo` returns **4
 
 **Reason:** A read-then-check (`findUnique` → `undone` flag) defeats under concurrency: two parallel undos both read `false` and both apply, which is precisely the "undo that half-applies" the roadmap names as the dangerous failure. The conditional update is atomic; the flag flip and the inverse commit or roll back together.
 
-### P5-D6 — Undo is itself logged as kind `undo`; undo-of-undo (redo) is a toggle
-When an operation is undone, the original operation row is marked `undone = true`, and a new `OperationLog` row of kind `undo` is created within the same transaction, carrying `{ targetOperationId, targetKind, redoPayload }` where `redoPayload` is always the **forward** payload of the operation that owns the mutation (for an `undo` row, `op.payload.redoPayload`; for a forward row, `op.payload`).
+### P5-D6 — Undo is itself logged as kind `undo`; undo-of-undo (redo) is a direction toggle
+When an operation is undone, the original operation row is marked `undone = true`, and a new `OperationLog` row of kind `undo` is created within the same transaction, carrying `{ targetOperationId, targetKind, redoPayload, direction }` where `redoPayload` is always the **forward** payload of the operation that owns the mutation (for an `undo` row, `op.payload.redoPayload`; for a forward row, `op.payload`) and `direction` records which of the two mutations that row itself performed.
 
 The rule that keeps the chain consistent at any depth:
 
 - Undoing a **forward** row (`tab-delete` / `split`) applies that row's payload as the **inverse** (re-create the tab / move tabs back and delete created groups).
-- Undoing an **undo** row re-applies its `redoPayload` as the **forward** mutation (re-delete the tab / re-run the split).
+- Undoing an **`undo`** row applies the **opposite of the direction that row recorded**: an `inverse` row re-applies forward, a `forward` row re-inverts.
 
-Each undo of an `undo` row logs another `undo` row aimed at the same `redoPayload`, so undoing any row just toggles the direction one step. Every row — including the `undo` rows — carries `undone` and is therefore itself protected by the 409 guard (D5).
+Dispatch is exactly: forward-kind → inverse; `undo` with `direction === 'inverse'` → forward; `undo` with `direction === 'forward'` → inverse. Each undo row is written with the **opposite** direction of the operation it just performed, so the sequence of mutations alternates I, F, I, F at any depth.
 
-**Reason:** Fulfills the roadmap requirement — *"undo is itself logged - so an undo can be undone"* — with a single rule instead of a second redo table. The `redoPayload` invariant (always the owner operation's forward payload) is what keeps arbitrary-depth chains invertible.
+Every row — including the `undo` rows — carries `undone` and is therefore itself protected by the 409 guard (D5).
+
+**Reason:** Fulfills the roadmap requirement — *"undo is itself logged - so an undo can be undone"* — with a single rule instead of a second redo table. The `redoPayload` invariant (always the owner operation's forward payload) plus the recorded `direction` is what keeps arbitrary-depth chains invertible. A naive "undoing an undo always applies forward" toggle only works at depth 1: at depth ≥2 it re-runs the forward mutation again — for a split, recreating group ids that already exist → Prisma P2002 → 500, permanently sticking the chain. Found and fixed during the whole-branch review.
 
 ### P5-D7 — Split inverse never deletes a group that gained other tabs
 Before deleting a created group, the inverse counts the tabs still in it (after the moved tabs have returned to the original group). If any created group still holds tabs, the whole undo aborts with **409 Conflict** (`"Cannot undo split: a created group now contains other tabs"`) and nothing is applied.
@@ -78,12 +80,16 @@ When inverting `tab-delete`:
 2. If the group was deleted but the session still exists, restore into the session's first available group (creating a `Restored` group if the session has none).
 3. If the session itself was deleted, return **409 Conflict** (`"Cannot restore tab: parent session was deleted"`).
 
+The `Restored` group is created **inside the transaction, after the 409 guard** (not on the pre-transaction resolve path), so a session-deleted 409 or any transaction failure can never leave an orphaned `Restored` group behind. Step 3 remains a pre-transaction read (it only decides 409).
+
 When inverting `split`:
 
 1. If the original group was deleted, return **409 Conflict** (`"Cannot undo split: original group was deleted"`).
 2. Otherwise, move all tabs back and delete the created groups under the D7 rule.
 
-**Reason:** Gracefully handles cascading deletions that occurred between the original action and the undo.
+The original-group existence check runs **inside the transaction, through the `tx` client**, so no window remains between the read and the foreign-key writes that follow it.
+
+**Reason:** Gracefully handles cascading deletions that occurred between the original action and the undo, without letting the read-path checks write anything before the atomic guard has run.
 
 ### P5-D9 — Retention is pruned opportunistically, not by a scheduler
 `OperationsService.pruneOldOperations(retentionDays = 30)` deletes logs older than the cutoff. It is wired into `GET /operations`: `findAll` calls it fire-and-forget (`void ... .catch(() => {})`) before listing, so reads are never blocked by a slow prune and a write op on a read path never fails the listing.
@@ -152,8 +158,9 @@ export interface SplitPayload {
 
 export interface UndoPayload {
   targetOperationId: string;
-  targetKind: 'tab-delete' | 'split' | 'undo';
+  targetKind: 'tab-delete' | 'split';
   redoPayload: TabDeletePayload | SplitPayload;
+  direction: 'forward' | 'inverse';
 }
 ```
 
@@ -176,13 +183,15 @@ export interface UndoPayload {
 - **Behavior:**
   1. Fetch operation by `id`. If not found → 404 `NotFoundException`.
   2. If `operation.userId !== user.id` → 403 `ForbiddenException`.
-  3. In `prisma.$transaction`:
+  3. Dispatch (P5-D6): a forward-kinded row applies the **inverse**; an `undo` row applies the **opposite** of its recorded `direction`.
+  4. In `prisma.$transaction`:
      - **Guard:** `tx.operationLog.updateMany({ where: { id, undone: false }, data: { undone: true, undoneAt } })`; `{ count: 0 }` → 409 `ConflictException` (`'Operation has already been undone'`), whole transaction aborts.
-     - **`kind === 'tab-delete'`:** re-create the tab with the full payload (`id`, `title`, `url`, `favIconUrl`, `lastAccessedAt`, `accessCount`) in the resolved group (P5-D8). Re-enqueue the BullMQ embed job **after** the transaction commits (`embedQueue.add('embed', { tabId, title, url })`), exactly like `TabsService.create` does today.
-     - **`kind === 'split'`:** inverse per P5-D7/D8: move `tabMoves` back to `originalGroupId`, delete created groups that are empty, 409 when a created group still holds tabs or the original group is gone.
-     - **`kind === 'undo'`:** redo per P5-D6 — apply `redoPayload` as the forward mutation (tab-delete: `deleteMany({ where: { id: tabId } })`, best-effort; split: re-create `createdGroups` with their ids/names and re-apply `tabMoves`).
-     - Insert a new `OperationLog` of kind `'undo'` (P5-D6).
-- **Response (200):**
+     - **inverse of `tab-delete`:** re-create the tab with the full payload (`id`, `title`, `url`, `favIconUrl`, `lastAccessedAt`, `accessCount`) in the resolved group (P5-D8, `Restored` group created inside the tx). Re-enqueue the BullMQ embed job **after** the transaction commits (`embedQueue.add('embed', { tabId, title, url })`), exactly like `TabsService.create` does today.
+     - **inverse of `split`:** per P5-D7/D8: move `tabMoves` back to `originalGroupId`, delete created groups that are empty, 409 when a created group still holds tabs or the original group is gone.
+     - **forward of `tab-delete`:** `tx.tab.deleteMany({ where: { id: tabId } })`, best-effort.
+     - **forward of `split`:** re-create `createdGroups` with their ids/names and re-apply `tabMoves`.
+     - Insert a new `OperationLog` of kind `'undo'` carrying the opposite direction (P5-D6).
+- **Response (201):** — house style: every `POST` in this API returns 201 (the split endpoint included), so the undo follows it; the initial spec draft said 200.
   ```json
   {
     "ok": true,
@@ -205,10 +214,11 @@ export interface UndoPayload {
    - `log()` persists entries in the provided transaction client.
    - `findAll()` respects limit and user isolation; clamps 1..100; triggers the opportunistic prune.
    - `pruneOldOperations()` deletes entries older than the threshold; `findAll` swallows a prune rejection.
-   - `undo('tab-delete')` restores the tab with the full payload (incl. `favIconUrl`/`accessCount`), marks undone, creates the `undo` row, re-enqueues embed.
+   - `undo('tab-delete')` restores the tab with the full payload (incl. `favIconUrl`/`accessCount`), marks undone, creates the `undo` row (direction `inverse`), re-enqueues embed.
    - `undo` of an already-undone row throws 409 (the guard is the atomic `updateMany`, **not** a read flag — a `{ count: 0 }` reply throws 409).
-   - Attempting undo on a missing session/group throws 409 (P5-D8).
-   - `undo('undo')` (redo) re-applies the forward mutation; split redo recreates groups with names and ids.
+   - Attempting undo on a missing session/group throws 409 (P5-D8); the `Restored` group is created via the **transaction** client, and the split original-group read goes through the `tx` client (review findings).
+   - `undo('undo')` (redo, direction `inverse`) re-applies the forward mutation and logs the next row as `forward`; split redo recreates groups with names and ids.
+   - Depth-3 toggle: an `undo` row with direction `forward` **inverts** again (tab restored; split visibly collapsed without re-creating the groups).
    - Split inverse aborts (409) when a created group gained other tabs (P5-D7).
 2. **Extension unit tests (Jest/ts-jest, `extension/`):**
    - `apiClient.deleteTab('tok', id)` keeps the bare URL; `deleteTab('tok', id, 'cleanup')` appends `?source=cleanup`.
@@ -221,4 +231,5 @@ export interface UndoPayload {
    - User isolation: user 2 cannot list or undo user 1's operations (403 Undo / empty list).
    - `POST /groups/:id/split` (Hermetic `HttpService` mock, `mode='ai'` with no real model) creates a `split` log entry; undo restores the original group structure; second undo → 409.
    - Redo: delete → undo (tab back) → undo the undo (tab gone again) → a further undo of the redo row 409s.
+   - Depth-3 toggle on `tab-delete` (delete → undo → undo → undo restores) and on `split` (the second undo recreates the groups, the third inverts again — 201, not a P2002 500).
    - Undo of a split whose created group gained a tab → 409 and the new tab survives.
