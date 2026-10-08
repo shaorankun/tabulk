@@ -61,9 +61,10 @@ export class OperationsService {
 
   async pruneOldOperations(retentionDays = 30) {
     const olderThan = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
-    return this.prisma.operationLog.deleteMany({
+    const result = await this.prisma.operationLog.deleteMany({
       where: { createdAt: { lt: olderThan } },
     });
+    return result.count;
   }
 
   async undo(id: string, userId: string) {

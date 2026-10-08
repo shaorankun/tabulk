@@ -1,0 +1,310 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { HttpService } from '@nestjs/axios';
+import { getQueueToken } from '@nestjs/bull';
+import { of } from 'rxjs';
+import request from 'supertest';
+import { AppModule } from '../src/app.module.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+
+describe('Operations (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let token: string;
+  let otherToken: string;
+  let groupId: string;
+  const uid = Date.now();
+
+  // Mock ai-service /cluster — 6 vectors yield 3 clusters (2 created groups), otherwise label 0/1.
+  const mockHttp = {
+    post: (_url: string, body: { vectors: number[][] }) => {
+      const n = body?.vectors?.length ?? 0;
+      const labels = n >= 6 ? [0, 0, 1, 1, 2, 2] : Array.from({ length: n }, (_v, i) => (i === 0 ? 0 : 1));
+      const names = n >= 6 ? ['', 'react', 'vue'] : ['first', 'react'];
+      return of({ data: { labels, names } });
+    },
+  };
+
+  beforeAll(async () => {
+    // The embed queue is overridden so that no job ever reaches Redis — the same
+    // hermeticity the search/split suites get by seeding through Prisma. The undo
+    // path enqueues, so this suite MUST cover it, and a no-op queue keeps it local.
+    const moduleRef: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(HttpService)
+      .useValue(mockHttp)
+      .overrideProvider(getQueueToken('embed-jobs'))
+      .useValue({ add: async () => ({}) })
+      .compile();
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    const r1 = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({ email: `ops1_${uid}@test.com`, password: 'password123' });
+    token = r1.body.accessToken;
+    const r2 = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({ email: `ops2_${uid}@test.com`, password: 'password123' });
+    otherToken = r2.body.accessToken;
+
+    groupId = await newSessionGroup('ops flow');
+  });
+
+  afterAll(async () => await app.close());
+
+  async function newSessionGroup(name: string) {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name });
+    const grp = await request(app.getHttpServer())
+      .post(`/sessions/${sess.body.id}/groups`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: `${name} grp` });
+    return grp.body.id;
+  }
+
+  async function createTab(url: string, title = 'Ops tab', auth = token) {
+    const res = await request(app.getHttpServer())
+      .post(`/groups/${groupId}/tabs`)
+      .set('Authorization', `Bearer ${auth}`)
+      .send({ title, url });
+    return res.body.id as string;
+  }
+
+  // Seed tabs through Prisma (NOT via POST) so no embed job is created for them;
+  // `embed` fills a uniform 384-vector so the split's ai-cluster mock can tie-break.
+  async function seedTabs(gid: string, tabs: { title: string; url: string }[], embed?: number) {
+    const ids: string[] = [];
+    for (const t of tabs) {
+      const tab = await prisma.tab.create({ data: { ...t, groupId: gid }, select: { id: true } });
+      ids.push(tab.id);
+      if (embed !== undefined) {
+        const vec = `[${Array.from({ length: 384 }, () => embed).join(',')}]`;
+        await prisma.$executeRaw`UPDATE "Tab" SET embedding = ${vec}::vector WHERE id = ${tab.id}`;
+      }
+    }
+    return ids;
+  }
+
+  async function findOp(predicate: (o: any) => boolean) {
+    const list = await request(app.getHttpServer())
+      .get('/operations?limit=20')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    return list.body.find(predicate);
+  }
+
+  it('tab delete → undo restores the full row; a second undo → 409', async () => {
+    const tabId = await createTab('https://example.com/undo-me');
+
+    await request(app.getHttpServer())
+      .delete(`/tabs/${tabId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+
+    const op = await findOp((o: { kind: string; payload: { tabId: string } }) => o.kind === 'tab-delete' && o.payload.tabId === tabId);
+    expect(op).toBeDefined();
+    expect(op.payload).toMatchObject({ tabId, title: 'Ops tab', url: 'https://example.com/undo-me' });
+
+    await request(app.getHttpServer())
+      .post(`/operations/${op.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    const restored = await prisma.tab.findUnique({ where: { id: tabId } });
+    expect(restored).toMatchObject({ title: 'Ops tab', url: 'https://example.com/undo-me', groupId });
+    expect((await prisma.operationLog.findUnique({ where: { id: op.id } }))?.undone).toBe(true);
+
+    const again = await request(app.getHttpServer())
+      .post(`/operations/${op.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(409);
+    expect(again.body.message).toBe('Operation has already been undone');
+  });
+
+  it('DELETE /tabs/:id?source=cleanup returns 204 and logs no operation', async () => {
+    // A fresh user, so "the list stays empty" is assertable rather than relative.
+    const reg = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({ email: `opsclean_${uid}@test.com`, password: 'password123' });
+    const cleanToken = reg.body.accessToken;
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${cleanToken}`)
+      .send({ name: 'cleanup session' });
+    const grp = await request(app.getHttpServer())
+      .post(`/sessions/${sess.body.id}/groups`)
+      .set('Authorization', `Bearer ${cleanToken}`)
+      .send({ name: 'cleanup grp' });
+    const tab = await request(app.getHttpServer())
+      .post(`/groups/${grp.body.id}/tabs`)
+      .set('Authorization', `Bearer ${cleanToken}`)
+      .send({ title: 'Cleanup tab', url: 'https://example.com/cleanup' });
+
+    await request(app.getHttpServer())
+      .delete(`/tabs/${tab.body.id}?source=cleanup`)
+      .set('Authorization', `Bearer ${cleanToken}`)
+      .expect(204);
+
+    const list = await request(app.getHttpServer())
+      .get('/operations')
+      .set('Authorization', `Bearer ${cleanToken}`)
+      .expect(200);
+    expect(list.body).toHaveLength(0);
+  });
+
+  it('another user lists 0 operations and cannot undo this user\'s operation (403)', async () => {
+    const otherList = await request(app.getHttpServer())
+      .get('/operations')
+      .set('Authorization', `Bearer ${otherToken}`)
+      .expect(200);
+    expect(otherList.body).toHaveLength(0);
+
+    const mine = await request(app.getHttpServer())
+      .get('/operations?limit=1')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    await request(app.getHttpServer())
+      .post(`/operations/${mine.body[0].id}/undo`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .expect(403);
+  });
+
+  it('split → undo moves the tabs back and deletes the created groups; second undo → 409', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'split undo session' });
+    const grp = await request(app.getHttpServer())
+      .post(`/sessions/${sess.body.id}/groups`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'split undo grp' });
+    const gid = grp.body.id;
+    await seedTabs(
+      gid,
+      [
+        { title: 'React hooks guide', url: 'https://react.dev/hooks' },
+        { title: 'React state guide', url: 'https://react.dev/state' },
+        { title: 'Prisma schema', url: 'https://prisma.io/schema' },
+        { title: 'Prisma docs', url: 'https://prisma.io/docs' },
+        { title: 'Vue basics', url: 'https://vuejs.org/basics' },
+        { title: 'Vue router', url: 'https://vuejs.org/router' },
+      ],
+      0.1,
+    );
+
+    const splitRes = await request(app.getHttpServer())
+      .post(`/groups/${gid}/split`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(splitRes.body.mode).toBe('ai');
+
+    const splitOp = await findOp((o: { kind: string }) => o.kind === 'split');
+    expect(splitOp).toBeDefined();
+    const createdIds: string[] = splitOp.payload.createdGroups.map((g: { id: string }) => g.id);
+    expect(createdIds).toHaveLength(2);
+    expect(splitOp.payload.createdGroups[0]).toMatchObject({ id: expect.any(String), name: expect.any(String) });
+
+    await request(app.getHttpServer())
+      .post(`/operations/${splitOp.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    expect(await prisma.tab.count({ where: { groupId: gid } })).toBe(6);
+    expect(await prisma.group.count({ where: { id: { in: createdIds } } })).toBe(0);
+
+    await request(app.getHttpServer())
+      .post(`/operations/${splitOp.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(409);
+  });
+
+  it('redo chain: undo restores, undo of the undo deletes again, a further undo → 409', async () => {
+    const tabId = await createTab('https://example.com/redo-chain');
+
+    await request(app.getHttpServer())
+      .delete(`/tabs/${tabId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+
+    const delOp = (await findOp((o: any) => o.kind === 'tab-delete' && o.payload.tabId === tabId)) as any;
+
+    await request(app.getHttpServer())
+      .post(`/operations/${delOp.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(await prisma.tab.findUnique({ where: { id: tabId } })).not.toBeNull();
+
+    const undoRow = (await findOp(
+      (o: any) => o.kind === 'undo' && o.payload.targetOperationId === delOp.id,
+    )) as any;
+    await request(app.getHttpServer())
+      .post(`/operations/${undoRow.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(await prisma.tab.findUnique({ where: { id: tabId } })).toBeNull();
+
+    await request(app.getHttpServer())
+      .post(`/operations/${undoRow.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(409);
+  });
+
+  it('undoing a split whose created group gained a tab → 409 and the added tab survives', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'split safety session' });
+    const grp = await request(app.getHttpServer())
+      .post(`/sessions/${sess.body.id}/groups`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'split safety grp' });
+    const gid = grp.body.id;
+    await seedTabs(
+      gid,
+      [
+        { title: 'React hooks guide', url: 'https://react.dev/hooks' },
+        { title: 'React state guide', url: 'https://react.dev/state' },
+        { title: 'Prisma schema', url: 'https://prisma.io/schema' },
+        { title: 'Prisma docs', url: 'https://prisma.io/docs' },
+        { title: 'Vue basics', url: 'https://vuejs.org/basics' },
+        { title: 'Vue router', url: 'https://vuejs.org/router' },
+      ],
+      0.1,
+    );
+
+    await request(app.getHttpServer())
+      .post(`/groups/${gid}/split`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    const splitOp = await findOp((o: { kind: string }) => o.kind === 'split');
+    const createdId = splitOp.payload.createdGroups[0].id as string;
+    await request(app.getHttpServer())
+      .post(`/groups/${createdId}/tabs`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Extra tab', url: 'https://example.com/extra' })
+      .expect(201);
+
+    const res = await request(app.getHttpServer())
+      .post(`/operations/${splitOp.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(409);
+    expect(res.body.message).toBe('Cannot undo split: a created group now contains other tabs');
+    expect((await prisma.tab.count({ where: { groupId: createdId } }))).toBe(3); // 2 moved + 1 extra
+  });
+
+  it('deleting another user\'s tab still → 403 (regression guard on the source param)', async () => {
+    const tabId = await createTab('https://example.com/ownership');
+
+    await request(app.getHttpServer())
+      .delete(`/tabs/${tabId}`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .expect(403);
+
+    expect(await prisma.tab.findUnique({ where: { id: tabId } })).not.toBeNull();
+  });
+});

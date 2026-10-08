@@ -102,7 +102,22 @@ describe('OperationsService', () => {
       mockPrisma.operationLog.findMany.mockResolvedValue([]);
 
       await expect(service.findAll('u1')).resolves.toEqual([]);
-      expect(mockPrisma.operationLog.deleteMany).toHaveBeenCalled();
+      expect(mockPrisma.operationLog.deleteMany).toHaveBeenCalledWith({
+        where: { createdAt: { lt: expect.any(Date) } },
+      });
+    });
+  });
+
+  describe('pruneOldOperations', () => {
+    it('deletes entries older than the retention period and returns the deleted count', async () => {
+      mockPrisma.operationLog.deleteMany.mockResolvedValue({ count: 7 });
+
+      const result = await service.pruneOldOperations(7);
+
+      expect(mockPrisma.operationLog.deleteMany).toHaveBeenCalledWith({
+        where: { createdAt: { lt: expect.any(Date) } },
+      });
+      expect(result).toBe(7);
     });
   });
 
