@@ -129,6 +129,13 @@ describe('the session rail as a narrow-window drawer', () => {
   });
 
 
+  test('opens the History panel from the topbar', async () => {
+    const { translate } = await import('../shared/i18n/translate');
+    await renderTwoSessions();
+    fireEvent.click(screen.getByRole('button', { name: translate('vi', 'history.openAria') }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+  });
+
   test('the scrim is only mounted while the rail is open', async () => {
     await renderTwoSessions();
     expect(document.querySelector('.rail-scrim')).not.toBeInTheDocument();

@@ -14,6 +14,7 @@ import { SearchBar } from './SearchBar';
 import { SettingsPanel } from './SettingsPanel';
 import { HelpPanel } from './HelpPanel';
 import { MaintenancePanel } from './MaintenancePanel';
+import { HistoryPanel } from './HistoryPanel';
 import type { MaintenanceReport } from '../shared/engine/maintenance';
 import { LoadingSkeleton } from './states/LoadingSkeleton';
 import { EmptyState } from './states/EmptyState';
@@ -31,6 +32,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [maintenanceReport, setMaintenanceReport] = useState<MaintenanceReport | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
@@ -368,6 +370,18 @@ export function App() {
             <button
               type="button"
               className="icon-btn"
+              aria-label={t('history.openAria')}
+              title={t('history.title')}
+              onClick={() => setHistoryOpen((o) => !o)}
+            >
+              <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+                <circle cx="128" cy="128" r="96" />
+                <path d="M128 72v64l44 24" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
               aria-label={t('manager.settings')}
               title={t('manager.settings')}
               onClick={() => setSettingsOpen((o) => !o)}
@@ -404,6 +418,11 @@ export function App() {
               }
               onRefresh={() => void refreshState()}
             />
+          </Modal>
+        )}
+        {historyOpen && (
+          <Modal title={t('history.title')} onClose={() => setHistoryOpen(false)}>
+            <HistoryPanel onUndone={() => void refreshState()} />
           </Modal>
         )}
         {paletteOpen && (
