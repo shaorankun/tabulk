@@ -11,11 +11,12 @@ datasource db {
 }
 
 model User {
-  id        String    @id @default(cuid())
-  email     String    @unique
-  password  String
-  sessions  Session[]
-  createdAt DateTime  @default(now())
+  id         String          @id @default(cuid())
+  email      String          @unique
+  password   String
+  sessions   Session[]
+  operations OperationLog[]
+  createdAt  DateTime        @default(now())
 }
 
 model Session {
@@ -48,4 +49,18 @@ model Tab {
   createdAt      DateTime                    @default(now())
   lastAccessedAt DateTime?
   accessCount    Int                         @default(0)
+}
+
+model OperationLog {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  payload   Json
+  undone    Boolean   @default(false)
+  undoneAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt])
 }
