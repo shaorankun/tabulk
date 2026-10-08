@@ -1,13 +1,15 @@
-import { Injectable, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+﻿import { Injectable, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { OperationsService } from '../operations/operations.service.js';
 
 @Injectable()
 export class TabsService {
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue('embed-jobs') private readonly embedQueue: Queue,
+    private readonly operations: OperationsService,
   ) {}
 
   async create(groupId: string, userId: string, title: string, url: string) {
@@ -23,14 +25,39 @@ export class TabsService {
     return tab;
   }
 
-  async remove(id: string, userId: string) {
+  async remove(id: string, userId: string, source = 'user') {
     const tab = await this.prisma.tab.findUnique({
       where: { id },
       include: { group: { include: { session: true } } },
     });
     if (!tab) throw new NotFoundException('Tab not found');
     if (tab.group.session.userId !== userId) throw new ForbiddenException();
-    await this.prisma.tab.delete({ where: { id } });
+
+    if (source === 'cleanup') {
+      // Grace-period cleanup removes tabs the user closed in Chrome long ago; no
+      // log row, so an undo can never resurrect a tab that is closed in Chrome
+      // and create a phantom mismatch between backend state and Chrome (P5-D3).
+      await this.prisma.tab.delete({ where: { id } });
+      return;
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.tab.delete({ where: { id } });
+      await this.operations.log(tx, {
+        userId,
+        kind: 'tab-delete',
+        payload: {
+          tabId: tab.id,
+          groupId: tab.groupId,
+          sessionId: tab.group.sessionId,
+          title: tab.title,
+          url: tab.url,
+          favIconUrl: tab.favIconUrl,
+          lastAccessedAt: tab.lastAccessedAt ? tab.lastAccessedAt.toISOString() : null,
+          accessCount: tab.accessCount,
+        },
+      });
+    });
   }
 
   async move(id: string, userId: string, targetGroupId: string) {

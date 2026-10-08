@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
@@ -42,7 +43,11 @@ export class TabsController {
   @Delete('tabs/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a tab' })
-  remove(@Param('id') id: string, @CurrentUser() user: { id: string }) {
-    return this.tabs.remove(id, user.id);
+  remove(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string },
+    @Query('source') source?: string,
+  ) {
+    return this.tabs.remove(id, user.id, source);
   }
 }
