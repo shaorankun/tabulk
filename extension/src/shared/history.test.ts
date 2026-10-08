@@ -1,0 +1,34 @@
+import { describeOperation, kindKey } from './history';
+import type { OperationRecord } from './types';
+import { translate } from './i18n/translate';
+
+const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+  translate('en', key, params);
+
+const tabDelete: OperationRecord = {
+  id: 'op1', kind: 'tab-delete', payload: { title: 'Example' }, undone: false, undoneAt: null, createdAt: '',
+};
+const split: OperationRecord = {
+  id: 'op2', kind: 'split', payload: { createdGroups: [{ id: 'g1', name: 'A' }, { id: 'g2', name: 'B' }] },
+  undone: false, undoneAt: null, createdAt: '',
+};
+const undo: OperationRecord = {
+  id: 'op3', kind: 'undo', payload: { targetKind: 'split' }, undone: false, undoneAt: null, createdAt: '',
+};
+
+describe('history helpers', () => {
+  it('maps kinds to catalog keys', () => {
+    expect(kindKey('tab-delete')).toBe('history.kind.tabDelete');
+    expect(kindKey('split')).toBe('history.kind.split');
+    expect(kindKey('undo')).toBe('history.kind.undo');
+  });
+  it('describes a tab-delete by its title', () => {
+    expect(describeOperation(tabDelete, t)).toBe('Example');
+  });
+  it('describes a split by the created-group count', () => {
+    expect(describeOperation(split, t)).toContain('2');
+  });
+  it('describes an undo by its target kind', () => {
+    expect(describeOperation(undo, t)).toBe('Undo of Split');
+  });
+});
