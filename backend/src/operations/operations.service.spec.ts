@@ -47,4 +47,46 @@ describe('OperationsService', () => {
       expect(result.id).toBe('op1');
     });
   });
+
+  describe('findAll', () => {
+    it('returns operations for the user sorted by createdAt DESC with the limit clamp', async () => {
+      const rows = [{ id: 'op2', kind: 'tab-delete' }, { id: 'op1', kind: 'split' }];
+      mockPrisma.operationLog.findMany.mockResolvedValue(rows);
+
+      await expect(service.findAll('u1')).resolves.toEqual(rows);
+      expect(mockPrisma.operationLog.findMany).toHaveBeenCalledWith({
+        where: { userId: 'u1' },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      });
+
+      await service.findAll('u1', 500);
+      expect(mockPrisma.operationLog.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({ take: 100 }),
+      );
+
+      await service.findAll('u1', 0);
+      expect(mockPrisma.operationLog.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({ take: 1 }),
+      );
+    });
+
+    it('isolates by userId', async () => {
+      mockPrisma.operationLog.findMany.mockResolvedValue([]);
+
+      await service.findAll('someone-else');
+
+      expect(mockPrisma.operationLog.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId: 'someone-else' } }),
+      );
+    });
+
+    it('fires the opportunistic prune and swallows its rejection', async () => {
+      mockPrisma.operationLog.deleteMany.mockRejectedValueOnce(new Error('prune boom'));
+      mockPrisma.operationLog.findMany.mockResolvedValue([]);
+
+      await expect(service.findAll('u1')).resolves.toEqual([]);
+      expect(mockPrisma.operationLog.deleteMany).toHaveBeenCalled();
+    });
+  });
 });
