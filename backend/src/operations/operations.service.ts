@@ -27,6 +27,7 @@ type UndoPayload = {
   targetOperationId: string;
   targetKind: 'tab-delete' | 'split';
   redoPayload: TabDeletePayload | SplitPayload;
+  direction: 'forward' | 'inverse';
 };
 
 @Injectable()
@@ -72,9 +73,37 @@ export class OperationsService {
     if (!op) throw new NotFoundException('Operation not found');
     if (op.userId !== userId) throw new ForbiddenException();
 
-    if (op.kind === 'tab-delete') {
-      const payload = op.payload as TabDeletePayload;
-      const resolved = await this.resolveTabRestoreTarget(payload); // P5-D8, throws 409
+    if (op.kind === 'tab-delete' || op.kind === 'split') {
+      // A forward row is undone by applying the inverse of the mutation it owns.
+      return this.applyInverse(op.id, op.kind, op.payload, userId);
+    }
+
+    // An undo row is undone by applying the OPPOSITE of the direction it recorded
+    // (P5-D6): an 'inverse' row (the state after an undo) re-applies forward, a
+    // 'forward' row (the state after a redo) re-inverts. The direction therefore
+    // alternates I, F, I, F at any chain depth, and the row written below records
+    // the opposite direction for the next toggle.
+    const forward = op.payload as UndoPayload;
+    return forward.direction === 'inverse'
+      ? this.applyForward(op.id, forward.targetKind, forward.redoPayload, userId)
+      : this.applyInverse(op.id, forward.targetKind, forward.redoPayload, userId);
+  }
+
+  // Applies the INVERSE of the owner mutation: tab-delete restores the tab, split
+  // moves the tabs back into the original group and deletes the created groups.
+  // Logs the undo row with direction 'inverse' (P5-D6).
+  private async applyInverse(
+    id: string,
+    kind: 'tab-delete' | 'split',
+    payload: Prisma.JsonValue,
+    userId: string,
+  ) {
+    if (kind === 'tab-delete') {
+      const p = payload as TabDeletePayload;
+      // Resolve the restore target on the read-only path first (P5-D8, throws 409
+      // for a deleted session). Any group it needs to create is created INSIDE the
+      // tx below, so a 409 or a failed tx never leaves an orphaned `Restored` group.
+      const resolved = await this.resolveTabRestoreTarget(p);
 
       const result = await this.prisma.$transaction(async (tx) => {
         // Atomic guard (P5-D5): flips undone, and a count of 0 means someone else
@@ -87,24 +116,29 @@ export class OperationsService {
           throw new ConflictException('Operation has already been undone');
         }
 
+        const targetGroupId =
+          'restoredSessionId' in resolved
+            ? (
+                await tx.group.create({
+                  data: { name: 'Restored', sessionId: resolved.restoredSessionId },
+                })
+              ).id
+            : resolved.targetGroupId;
+
         const restoredTab = await tx.tab.create({
           data: {
-            id: payload.tabId,
-            title: payload.title,
-            url: payload.url,
-            favIconUrl: payload.favIconUrl ?? null,
-            groupId: resolved.targetGroupId,
-            lastAccessedAt: payload.lastAccessedAt ? new Date(payload.lastAccessedAt) : null,
-            accessCount: payload.accessCount ?? 0,
+            id: p.tabId,
+            title: p.title,
+            url: p.url,
+            favIconUrl: p.favIconUrl ?? null,
+            groupId: targetGroupId,
+            lastAccessedAt: p.lastAccessedAt ? new Date(p.lastAccessedAt) : null,
+            accessCount: p.accessCount ?? 0,
           },
         });
 
         const undoOp = await tx.operationLog.create({
-          data: {
-            userId,
-            kind: 'undo',
-            payload: this.undoPayload(op.id, op.kind, payload),
-          },
+          data: { userId, kind: 'undo', payload: this.undoPayload(id, kind, payload, 'inverse') },
         });
         return { restoredTab, undoOp };
       });
@@ -116,113 +150,104 @@ export class OperationsService {
         url: result.restoredTab.url,
       });
 
-      return {
-        ok: true,
-        undoneOperationId: id,
-        undoOperationId: result.undoOp.id,
-        kind: 'tab-delete',
-      };
+      return { ok: true, undoneOperationId: id, undoOperationId: result.undoOp.id, kind: 'tab-delete' };
     }
 
-    if (op.kind === 'split') {
-      const payload = op.payload as SplitPayload;
-      const originalGroup = await this.prisma.group.findUnique({
-        where: { id: payload.originalGroupId },
+    const p = payload as SplitPayload;
+    const result = await this.prisma.$transaction(async (tx) => {
+      const guard = await tx.operationLog.updateMany({
+        where: { id, undone: false },
+        data: { undone: true, undoneAt: new Date() },
       });
+      if (guard.count === 0) {
+        throw new ConflictException('Operation has already been undone');
+      }
+
+      // The original-group check runs INSIDE the tx via the tx client, so there is
+      // no window between the read and the foreign-key writes (P5-D8).
+      const originalGroup = await tx.group.findUnique({ where: { id: p.originalGroupId } });
       if (!originalGroup) {
         throw new ConflictException('Cannot undo split: original group was deleted');
       }
 
-      const result = await this.prisma.$transaction(async (tx) => {
-        const guard = await tx.operationLog.updateMany({
-          where: { id, undone: false },
-          data: { undone: true, undoneAt: new Date() },
-        });
-        if (guard.count === 0) {
-          throw new ConflictException('Operation has already been undone');
-        }
+      for (const move of p.tabMoves) {
+        await tx.tab.updateMany({ where: { id: move.tabId }, data: { groupId: p.originalGroupId } });
+      }
 
-        for (const move of payload.tabMoves) {
-          await tx.tab.updateMany({
-            where: { id: move.tabId },
-            data: { groupId: payload.originalGroupId },
+      // P5-D7: a created group that gained other tabs would be cascade-deleted by
+      // group.delete — refuse the undo instead of performing silent data loss.
+      for (const created of p.createdGroups) {
+        const stillThere = await tx.tab.count({ where: { groupId: created.id } });
+        if (stillThere > 0) {
+          throw new ConflictException('Cannot undo split: a created group now contains other tabs');
+        }
+        await tx.group.delete({ where: { id: created.id } });
+      }
+
+      const undoOp = await tx.operationLog.create({
+        data: { userId, kind: 'undo', payload: this.undoPayload(id, kind, payload, 'inverse') },
+      });
+      return { undoOp };
+    });
+
+    return { ok: true, undoneOperationId: id, undoOperationId: result.undoOp.id, kind: 'split' };
+  }
+
+  // Applies the FORWARD mutation again (redo, P5-D6): a deleted tab is removed
+  // again (best-effort), a split re-creates its groups and re-applies the moves.
+  // Logs the undo row with direction 'forward'.
+  private async applyForward(
+    id: string,
+    kind: 'tab-delete' | 'split',
+    payload: Prisma.JsonValue,
+    userId: string,
+  ) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const guard = await tx.operationLog.updateMany({
+        where: { id, undone: false },
+        data: { undone: true, undoneAt: new Date() },
+      });
+      if (guard.count === 0) {
+        throw new ConflictException('Operation has already been undone');
+      }
+
+      if (kind === 'tab-delete') {
+        const p = payload as TabDeletePayload;
+        await tx.tab.deleteMany({ where: { id: p.tabId } }); // best-effort: the tab may be gone
+      } else {
+        const p = payload as SplitPayload;
+        const originalGroup = await tx.group.findUnique({ where: { id: p.originalGroupId } });
+        if (!originalGroup) {
+          throw new ConflictException('Cannot undo split: original group was deleted');
+        }
+        for (const created of p.createdGroups) {
+          await tx.group.create({
+            data: { id: created.id, name: created.name, sessionId: p.sessionId },
           });
         }
-
-        // P5-D7: a created group that gained other tabs would be cascade-deleted by
-        // group.delete — refuse the undo instead of performing silent data loss.
-        for (const created of payload.createdGroups) {
-          const stillThere = await tx.tab.count({ where: { groupId: created.id } });
-          if (stillThere > 0) {
-            throw new ConflictException('Cannot undo split: a created group now contains other tabs');
-          }
-          await tx.group.delete({ where: { id: created.id } });
+        for (const move of p.tabMoves) {
+          await tx.tab.updateMany({ where: { id: move.tabId }, data: { groupId: move.toGroupId } });
         }
+      }
 
-        const undoOp = await tx.operationLog.create({
-          data: { userId, kind: 'undo', payload: this.undoPayload(op.id, op.kind, payload) },
-        });
-        return { undoOp };
+      const undoOp = await tx.operationLog.create({
+        data: {
+          userId,
+          kind: 'undo',
+          payload: this.undoPayload(id, kind, payload, 'forward'),
+        },
       });
+      return { undoOp };
+    });
 
-      return { ok: true, undoneOperationId: id, undoOperationId: result.undoOp.id, kind: 'split' };
-    }
-
-    if (op.kind === 'undo') {
-      // Redo (P5-D6): an undo row's inverse re-applies the forward mutation of the
-      // operation that owns the payload — always available as op.payload.redoPayload.
-      const forward = op.payload as UndoPayload;
-      const next = await this.prisma.$transaction(async (tx) => {
-        const guard = await tx.operationLog.updateMany({
-          where: { id, undone: false },
-          data: { undone: true, undoneAt: new Date() },
-        });
-        if (guard.count === 0) {
-          throw new ConflictException('Operation has already been undone');
-        }
-
-        if (forward.targetKind === 'tab-delete') {
-          const p = forward.redoPayload as TabDeletePayload;
-          await tx.tab.deleteMany({ where: { id: p.tabId } }); // best-effort: the tab may be gone
-        } else if (forward.targetKind === 'split') {
-          const p = forward.redoPayload as SplitPayload;
-          const originalGroup = await this.prisma.group.findUnique({
-            where: { id: p.originalGroupId },
-          });
-          if (!originalGroup) {
-            throw new ConflictException('Cannot undo split: original group was deleted');
-          }
-          for (const created of p.createdGroups) {
-            await tx.group.create({
-              data: { id: created.id, name: created.name, sessionId: p.sessionId },
-            });
-          }
-          for (const move of p.tabMoves) {
-            await tx.tab.updateMany({ where: { id: move.tabId }, data: { groupId: move.toGroupId } });
-          }
-        }
-
-        const undoOp = await tx.operationLog.create({
-          data: {
-            userId,
-            kind: 'undo',
-            payload: this.undoPayload(op.id, forward.targetKind, forward.redoPayload),
-          },
-        });
-        return { undoOp };
-      });
-
-      // The response kind reports the owner kind (tab-delete/split), not 'undo',
-      // so the client sees what mutation actually re-ran.
-      return { ok: true, undoneOperationId: id, undoOperationId: next.undoOp.id, kind: forward.targetKind };
-    }
-
-    throw new NotFoundException(`Operation kind not handled: ${op.kind}`);
+    // The response kind reports the owner kind (tab-delete/split), not 'undo',
+    // so the client sees what mutation actually re-ran.
+    return { ok: true, undoneOperationId: id, undoOperationId: result.undoOp.id, kind };
   }
 
   private async resolveTabRestoreTarget(
     payload: TabDeletePayload,
-  ): Promise<{ targetGroupId: string }> {
+  ): Promise<{ targetGroupId: string } | { restoredSessionId: string }> {
     const group = await this.prisma.group.findUnique({
       where: { id: payload.groupId ?? '' },
       include: { session: true },
@@ -237,21 +262,27 @@ export class OperationsService {
       throw new ConflictException('Cannot restore tab: parent session was deleted');
     }
     if (session.groups.length === 0) {
-      const newGroup = await this.prisma.group.create({
-        data: { name: 'Restored', sessionId: session.id },
-      });
-      return { targetGroupId: newGroup.id };
+      // The `Restored` group is created INSIDE the caller's transaction (after the
+      // guard), so a 409 or a failed inverse can never leave an orphaned group.
+      return { restoredSessionId: session.id };
     }
     return { targetGroupId: session.groups[0].id };
   }
 
-  // Every undo row carries the OWNER operation's forward payload (P5-D6) so the
-  // toggle rule holds at any chain depth: undoing an 'undo' row re-applies it forward.
-  private undoPayload(targetOperationId: string, targetKind: string, forwardPayload: Prisma.JsonValue) {
+  // Every undo row carries the OWNER operation's forward payload plus the
+  // direction it applies (P5-D6), so the toggle rule holds at any chain depth:
+  // undoing the row applies the opposite direction.
+  private undoPayload(
+    targetOperationId: string,
+    targetKind: string,
+    forwardPayload: Prisma.JsonValue,
+    direction: 'forward' | 'inverse',
+  ) {
     return {
       targetOperationId,
       targetKind,
       redoPayload: forwardPayload,
+      direction,
     };
   }
 }

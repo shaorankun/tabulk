@@ -253,6 +253,97 @@ describe('Operations (e2e)', () => {
       .expect(409);
   });
 
+  it('depth-3 toggle on tab-delete: delete → undo → undo → undo restores again', async () => {
+    const tabId = await createTab('https://example.com/depth3');
+
+    await request(app.getHttpServer())
+      .delete(`/tabs/${tabId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+
+    const delOp = (await findOp((o: any) => o.kind === 'tab-delete' && o.payload.tabId === tabId)) as any;
+
+    await request(app.getHttpServer())
+      .post(`/operations/${delOp.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(await prisma.tab.findUnique({ where: { id: tabId } })).not.toBeNull();
+
+    const u1 = (await findOp((o: any) => o.kind === 'undo' && o.payload.targetOperationId === delOp.id)) as any;
+    await request(app.getHttpServer())
+      .post(`/operations/${u1.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(await prisma.tab.findUnique({ where: { id: tabId } })).toBeNull();
+
+    const u2 = (await findOp((o: any) => o.kind === 'undo' && o.payload.targetOperationId === u1.id)) as any;
+    await request(app.getHttpServer())
+      .post(`/operations/${u2.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    // Depth 3 is pale for tab-delete (a wrong re-delete is also null), but the
+    // direction alternation must hold: the tab is restored, not deleted again.
+    expect(await prisma.tab.findUnique({ where: { id: tabId } })).not.toBeNull();
+  });
+
+  it('depth-3 toggle on split: split → undo → undo → undo re-inverts without a P2002 500', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'split depth3 session' });
+    const grp = await request(app.getHttpServer())
+      .post(`/sessions/${sess.body.id}/groups`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'split depth3 grp' });
+    const gid = grp.body.id;
+    await seedTabs(
+      gid,
+      [
+        { title: 'React hooks guide', url: 'https://react.dev/hooks' },
+        { title: 'React state guide', url: 'https://react.dev/state' },
+        { title: 'Prisma schema', url: 'https://prisma.io/schema' },
+        { title: 'Prisma docs', url: 'https://prisma.io/docs' },
+        { title: 'Vue basics', url: 'https://vuejs.org/basics' },
+        { title: 'Vue router', url: 'https://vuejs.org/router' },
+      ],
+      0.1,
+    );
+
+    await request(app.getHttpServer())
+      .post(`/groups/${gid}/split`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    const splitOp = (await findOp((o: { kind: string }) => o.kind === 'split')) as any;
+    const createdIds: string[] = splitOp.payload.createdGroups.map((g: { id: string }) => g.id);
+
+    await request(app.getHttpServer())
+      .post(`/operations/${splitOp.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(await prisma.tab.count({ where: { groupId: gid } })).toBe(6);
+    expect(await prisma.group.count({ where: { id: { in: createdIds } } })).toBe(0);
+
+    const u1 = (await findOp((o: any) => o.kind === 'undo' && o.payload.targetOperationId === splitOp.id)) as any;
+    await request(app.getHttpServer())
+      .post(`/operations/${u1.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(await prisma.tab.count({ where: { groupId: gid } })).toBe(2);
+    expect(await prisma.group.count({ where: { id: { in: createdIds } } })).toBe(2);
+
+    const u2 = (await findOp((o: any) => o.kind === 'undo' && o.payload.targetOperationId === u1.id)) as any;
+    await request(app.getHttpServer())
+      .post(`/operations/${u2.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    // The Critical review finding: pre-fix this undoing re-ran group.create with the
+    // just-recreated ids → P2002 → 500, and the chain was stuck. Post-fix the U2
+    // row is direction 'forward', so this inverts again — 201 and a clean collapse.
+    expect(await prisma.tab.count({ where: { groupId: gid } })).toBe(6);
+    expect(await prisma.group.count({ where: { id: { in: createdIds } } })).toBe(0);
+  });
+
   it('undoing a split whose created group gained a tab → 409 and the added tab survives', async () => {
     const sess = await request(app.getHttpServer())
       .post('/sessions')

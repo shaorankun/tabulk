@@ -10,7 +10,7 @@ describe('OperationsService', () => {
   const mockTx = {
     operationLog: { create: vi.fn(), updateMany: vi.fn() },
     tab: { create: vi.fn(), updateMany: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
-    group: { create: vi.fn(), delete: vi.fn() },
+    group: { create: vi.fn(), delete: vi.fn(), findUnique: vi.fn() },
   };
 
   const mockPrisma = {
@@ -212,11 +212,13 @@ describe('OperationsService', () => {
     it('undo creates a Restored group when the session has no groups', async () => {
       mockPrisma.group.findUnique.mockResolvedValue(null);
       mockPrisma.session.findUnique.mockResolvedValue({ id: 's1', groups: [] });
-      mockPrisma.group.create.mockResolvedValue({ id: 'g-r', name: 'Restored', sessionId: 's1' });
+      mockTx.group.create.mockResolvedValue({ id: 'g-r', name: 'Restored', sessionId: 's1' });
 
       await service.undo('op-del-1', 'u1');
 
-      expect(mockPrisma.group.create).toHaveBeenCalledWith({
+      // The `Restored` group is created INSIDE the transaction (after the guard),
+      // not on the read-only resolve path (review: Important, orphaned group).
+      expect(mockTx.group.create).toHaveBeenCalledWith({
         data: { name: 'Restored', sessionId: 's1' },
       });
       expect(mockTx.tab.create).toHaveBeenCalledWith(
@@ -231,7 +233,7 @@ describe('OperationsService', () => {
       await expect(service.undo('op-del-1', 'u1')).rejects.toMatchObject({ status: 409 });
     });
 
-    it('undo logs an undo row whose redoPayload is the forward payload', async () => {
+    it('undo logs an undo row whose redoPayload is the forward payload and direction inverse', async () => {
       await service.undo('op-del-1', 'u1');
 
       expect(mockTx.operationLog.create).toHaveBeenCalledWith({
@@ -242,9 +244,47 @@ describe('OperationsService', () => {
             targetOperationId: 'op-del-1',
             targetKind: 'tab-delete',
             redoPayload: op.payload,
+            direction: 'inverse',
           },
         },
       });
+    });
+
+    it('undo(undo row direction forward) restores the tab again and logs the next undo row as inverse', async () => {
+      mockPrisma.operationLog.findUnique.mockResolvedValue({
+        ...op,
+        id: 'op-undo-2',
+        kind: 'undo',
+        payload: {
+          targetOperationId: 'op-undo-1',
+          targetKind: 'tab-delete',
+          redoPayload: op.payload,
+          direction: 'forward',
+        },
+      } as any);
+
+      const result = await service.undo('op-undo-2', 'u1');
+
+      // Depth 3: a 'forward' undo row must INVERT — restore the tab again — not
+      // re-apply a forward mutation (review: Critical, the toggle only worked at
+      // depth 1). A delete would show up as deleteMany being called.
+      expect(mockTx.tab.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ id: 't1', groupId: 'g1', title: 'Prisma schema' }),
+      });
+      expect(mockTx.tab.deleteMany).not.toHaveBeenCalled();
+      expect(mockTx.operationLog.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'u1',
+          kind: 'undo',
+          payload: {
+            targetOperationId: 'op-undo-2',
+            targetKind: 'tab-delete',
+            redoPayload: op.payload,
+            direction: 'inverse',
+          },
+        },
+      });
+      expect(result).toMatchObject({ ok: true, kind: 'tab-delete' });
     });
 
     it('undo re-enqueues the embed job after the transaction committed', async () => {
@@ -285,7 +325,7 @@ describe('OperationsService', () => {
 
     beforeEach(() => {
       mockPrisma.operationLog.findUnique.mockResolvedValue(splitOp as any);
-      mockPrisma.group.findUnique.mockResolvedValue({ id: 'g1' });
+      mockTx.group.findUnique.mockResolvedValue({ id: 'g1' });
       mockTx.operationLog.updateMany.mockResolvedValue({ count: 1 });
       mockTx.tab.count.mockResolvedValue(0);
       mockTx.group.delete.mockResolvedValue({ id: 'g2' });
@@ -320,10 +360,14 @@ describe('OperationsService', () => {
     });
 
     it('undo(split) throws 409 when the original group was deleted', async () => {
-      mockPrisma.group.findUnique.mockResolvedValue(null);
+      mockTx.group.findUnique.mockResolvedValue(null);
 
+      // The original-group check now runs INSIDE the tx (after the guard) so no
+      // window remains between the read and the foreign-key writes.
       await expect(service.undo('op-split-1', 'u1')).rejects.toMatchObject({ status: 409 });
-      expect(mockTx.operationLog.updateMany).not.toHaveBeenCalled();
+      expect(mockTx.operationLog.updateMany).toHaveBeenCalled();
+      expect(mockTx.tab.updateMany).not.toHaveBeenCalled();
+      expect(mockTx.group.delete).not.toHaveBeenCalled();
     });
 
     it('undo(split) throws 409 when a created group gained other tabs, and deletes nothing', async () => {
@@ -345,6 +389,7 @@ describe('OperationsService', () => {
           targetOperationId: 'op-split-1',
           targetKind: 'split',
           redoPayload: splitPayload,
+          direction: 'inverse',
         },
       } as any);
 
@@ -363,6 +408,13 @@ describe('OperationsService', () => {
       expect(mockTx.tab.updateMany).toHaveBeenCalledWith({
         where: { id: 't6' },
         data: { groupId: 'g3' },
+      });
+      // The redo row's own undo row records the opposite direction for the next toggle.
+      expect(mockTx.operationLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          kind: 'undo',
+          payload: expect.objectContaining({ direction: 'forward' }),
+        }),
       });
       expect(result).toMatchObject({
         ok: true,
@@ -394,6 +446,7 @@ describe('OperationsService', () => {
             lastAccessedAt: '2026-10-01T00:00:00.000Z',
             accessCount: 4,
           },
+          direction: 'inverse',
         },
       } as any);
 
@@ -401,13 +454,57 @@ describe('OperationsService', () => {
 
       expect(mockTx.tab.deleteMany).toHaveBeenCalledWith({ where: { id: 't1' } });
       expect(mockTx.operationLog.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ kind: 'undo' }),
+        data: expect.objectContaining({
+          kind: 'undo',
+          payload: expect.objectContaining({ direction: 'forward' }),
+        }),
       });
       expect(result).toMatchObject({
         ok: true,
         undoneOperationId: 'op-undo-1',
         kind: 'tab-delete',
       });
+    });
+
+    it('undo(undo row direction forward of a split) inverts again at depth 3 without re-running the forward mutation', async () => {
+      mockTx.tab.count.mockResolvedValue(0);
+      mockPrisma.operationLog.findUnique.mockResolvedValue({
+        ...splitOp,
+        id: 'op-undo-3',
+        kind: 'undo',
+        payload: {
+          targetOperationId: 'op-undo-2',
+          targetKind: 'split',
+          redoPayload: splitPayload,
+          direction: 'forward',
+        },
+      } as any);
+
+      const result = await service.undo('op-undo-3', 'u1');
+
+      // Depth 3: a 'forward' undo row must INVERT — move the tabs back and delete
+      // the created groups — never re-run the forward `group.create` for ids that
+      // already exist again (review: Critical, that path 500'd with P2002).
+      expect(mockTx.group.delete).toHaveBeenCalledWith({ where: { id: 'g2' } });
+      expect(mockTx.group.delete).toHaveBeenCalledWith({ where: { id: 'g3' } });
+      expect(mockTx.group.create).not.toHaveBeenCalled();
+      expect(mockTx.tab.updateMany).toHaveBeenCalledWith({
+        where: { id: 't3' },
+        data: { groupId: 'g1' },
+      });
+      expect(mockTx.operationLog.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'u1',
+          kind: 'undo',
+          payload: {
+            targetOperationId: 'op-undo-3',
+            targetKind: 'split',
+            redoPayload: splitPayload,
+            direction: 'inverse',
+          },
+        },
+      });
+      expect(result).toMatchObject({ ok: true, kind: 'split' });
     });
   });
 });
