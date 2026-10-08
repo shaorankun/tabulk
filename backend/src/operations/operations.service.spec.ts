@@ -9,7 +9,8 @@ describe('OperationsService', () => {
 
   const mockTx = {
     operationLog: { create: vi.fn(), updateMany: vi.fn() },
-    tab: { create: vi.fn() },
+    tab: { create: vi.fn(), updateMany: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
+    group: { create: vi.fn(), delete: vi.fn() },
   };
 
   const mockPrisma = {
@@ -238,6 +239,159 @@ describe('OperationsService', () => {
         tabId: 't1',
         title: 'Prisma schema',
         url: 'https://example.com/schema',
+      });
+    });
+  });
+
+  describe('undo split & redo', () => {
+    const splitPayload = {
+      originalGroupId: 'g1',
+      sessionId: 's1',
+      createdGroups: [
+        { id: 'g2', name: 'react' },
+        { id: 'g3', name: 'vue' },
+      ],
+      tabMoves: [
+        { tabId: 't3', toGroupId: 'g2' },
+        { tabId: 't4', toGroupId: 'g2' },
+        { tabId: 't5', toGroupId: 'g3' },
+        { tabId: 't6', toGroupId: 'g3' },
+      ],
+    };
+    const splitOp = {
+      id: 'op-split-1',
+      userId: 'u1',
+      kind: 'split',
+      undone: false,
+      undoneAt: null as Date | null,
+      createdAt: new Date(),
+      payload: splitPayload,
+    };
+
+    beforeEach(() => {
+      mockPrisma.operationLog.findUnique.mockResolvedValue(splitOp as any);
+      mockPrisma.group.findUnique.mockResolvedValue({ id: 'g1' });
+      mockTx.operationLog.updateMany.mockResolvedValue({ count: 1 });
+      mockTx.tab.count.mockResolvedValue(0);
+      mockTx.group.delete.mockResolvedValue({ id: 'g2' });
+      mockTx.operationLog.create.mockResolvedValue({ id: 'op-undo-2', kind: 'undo' });
+    });
+
+    it('undo(split) moves tabs back to originalGroupId and deletes the created groups', async () => {
+      const result = await service.undo('op-split-1', 'u1');
+
+      expect(mockTx.operationLog.updateMany).toHaveBeenCalledWith({
+        where: { id: 'op-split-1', undone: false },
+        data: { undone: true, undoneAt: expect.any(Date) },
+      });
+      expect(mockTx.tab.updateMany).toHaveBeenCalledWith({
+        where: { id: 't3' },
+        data: { groupId: 'g1' },
+      });
+      expect(mockTx.tab.updateMany).toHaveBeenCalledWith({
+        where: { id: 't6' },
+        data: { groupId: 'g1' },
+      });
+      expect(mockTx.tab.count).toHaveBeenCalledWith({ where: { groupId: 'g2' } });
+      expect(mockTx.tab.count).toHaveBeenCalledWith({ where: { groupId: 'g3' } });
+      expect(mockTx.group.delete).toHaveBeenCalledWith({ where: { id: 'g2' } });
+      expect(mockTx.group.delete).toHaveBeenCalledWith({ where: { id: 'g3' } });
+      expect(result).toMatchObject({
+        ok: true,
+        undoneOperationId: 'op-split-1',
+        undoOperationId: 'op-undo-2',
+        kind: 'split',
+      });
+    });
+
+    it('undo(split) throws 409 when the original group was deleted', async () => {
+      mockPrisma.group.findUnique.mockResolvedValue(null);
+
+      await expect(service.undo('op-split-1', 'u1')).rejects.toMatchObject({ status: 409 });
+      expect(mockTx.operationLog.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('undo(split) throws 409 when a created group gained other tabs, and deletes nothing', async () => {
+      mockTx.tab.count.mockResolvedValueOnce(2);
+
+      await expect(service.undo('op-split-1', 'u1')).rejects.toMatchObject({ status: 409 });
+      expect(mockTx.group.delete).not.toHaveBeenCalled();
+    });
+
+    it('undo(undo of split) recreates the created groups with their ids and names, then re-applies the moves', async () => {
+      mockTx.group.create
+        .mockResolvedValueOnce({ id: 'g2', name: 'react' })
+        .mockResolvedValueOnce({ id: 'g3', name: 'vue' });
+      mockPrisma.operationLog.findUnique.mockResolvedValue({
+        ...splitOp,
+        id: 'op-undo-2',
+        kind: 'undo',
+        payload: {
+          targetOperationId: 'op-split-1',
+          targetKind: 'split',
+          redoPayload: splitPayload,
+        },
+      } as any);
+
+      const result = await service.undo('op-undo-2', 'u1');
+
+      expect(mockTx.group.create).toHaveBeenCalledWith({
+        data: { id: 'g2', name: 'react', sessionId: 's1' },
+      });
+      expect(mockTx.group.create).toHaveBeenCalledWith({
+        data: { id: 'g3', name: 'vue', sessionId: 's1' },
+      });
+      expect(mockTx.tab.updateMany).toHaveBeenCalledWith({
+        where: { id: 't4' },
+        data: { groupId: 'g2' },
+      });
+      expect(mockTx.tab.updateMany).toHaveBeenCalledWith({
+        where: { id: 't6' },
+        data: { groupId: 'g3' },
+      });
+      expect(result).toMatchObject({
+        ok: true,
+        undoneOperationId: 'op-undo-2',
+        undoOperationId: 'op-undo-2',
+        kind: 'split',
+      });
+    });
+
+    it('undo(undo of tab-delete) deletes the restored tab again and logs another undo row', async () => {
+      mockTx.tab.deleteMany.mockResolvedValue({ count: 1 });
+      mockPrisma.operationLog.findUnique.mockResolvedValue({
+        id: 'op-undo-1',
+        userId: 'u1',
+        kind: 'undo',
+        undone: false,
+        undoneAt: null,
+        createdAt: new Date(),
+        payload: {
+          targetOperationId: 'op-del-1',
+          targetKind: 'tab-delete',
+          redoPayload: {
+            tabId: 't1',
+            groupId: 'g1',
+            sessionId: 's1',
+            title: 'Prisma schema',
+            url: 'https://example.com/schema',
+            favIconUrl: 'https://example.com/fav.png',
+            lastAccessedAt: '2026-10-01T00:00:00.000Z',
+            accessCount: 4,
+          },
+        },
+      } as any);
+
+      const result = await service.undo('op-undo-1', 'u1');
+
+      expect(mockTx.tab.deleteMany).toHaveBeenCalledWith({ where: { id: 't1' } });
+      expect(mockTx.operationLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ kind: 'undo' }),
+      });
+      expect(result).toMatchObject({
+        ok: true,
+        undoneOperationId: 'op-undo-1',
+        kind: 'tab-delete',
       });
     });
   });

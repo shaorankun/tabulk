@@ -16,6 +16,19 @@ type TabDeletePayload = {
   accessCount: number | null;
 };
 
+type SplitPayload = {
+  originalGroupId: string;
+  sessionId: string;
+  createdGroups: { id: string; name: string }[];
+  tabMoves: { tabId: string; toGroupId: string }[];
+};
+
+type UndoPayload = {
+  targetOperationId: string;
+  targetKind: 'tab-delete' | 'split';
+  redoPayload: TabDeletePayload | SplitPayload;
+};
+
 @Injectable()
 export class OperationsService {
   constructor(
@@ -109,6 +122,101 @@ export class OperationsService {
         kind: 'tab-delete',
       };
     }
+
+    if (op.kind === 'split') {
+      const payload = op.payload as SplitPayload;
+      const originalGroup = await this.prisma.group.findUnique({
+        where: { id: payload.originalGroupId },
+      });
+      if (!originalGroup) {
+        throw new ConflictException('Cannot undo split: original group was deleted');
+      }
+
+      const result = await this.prisma.$transaction(async (tx) => {
+        const guard = await tx.operationLog.updateMany({
+          where: { id, undone: false },
+          data: { undone: true, undoneAt: new Date() },
+        });
+        if (guard.count === 0) {
+          throw new ConflictException('Operation has already been undone');
+        }
+
+        for (const move of payload.tabMoves) {
+          await tx.tab.updateMany({
+            where: { id: move.tabId },
+            data: { groupId: payload.originalGroupId },
+          });
+        }
+
+        // P5-D7: a created group that gained other tabs would be cascade-deleted by
+        // group.delete — refuse the undo instead of performing silent data loss.
+        for (const created of payload.createdGroups) {
+          const stillThere = await tx.tab.count({ where: { groupId: created.id } });
+          if (stillThere > 0) {
+            throw new ConflictException('Cannot undo split: a created group now contains other tabs');
+          }
+          await tx.group.delete({ where: { id: created.id } });
+        }
+
+        const undoOp = await tx.operationLog.create({
+          data: { userId, kind: 'undo', payload: this.undoPayload(op.id, op.kind, payload) },
+        });
+        return { undoOp };
+      });
+
+      return { ok: true, undoneOperationId: id, undoOperationId: result.undoOp.id, kind: 'split' };
+    }
+
+    if (op.kind === 'undo') {
+      // Redo (P5-D6): an undo row's inverse re-applies the forward mutation of the
+      // operation that owns the payload — always available as op.payload.redoPayload.
+      const forward = op.payload as UndoPayload;
+      const next = await this.prisma.$transaction(async (tx) => {
+        const guard = await tx.operationLog.updateMany({
+          where: { id, undone: false },
+          data: { undone: true, undoneAt: new Date() },
+        });
+        if (guard.count === 0) {
+          throw new ConflictException('Operation has already been undone');
+        }
+
+        if (forward.targetKind === 'tab-delete') {
+          const p = forward.redoPayload as TabDeletePayload;
+          await tx.tab.deleteMany({ where: { id: p.tabId } }); // best-effort: the tab may be gone
+        } else if (forward.targetKind === 'split') {
+          const p = forward.redoPayload as SplitPayload;
+          const originalGroup = await this.prisma.group.findUnique({
+            where: { id: p.originalGroupId },
+          });
+          if (!originalGroup) {
+            throw new ConflictException('Cannot undo split: original group was deleted');
+          }
+          for (const created of p.createdGroups) {
+            await tx.group.create({
+              data: { id: created.id, name: created.name, sessionId: p.sessionId },
+            });
+          }
+          for (const move of p.tabMoves) {
+            await tx.tab.updateMany({ where: { id: move.tabId }, data: { groupId: move.toGroupId } });
+          }
+        }
+
+        const undoOp = await tx.operationLog.create({
+          data: {
+            userId,
+            kind: 'undo',
+            payload: this.undoPayload(op.id, forward.targetKind, forward.redoPayload),
+          },
+        });
+        return { undoOp };
+      });
+
+      // The response kind reports the owner kind (tab-delete/split), not 'undo',
+      // so the client sees what mutation actually re-ran.
+      return { ok: true, undoneOperationId: id, undoOperationId: next.undoOp.id, kind: forward.targetKind };
+    }
+
+    throw new NotFoundException(`Operation kind not handled: ${op.kind}`);
   }
 
   private async resolveTabRestoreTarget(
