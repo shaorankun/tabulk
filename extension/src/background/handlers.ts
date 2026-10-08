@@ -195,6 +195,24 @@ async function sweepAndStoreReport(
   }
 }
 
+/**
+ * The delete is 204 and the split response carries no operation id, so read the newest log row
+ * right after the mutation and only attach it when the kind matches. A mismatch or a failed read
+ * degrades to no Undo, never to undoing an unrelated operation (P5b-D4).
+ */
+async function borrowOperationId(
+  client: ApiClient,
+  token: string,
+  kind: 'tab-delete' | 'split',
+): Promise<string | undefined> {
+  try {
+    const rows = await client.getOperations(token, 1);
+    return rows[0]?.kind === kind ? rows[0].id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
   try {
     switch (msg.type) {
@@ -514,8 +532,9 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         await client.deleteTab(token, msg.id);
+        const operationId = await borrowOperationId(client, token, 'tab-delete');
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
-        return { ok: true };
+        return { ok: true, data: operationId ? { operationId } : {} };
       }
       case 'TAB_MOVE': {
         const token = await getToken();
@@ -581,8 +600,9 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         const split = await client.splitGroup(token, msg.sessionId, msg.groupId);
+        const operationId = await borrowOperationId(client, token, 'split');
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
-        return { ok: true, data: split };
+        return { ok: true, data: operationId ? { ...split, operationId } : split };
       }
       case 'SEARCH': {
         const token = await getToken();
@@ -596,6 +616,23 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           until: msg.until,
         });
         return { ok: true, data: results };
+      }
+      case 'OPERATIONS_LIST': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const operations = await client.getOperations(token, msg.limit);
+        return { ok: true, data: operations };
+      }
+      case 'OPERATION_UNDO': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const result = await client.undoOperation(token, msg.id);
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        return { ok: true, data: result };
       }
       case 'AUTH_LOGIN':
       case 'AUTH_REGISTER': {

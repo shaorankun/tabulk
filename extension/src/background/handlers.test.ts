@@ -27,6 +27,8 @@ jest.mock('../shared/apiClient', () => ({
     }),
     moveTab: jest.fn().mockResolvedValue({ id: 't1', title: 'T', url: 'https://t.com', groupId: 'g2' }),
     deleteTab: jest.fn().mockResolvedValue(undefined),
+    getOperations: jest.fn().mockResolvedValue([]),
+    undoOperation: jest.fn().mockResolvedValue({ ok: true, kind: 'tab-delete' }),
     splitGroup: jest.fn().mockResolvedValue({
       session: {
         id: 's1', name: 'S1', updatedAt: 0,
@@ -1105,4 +1107,67 @@ test('stale copies in two windows are grouped per window, one Archived group eac
   expect(tg.update).toHaveBeenNthCalledWith(2, 8, { title: 'Archived' });
   const stored = await chrome.storage.local.get('maintenanceReport');
   expect(stored.maintenanceReport.staleTabs).toEqual([]);
+});
+
+describe('operations handlers', () => {
+  it('TAB_DELETE returns the borrowed operationId', async () => {
+    const { handleMessage } = await import('./handlers');
+    const client = (await import('../shared/apiClient')).apiClientFor('') as any;
+    client.getOperations.mockResolvedValueOnce([{ id: 'op1', kind: 'tab-delete' }]);
+    const res = await handleMessage({ type: 'TAB_DELETE', id: 't1' });
+    expect(res).toEqual({ ok: true, data: { operationId: 'op1' } });
+  });
+
+  it('TAB_DELETE omits the id when the newest row is another kind', async () => {
+    const { handleMessage } = await import('./handlers');
+    const client = (await import('../shared/apiClient')).apiClientFor('') as any;
+    client.getOperations.mockResolvedValueOnce([{ id: 'opX', kind: 'split' }]);
+    const res = await handleMessage({ type: 'TAB_DELETE', id: 't1' });
+    expect(res).toEqual({ ok: true, data: {} });
+  });
+
+  it('GROUP_SPLIT returns the split plus the borrowed id', async () => {
+    const { handleMessage } = await import('./handlers');
+    const client = (await import('../shared/apiClient')).apiClientFor('') as any;
+    client.splitGroup.mockResolvedValueOnce({ session: { id: 's1' }, mode: 'ai', groupsCreated: 2 });
+    client.getOperations.mockResolvedValueOnce([{ id: 'opSplit', kind: 'split' }]);
+    const res = await handleMessage({ type: 'GROUP_SPLIT', sessionId: 's1', groupId: 'g1' });
+    expect(res.ok).toBe(true);
+    expect((res as any).data).toEqual({ session: { id: 's1' }, mode: 'ai', groupsCreated: 2, operationId: 'opSplit' });
+  });
+
+  it('OPERATIONS_LIST returns the rows', async () => {
+    const { handleMessage } = await import('./handlers');
+    const client = (await import('../shared/apiClient')).apiClientFor('') as any;
+    client.getOperations.mockResolvedValueOnce([{ id: 'op1', kind: 'tab-delete' }]);
+    const res = await handleMessage({ type: 'OPERATIONS_LIST', limit: 20 });
+    expect(res).toEqual({ ok: true, data: [{ id: 'op1', kind: 'tab-delete' }] });
+  });
+
+  it('OPERATION_UNDO writes sessionTouchedAt on success', async () => {
+    const { handleMessage } = await import('./handlers');
+    const client = (await import('../shared/apiClient')).apiClientFor('') as any;
+    client.undoOperation.mockResolvedValueOnce({ ok: true, kind: 'tab-delete' });
+    const spy = jest.spyOn(chrome.storage.local, 'set');
+    const res = await handleMessage({ type: 'OPERATION_UNDO', id: 'op1' });
+    expect(res).toEqual({ ok: true, data: { ok: true, kind: 'tab-delete' } });
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ sessionTouchedAt: expect.any(Number) }));
+  });
+
+  // Ruling P5b-T6-R1: the spec's Testing section mandates the failure path too. The
+  // error text makes this fail on the unimplemented message ('unknown message') rather
+  // than passing vacuously, and the storage assertion proves the rejected undo never
+  // reaches the sessionTouchedAt write.
+  it('OPERATION_UNDO returns { ok:false } and does not touch session when undoOperation rejects', async () => {
+    const { handleMessage } = await import('./handlers');
+    const client = (await import('../shared/apiClient')).apiClientFor('') as any;
+    client.undoOperation.mockRejectedValueOnce(new Error('already undone'));
+    (chrome.storage.local.set as jest.Mock).mockClear();
+    const res = await handleMessage({ type: 'OPERATION_UNDO', id: 'op1' });
+    expect(res).toEqual({ ok: false, error: 'already undone' });
+    expect(res.ok).toBe(false);
+    expect(chrome.storage.local.set).not.toHaveBeenCalledWith(
+      expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+    );
+  });
 });
