@@ -38,7 +38,7 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
         if (!res.ok) toast(errorMessage(res.error, t), 'error');
       })
       .catch(() => {
-        toast(errorMessage('OPERATION_UNDO_FAILED', t), 'error');
+        toast(errorMessage('undo-failed', t), 'error');
       })
       .finally(() => {
         void load();

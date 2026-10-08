@@ -1,6 +1,7 @@
 ﻿import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { App } from './App';
 import { I18nProvider } from '../shared/i18n/I18nProvider';
+import { translate } from '../shared/i18n/translate';
 
 const gChrome = (globalThis as Record<string, any>).chrome;
 
@@ -126,14 +127,6 @@ describe('the session rail as a narrow-window drawer', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(document.querySelector('.modal')).not.toBeInTheDocument();
     expect(rail()).toHaveClass('open');
-  });
-
-
-  test('opens the History panel from the topbar', async () => {
-    const { translate } = await import('../shared/i18n/translate');
-    await renderTwoSessions();
-    fireEvent.click(screen.getByRole('button', { name: translate('vi', 'history.openAria') }));
-    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
   });
 
   test('the scrim is only mounted while the rail is open', async () => {
@@ -456,6 +449,13 @@ test('clicking the Help (?) button → shows the help panel; clicking again → 
   expect(screen.getByText('Hướng dẫn nhanh')).toBeInTheDocument();
   fireEvent.click(helpBtn);
   expect(screen.queryByText('Hướng dẫn nhanh')).not.toBeInTheDocument();
+});
+
+test('opens the History panel from the topbar', async () => {
+  render(<App />);
+  await screen.findByText('Backend');
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'history.openAria') }));
+  await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
 });
 
 test('settings.theme=dark → html[data-theme="dark"]', async () => {

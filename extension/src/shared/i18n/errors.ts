@@ -3,8 +3,8 @@ import type { Params } from './translate';
 
 /**
  * Every code the background can put in `SwResponse.error` (`src/background/handlers.ts`),
- * plus the two the manager invents locally for its own rejected promises
- * (`App.tsx` session load, `SearchBar.tsx` search). The background's catch-all returns a
+ * plus the three the manager invents locally for its own rejected promises
+ * (`App.tsx` session load, `SearchBar.tsx` search, `HistoryPanel.tsx` undo). The background's catch-all returns a
  * thrown `Error`'s message verbatim, which is prose rather than a code, so the lookup is
  * allowed to miss and the caller shows the raw text.
  *
@@ -18,6 +18,7 @@ const ERROR_KEYS: Record<string, MessageKey | undefined> = {
   'session-expired': 'error.sessionExpired',
   'queued-offline': 'error.queuedOffline',
   'session-load-failed': 'error.sessionLoadFailed',
+  'undo-failed': 'error.undoFailed',
   'search-failed': 'error.searchFailed',
   'split-failed': 'error.splitFailed',
   'tab-not-open': 'error.tabNotOpen',

@@ -32,18 +32,38 @@ describe('HistoryPanel', () => {
   it('sends OPERATION_UNDO, reloads, and calls onUndone', async () => {
     const onUndone = renderPanel();
     await waitFor(() => expect(screen.getByText('Example')).toBeInTheDocument());
+    // The mount effect already issued OPERATIONS_LIST, so the recorded calls are cleared
+    // here: only a call made AFTER the click can satisfy the refetch assertion below
+    // (mockClear keeps the queued mockResolvedValueOnce values).
+    (send as jest.Mock).mockClear();
     (send as jest.Mock).mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: true, data: [] });
     fireEvent.click(screen.getByRole('button', { name: undoLabel }));
     await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'OPERATION_UNDO', id: 'op1' }));
     expect(onUndone).toHaveBeenCalled();
+    await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'OPERATIONS_LIST', limit: 20 }));
   });
 
   it('shows an error toast and still reloads/calls onUndone when undo fails', async () => {
     const onUndone = renderPanel();
     await waitFor(() => expect(screen.getByText('Example')).toBeInTheDocument());
+    (send as jest.Mock).mockClear();
     (send as jest.Mock).mockResolvedValueOnce({ ok: false, error: 'already undone' }).mockResolvedValueOnce({ ok: true, data: [] });
     fireEvent.click(screen.getByRole('button', { name: undoLabel }));
     await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(toast).toHaveBeenCalledWith('already undone', 'error');
+    expect(onUndone).toHaveBeenCalled();
+    await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'OPERATIONS_LIST', limit: 20 }));
+  });
+
+  it('maps a rejected undo to the catalog sentence, kind error, and still refetches', async () => {
+    const onUndone = renderPanel();
+    await waitFor(() => expect(screen.getByText('Example')).toBeInTheDocument());
+    (send as jest.Mock).mockClear();
+    (send as jest.Mock).mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ ok: true, data: [] });
+    fireEvent.click(screen.getByRole('button', { name: undoLabel }));
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    // Not the raw code OPERATION_UNDO_FAILED: a Vietnamese user must read a sentence.
+    expect(toast).toHaveBeenCalledWith(translate('vi', 'error.undoFailed'), 'error');
     expect(onUndone).toHaveBeenCalled();
     await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'OPERATIONS_LIST', limit: 20 }));
   });

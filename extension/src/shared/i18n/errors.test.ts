@@ -11,6 +11,7 @@ describe('errorMessage', () => {
     ['session-expired', 'Your session expired, please sign in again'],
     ['queued-offline', 'Offline — changes are queued and will sync later'],
     ['session-load-failed', 'Could not load the session'],
+    ['undo-failed', 'Could not undo that operation'],
     ['search-failed', 'Search failed'],
     ['split-failed', 'Split failed'],
     ['unknown message', 'Something went wrong'],

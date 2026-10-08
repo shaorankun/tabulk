@@ -208,6 +208,7 @@ export const en = {
   'error.searchFailed': 'Search failed',
   'error.splitFailed': 'Split failed',
   'error.tabNotOpen': 'This tab is closed — there is nothing to switch to.',
+  'error.undoFailed': 'Could not undo that operation',
   'error.unknownMessage': 'Something went wrong',
 } as const;
 
@@ -429,5 +430,6 @@ export const vi: Record<MessageKey, MessageValue> = {
   'error.searchFailed': 'Tìm kiếm thất bại',
   'error.splitFailed': 'Tách group thất bại',
   'error.tabNotOpen': 'Tab này đã đóng — không có tab nào để chuyển tới.',
+  'error.undoFailed': 'Không thể hoàn tác thao tác đó',
   'error.unknownMessage': 'Đã xảy ra lỗi',
 };
