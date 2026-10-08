@@ -150,3 +150,37 @@ test('search omits absent filters entirely - undefined stays absent, not "undefi
     expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer tok' }) }),
   );
 });
+
+describe('apiClient operations', () => {
+  it('getOperations calls GET /operations?limit=10', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => [] });
+    const client = createApiClient('http://api', fetchMock as any);
+    await client.getOperations('tok', 10);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://api/operations?limit=10',
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer tok' }) }),
+    );
+  });
+
+  it('getOperations omits limit when undefined', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => [] });
+    const client = createApiClient('http://api', fetchMock as any);
+    await client.getOperations('tok');
+    expect(fetchMock).toHaveBeenCalledWith('http://api/operations', expect.anything());
+  });
+
+  it('undoOperation POSTs /operations/:id/undo', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, undoneOperationId: 'op1', undoOperationId: 'op2', kind: 'tab-delete' }),
+    });
+    const client = createApiClient('http://api', fetchMock as any);
+    const res = await client.undoOperation('tok', 'op1');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://api/operations/op1/undo',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(res.ok).toBe(true);
+  });
+});

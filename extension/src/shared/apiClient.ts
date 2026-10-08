@@ -1,4 +1,4 @@
-import { BackendSession, BackendTab, CapturedTab, SearchHit } from './types';
+import { BackendSession, BackendTab, CapturedTab, OperationRecord, SearchHit } from './types';
 import type { SessionMeta } from './protocol';
 
 export interface ApiError {
@@ -35,6 +35,8 @@ export interface ApiClient {
   deleteTab(token: string, id: string, source?: 'user' | 'cleanup'): Promise<void>;
   moveTab(token: string, id: string, groupId: string): Promise<BackendTab>;
   splitGroup(token: string, sessionId: string, groupId: string): Promise<SplitResult>;
+  getOperations(token: string, limit?: number): Promise<OperationRecord[]>;
+  undoOperation(token: string, id: string): Promise<{ ok: boolean; kind?: string }>;
 }
 
 function err(kind: ApiError['kind'], message?: string): ApiError {
@@ -159,6 +161,15 @@ export function createApiClient(
       }),
     splitGroup: (token, _sessionId, groupId) =>
       req<SplitResult>(`/groups/${groupId}/split`, {
+        method: 'POST',
+        headers: authHeaders(token),
+      }),
+    getOperations: (token, limit) => {
+      const q = limit != null ? `?limit=${encodeURIComponent(String(limit))}` : '';
+      return req<OperationRecord[]>(`/operations${q}`, { headers: authHeaders(token) });
+    },
+    undoOperation: (token, id) =>
+      req<{ ok: boolean; kind?: string }>(`/operations/${id}/undo`, {
         method: 'POST',
         headers: authHeaders(token),
       }),
