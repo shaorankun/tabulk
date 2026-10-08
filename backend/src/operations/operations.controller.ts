@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Post, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { OperationsService } from './operations.service.js';
@@ -14,5 +14,11 @@ export class OperationsController {
   @ApiOperation({ summary: 'List recent operations for the current user' })
   list(@CurrentUser() user: { id: string }, @Query() query: ListOperationsDto) {
     return this.operations.findAll(user.id, query.limit);
+  }
+
+  @Post(':id/undo')
+  @ApiOperation({ summary: 'Undo a destructive operation' })
+  undo(@Param('id') id: string, @CurrentUser() user: { id: string }) {
+    return this.operations.undo(id, user.id);
   }
 }

@@ -1,10 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { getQueueToken } from '@nestjs/bull';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { OperationsService } from './operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 describe('OperationsService', () => {
   let service: OperationsService;
+
+  const mockTx = {
+    operationLog: { create: vi.fn(), updateMany: vi.fn() },
+    tab: { create: vi.fn() },
+  };
 
   const mockPrisma = {
     operationLog: {
@@ -14,13 +20,22 @@ describe('OperationsService', () => {
       updateMany: vi.fn(),
       deleteMany: vi.fn(),
     },
+    group: { findUnique: vi.fn(), create: vi.fn() },
+    session: { findUnique: vi.fn() },
+    tab: { create: vi.fn() },
+    $transaction: vi.fn().mockImplementation(
+      async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx),
+    ),
   };
+
+  const embedQueue = { add: vi.fn() };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OperationsService,
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: getQueueToken('embed-jobs'), useValue: embedQueue },
       ],
     }).compile();
     service = module.get(OperationsService);
@@ -87,6 +102,143 @@ describe('OperationsService', () => {
 
       await expect(service.findAll('u1')).resolves.toEqual([]);
       expect(mockPrisma.operationLog.deleteMany).toHaveBeenCalled();
+    });
+  });
+
+  describe('undo', () => {
+    const op = {
+      id: 'op-del-1',
+      userId: 'u1',
+      kind: 'tab-delete',
+      undone: false,
+      undoneAt: null as Date | null,
+      createdAt: new Date(),
+      payload: {
+        tabId: 't1',
+        groupId: 'g1',
+        sessionId: 's1',
+        title: 'Prisma schema',
+        url: 'https://example.com/schema',
+        favIconUrl: 'https://example.com/fav.png',
+        lastAccessedAt: '2026-10-01T00:00:00.000Z',
+        accessCount: 4,
+      },
+    };
+
+    beforeEach(() => {
+      mockPrisma.operationLog.findUnique.mockResolvedValue(op as any);
+      mockPrisma.group.findUnique.mockResolvedValue({ id: 'g1', session: { id: 's1', userId: 'u1' } });
+      mockTx.operationLog.updateMany.mockResolvedValue({ count: 1 });
+      mockTx.tab.create.mockResolvedValue({
+        id: 't1',
+        title: 'Prisma schema',
+        url: 'https://example.com/schema',
+      });
+      mockTx.operationLog.create.mockResolvedValue({ id: 'op-undo-1', kind: 'undo' });
+    });
+
+    it('undo throws 404 when the operation does not exist', async () => {
+      mockPrisma.operationLog.findUnique.mockResolvedValue(null);
+
+      await expect(service.undo('op-del-1', 'u1')).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('undo throws 403 when the operation belongs to another user', async () => {
+      mockPrisma.operationLog.findUnique.mockResolvedValue({ ...op, userId: 'other' } as any);
+
+      await expect(service.undo('op-del-1', 'u1')).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('undo throws 409 when the guard updateMany returns count 0 (already undone)', async () => {
+      mockTx.operationLog.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.undo('op-del-1', 'u1')).rejects.toMatchObject({ status: 409 });
+      expect(embedQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('undo restores the tab with the full payload into the original group and marks it undone', async () => {
+      const result = await service.undo('op-del-1', 'u1');
+
+      expect(mockTx.operationLog.updateMany).toHaveBeenCalledWith({
+        where: { id: 'op-del-1', undone: false },
+        data: { undone: true, undoneAt: expect.any(Date) },
+      });
+      expect(mockTx.tab.create).toHaveBeenCalledWith({
+        data: {
+          id: 't1',
+          title: 'Prisma schema',
+          url: 'https://example.com/schema',
+          favIconUrl: 'https://example.com/fav.png',
+          groupId: 'g1',
+          lastAccessedAt: new Date('2026-10-01T00:00:00.000Z'),
+          accessCount: 4,
+        },
+      });
+      expect(result).toMatchObject({
+        ok: true,
+        undoneOperationId: 'op-del-1',
+        undoOperationId: 'op-undo-1',
+        kind: 'tab-delete',
+      });
+    });
+
+    it('undo falls back to the first session group when the original group is gone', async () => {
+      mockPrisma.group.findUnique.mockResolvedValue(null);
+      mockPrisma.session.findUnique.mockResolvedValue({ id: 's1', groups: [{ id: 'g2', name: 'G2' }] });
+
+      await service.undo('op-del-1', 'u1');
+
+      expect(mockTx.tab.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ groupId: 'g2' }) }),
+      );
+    });
+
+    it('undo creates a Restored group when the session has no groups', async () => {
+      mockPrisma.group.findUnique.mockResolvedValue(null);
+      mockPrisma.session.findUnique.mockResolvedValue({ id: 's1', groups: [] });
+      mockPrisma.group.create.mockResolvedValue({ id: 'g-r', name: 'Restored', sessionId: 's1' });
+
+      await service.undo('op-del-1', 'u1');
+
+      expect(mockPrisma.group.create).toHaveBeenCalledWith({
+        data: { name: 'Restored', sessionId: 's1' },
+      });
+      expect(mockTx.tab.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ groupId: 'g-r' }) }),
+      );
+    });
+
+    it('undo throws 409 when the parent session was deleted', async () => {
+      mockPrisma.group.findUnique.mockResolvedValue(null);
+      mockPrisma.session.findUnique.mockResolvedValue(null);
+
+      await expect(service.undo('op-del-1', 'u1')).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('undo logs an undo row whose redoPayload is the forward payload', async () => {
+      await service.undo('op-del-1', 'u1');
+
+      expect(mockTx.operationLog.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'u1',
+          kind: 'undo',
+          payload: {
+            targetOperationId: 'op-del-1',
+            targetKind: 'tab-delete',
+            redoPayload: op.payload,
+          },
+        },
+      });
+    });
+
+    it('undo re-enqueues the embed job after the transaction committed', async () => {
+      await service.undo('op-del-1', 'u1');
+
+      expect(embedQueue.add).toHaveBeenCalledWith('embed', {
+        tabId: 't1',
+        title: 'Prisma schema',
+        url: 'https://example.com/schema',
+      });
     });
   });
 });
