@@ -34,6 +34,8 @@ export type UiToSw =
   | { type: 'ACTIVATE_TAB'; url: string }
   | { type: 'GROUP_SPLIT'; sessionId: string; groupId: string }
   | { type: 'SEARCH'; q: string; sessionId?: string; since?: string; until?: string }
+  | { type: 'OPERATIONS_LIST'; limit?: number }
+  | { type: 'OPERATION_UNDO'; id: string }
   | { type: 'OPEN_MANAGER' };
 
 export type SwResponse<T = unknown> =

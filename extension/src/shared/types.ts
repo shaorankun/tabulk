@@ -85,3 +85,13 @@ export interface RestoreCursor {
   total: number;
   status: 'running' | 'done' | 'cancelled';
 }
+
+/** One row of `GET /operations` (Phase 1 undo log). */
+export interface OperationRecord {
+  id: string;
+  kind: 'tab-delete' | 'split' | 'undo';
+  payload: unknown;
+  undone: boolean;
+  undoneAt: string | null;
+  createdAt: string;
+}
