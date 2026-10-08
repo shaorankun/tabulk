@@ -1,3 +1,3 @@
-﻿-- AlterTable
+-- AlterTable
 ALTER TABLE "Tab" ADD COLUMN "lastAccessedAt" TIMESTAMP(3),
 ADD COLUMN "accessCount" INTEGER NOT NULL DEFAULT 0;
