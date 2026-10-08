@@ -1,3 +1,804 @@
+/* Tabulk H1 design tokens — ported from mockup/tokens.css */
+:root {
+  --bg: #fafaf9;
+  --bg-2: #f5f5f4;
+  --ink: #1c1917;
+  --hairline: #e7e5e4;
+  --accent: #e8590c;
+  --accent-soft: #fdf1ea;
+  /* --accent is a graphics colour: the rail marker, the live dot, focus rings. It is not safe as
+     a background behind white text (3.58:1) nor as text on --accent-soft (3.23:1), so anything
+     that fills with it or prints in it uses these two instead (5.18:1 and 4.67:1). */
+  --accent-ink: #c2410c;
+  --on-accent: #fff;
+  /* 4.5:1 on --bg, --bg-2 and the group hover. #78716c measured 4.40/4.40/4.17, i.e. it failed AA
+     on two of the three surfaces it is actually used on. */
+  --muted: #726b67;
+  /* The nine group swatches, standing in for the nine chrome.tabGroups colours. These are NOT
+     Chrome's sRGB values: Chrome resolves those through its own ColorProvider and they move with
+     the theme, so no hex here could honestly be called the Chrome colour. They are the manager's
+     own, named after the colour they stand for. The bar is 3px x 24px of pure graphics, so the
+     threshold is the WCAG 3:1 for a graphical object, not the 4.5:1 for text; measured against
+     --bg and against the .group-title hover surface (#f0efec), lowest of the nine on each:
+     orange 4.08:1 and 3.71:1. Light set spans 4.08 to 6.37. */
+  --swatch-grey: #6b6560;
+  --swatch-blue: #2f6bb0;
+  --swatch-red: #c02626;
+  --swatch-yellow: #8a6100;
+  --swatch-green: #2f7a35;
+  --swatch-pink: #b3317f;
+  --swatch-purple: #6d3fc4;
+  --swatch-cyan: #0b6e86;
+  --swatch-orange: #d1520a;
+  --font-ui: "Geist", "Outfit", system-ui, sans-serif;
+  --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
+  --radius-ctl: 4px;
+  --grid: 8px;
+}
+
+/* Dark theme — active via html[data-theme="dark"] (manager/popup set it from Settings.theme) */
+html[data-theme="dark"] {
+  --bg: #141110;
+  --bg-2: #1c1917;
+  --ink: #e7e5e4;
+  --hairline: #37322f;
+  --accent: #f0763a;
+  --accent-soft: #2b1a11;
+  /* The dark accent is far too light to carry white text (2.85:1), so the button inverts here
+     instead: near-black on the orange is 6.58:1. */
+  --accent-ink: #f0763a;
+  --on-accent: #141110;
+  --muted: #a8a29e;
+  /* Same nine swatches, lightened for the dark surface rather than reused: on --bg #141110 the
+     light-theme values sit between 1.6:1 and 2.2:1, i.e. invisible. Dark set spans 6.58 to 9.04 on
+     --bg and 5.13 to 8.45 on the dark hover surface (#2b2826). */
+  --swatch-grey: #a8a29e;
+  --swatch-blue: #7cb0ea;
+  --swatch-red: #ef8a8a;
+  --swatch-yellow: #d9ae4a;
+  --swatch-green: #6fbd7c;
+  --swatch-pink: #f090c0;
+  --swatch-purple: #bb96f0;
+  --swatch-cyan: #5cb9cf;
+  --swatch-orange: #f0763a;
+}
+
+html[data-theme="dark"] .toast--error { border-left-color: #f87171; }
+html[data-theme="dark"] button:hover { border-color: #44403c; }
+html[data-theme="dark"] button.primary:hover { background: #fb8b52; border-color: #fb8b52; }
+html[data-theme="dark"] .chip--live { border-color: #6b3a24; }
+html[data-theme="dark"] .quick-actions .badge.bad { border-color: #6b3a24; }
+/* Was the one hardcoded border with no dark override: the restore banner kept a pale peach line
+   on the dark surface. Same value as the two rules above. */
+html[data-theme="dark"] .restore-progress { border-color: #6b3a24; }
+html[data-theme="dark"] .auth-error, html[data-theme="dark"] .search-error { color: #f87171; }
+html[data-theme="dark"] .group-title:hover { background: #2b2826; }
+html[data-theme="dark"] .dialog-actions button.danger { background: #b91c1c; border-color: #b91c1c; }
+html[data-theme="dark"] .dialog-actions button.danger:hover { background: #991b1b; border-color: #991b1b; }
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.pulse { animation: pulse 2.4s ease-in-out infinite; }
+
+/* ---- toast (corner notification, auto-dismisses) ---- */
+
+.toast-root {
+  position: fixed;
+  bottom: calc(var(--grid) * 2);
+  right: calc(var(--grid) * 2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--grid);
+  z-index: 1000;
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  min-width: 200px;
+  max-width: 320px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12.5px;
+  padding: calc(var(--grid) * 1.25) calc(var(--grid) * 2);
+  border-radius: calc(var(--radius-ctl) + 2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  animation: toastIn 180ms ease;
+}
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.toast--success { border-left: 3px solid var(--accent); }
+.toast--error { border-left: 3px solid #e03131; }
+.toast--info { border-left: 3px solid var(--muted); }
+
+/* ---- buttons / inputs ---- */
+
+button {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctl);
+  padding: calc(var(--grid) / 2) var(--grid);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+button:hover { border-color: #d6d3d1; }
+
+button.primary {
+  background: var(--accent-ink);
+  color: var(--on-accent);
+  border-color: var(--accent-ink);
+  padding: calc(var(--grid) * 1.25);
+  font-weight: 500;
+}
+/* Darker on hover, like the rest of the buttons: the previous #d8510b put white text at 4.12:1,
+   which failed AA the moment the pointer arrived. */
+button.primary:hover { background: #b0430b; border-color: #b0430b; }
+
+input[type="search"], input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="url"], select {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--bg-2);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctl);
+  padding: calc(var(--grid) / 2) var(--grid);
+}
+input::placeholder { color: var(--muted); }
+
+h1, h2, h3, p { margin: 0; }
+
+/* ---- layout primitives (mockup tokens) ---- */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--grid) * 1.5);
+  border-bottom: 1px solid var(--hairline);
+  padding: var(--grid) calc(var(--grid) * 2);
+}
+
+.row:hover { background: var(--bg-2); }
+
+.row--sub {
+  padding-left: calc(var(--grid) * 3);
+gap: calc(var(--grid) * 2); min-width: 0; }
+
+
+.grow { flex: 1; min-width: 0; }
+
+.count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted { color: var(--muted); }
+
+.overline {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+/* ---- logo / icons ---- */
+
+.logo { display: flex; align-items: center; gap: var(--grid); font-weight: 600; }
+/* The mark is an SVG now (see src/shared/Logo.tsx), so it carries its own tile colour and corner
+   radius - the background/color/font here used to style a letter. flex: none keeps it from being
+   squeezed in the wordmark row. */
+.logo-mark { width: 20px; height: 20px; flex: none; display: block; }
+
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  /* 24x24 is the WCAG 2.2 AA minimum target size; this was 22x22. */
+  width: 24px; height: 24px;
+  background: transparent; border: none; border-radius: 3px;
+  color: var(--muted); cursor: pointer; padding: 0;
+}
+.icon-btn:hover { color: var(--ink); background: var(--bg-2); }
+
+button.ghost { background: transparent; border-color: transparent; }
+button.ghost:hover { background: var(--bg-2); border-color: transparent; }
+
+/* ---- status dots / favicons ---- */
+
+.status { width: 14px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.dot {
+  display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor;
+}
+.dot.live { color: var(--accent); }
+.closed { color: var(--muted); }
+
+.empty-list { padding: calc(var(--grid) * 2); color: var(--muted); font-size: 12px; }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; color: var(--muted);
+  border: 1px solid var(--hairline);
+  border-radius: 99px;
+  padding: 2px 8px;
+  background: var(--bg);
+}
+/* Left on --accent, not --accent-ink: the chip renders no text of its own (it holds a .dot, and
+   the dot takes its colour from .dot.live or an inline override), so there is no text here to
+   fail a contrast ratio. The dot itself is a graphical object and clears 3:1 at 3.58. */
+.chip--live { color: var(--accent); border-color: #f5c3a8; background: var(--accent-soft); }
+
+.kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  padding: 1px 4px;
+  background: var(--bg);
+}
+
+/* Chrome group color swatch */
+.swatch { width: 3px; height: 24px; border-radius: 2px; flex: none; }
+
+/* ---- popup ---- */
+
+.popup {
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+}
+
+.popup-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: calc(var(--grid) * 1.5) calc(var(--grid) * 2);
+  border-bottom: 1px solid var(--hairline);
+}
+.popup-head .head-right { display: flex; align-items: center; gap: var(--grid); }
+.popup-head h1 { font-size: 14px; font-weight: 600; }
+.popup-foot {
+  padding: var(--grid) calc(var(--grid) * 2);
+  display: flex; justify-content: space-between;
+  color: var(--muted); font-size: 11px;
+  border-top: 1px solid var(--hairline);
+}
+
+.popup .quick-actions { padding: calc(var(--grid) * 2); display: flex; flex-direction: column; gap: var(--grid); border-bottom: 1px solid var(--hairline); }
+
+/* popup bound session (mock popup.html) */
+.popup .binding {
+  padding: calc(var(--grid) * 1.5) calc(var(--grid) * 2);
+  border-bottom: 1px solid var(--hairline);
+}
+.popup .binding .overline { display: block; margin-bottom: 6px; }
+.popup .binding .bound { display: flex; align-items: center; gap: calc(var(--grid) * 2); }
+.popup .binding .bound .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.popup .binding .bound .count { flex: none; }
+/* A <select> sizes itself to its widest <option>, so one long session name made this 496px wide
+   inside a 320px popup: the document scrolled to 528px and the name beside it, carrying
+   min-width: 0, was squeezed to 0px and rendered no text at all. Capping the width gives the
+   name its box back; the option text still reads in the closed control's own truncation. */
+.popup .binding select {
+  font-family: var(--font-ui); font-size: 12px; color: var(--muted);
+  background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-ctl);
+  padding: 2px 24px 2px 6px; cursor: pointer;
+  flex: 0 1 auto; min-width: 0; max-width: 132px;
+}
+.popup .session-list { display: flex; flex-direction: column; }
+.popup .session-list .row { cursor: default; padding: calc(var(--grid) / 2) calc(var(--grid) * 2); border-bottom: none; }
+.popup .session-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popup .session-list .empty { color: var(--muted); font-size: 12px; padding: calc(var(--grid) * 2) var(--grid); }
+
+/* auth form */
+.auth-form { display: flex; flex-direction: column; gap: var(--grid); padding: calc(var(--grid) * 2); border-bottom: 1px solid var(--hairline); }
+.auth-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+.auth-actions { display: flex; gap: var(--grid); }
+.auth-actions button { flex: 1; }
+.auth-error { color: #b91c1c; font-size: 12px; }
+
+/* quick actions */
+.quick-actions { display: flex; flex-direction: column; gap: var(--grid); }
+.quick-actions .badge {
+  align-self: flex-start;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; color: var(--muted);
+  border: 1px solid var(--hairline); border-radius: 99px;
+  padding: 2px 8px; background: var(--bg);
+}
+.quick-actions .badge.bad { color: var(--accent-ink); border-color: #f5c3a8; background: var(--accent-soft); }
+
+/* session list */
+.session-list { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.session-list .empty { color: var(--muted); font-size: 12px; padding: calc(var(--grid) * 2) var(--grid); }
+.session-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--grid);
+  border-bottom: 1px solid var(--hairline);
+}
+.session-row span { font-weight: 500; }
+.session-row small { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+
+/* restore progress */
+.restore-progress {
+  display: flex; align-items: center; gap: var(--grid);
+  background: var(--accent-soft); border: 1px solid #f5c3a8;
+  border-radius: var(--radius-ctl); padding: calc(var(--grid) / 2) var(--grid);
+  font-size: 12px;
+}
+.restore-progress progress { flex: 1; }
+
+/* ---- manager ---- */
+
+.manager { display: flex; min-height: 100vh; }
+
+.session-rail {
+  width: 236px; flex: none;
+  border-right: 1px solid var(--hairline); background: var(--bg-2);
+  display: flex; flex-direction: column;
+}
+.session-rail .rail-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: calc(var(--grid) * 1.5) calc(var(--grid) * 2);
+  border-bottom: 1px solid var(--hairline);
+}
+.session-rail .rail-rows { flex: 1; overflow: auto; }
+.session-rail ul { list-style: none; margin: 0; padding: 0; }
+.session-rail li { position: relative; }
+.session-rail li.current::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0;
+  width: 3px; background: var(--accent); z-index: 1;
+}
+.session-rail li button.rail-select {
+  display: flex; align-items: center; gap: calc(var(--grid) * 1.5);
+  width: 100%; text-align: left;
+  background: transparent; border: none; border-bottom: 1px solid transparent;
+  padding: var(--grid) calc(var(--grid) * 2);
+}
+.session-rail li button.rail-select:hover { background: var(--bg); }
+.session-rail li button.rail-select[aria-current="true"] { background: var(--bg); font-weight: 600; }
+.session-rail .rail-row-actions {
+  position: absolute; right: calc(var(--grid) / 2); top: 50%; transform: translateY(-50%);
+  display: none; align-items: center; gap: 2px;
+  background: var(--bg); border-radius: var(--radius-ctl);
+}
+.session-rail li:hover .rail-row-actions { display: flex; }
+.session-rail li:hover .rail-select .count { visibility: hidden; }
+.session-rail .live-stack, .session-rail .count { flex: none; }
+.session-rail .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.session-rail .new-session {
+  color: var(--muted);
+  background: transparent; border: none; border-bottom: 1px solid transparent;
+  border-radius: 0; text-align: left;
+}
+.session-rail .new-session:hover { background: var(--bg); border: none; color: var(--ink); }
+.session-rail .statusline {
+  padding: var(--grid) calc(var(--grid) * 2);
+  color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: var(--grid);
+  border-top: 1px solid var(--hairline);
+}
+.session-rail .rail-version { margin-left: auto; font-family: var(--font-mono); font-size: 11px; }
+
+.manager-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ---- narrow window: the rail becomes an overlay drawer ----
+
+   At 400px the fixed 236px rail left 149px for the content, and the topbar's own min-content
+   (count + Sync now + two icon buttons) was 251px, so the page scrolled sideways by 220px.
+   Below the breakpoint the rail leaves the flow entirely and slides in over the content, which
+   hands the full window width back to the list the user actually came to read.
+
+   The two "off by default" rules come before the media query on purpose: same specificity, so
+   source order decides, and putting them after would silently win over the query. */
+.rail-toggle { display: none; flex: none; }
+.rail-scrim { display: none; }
+
+@media (max-width: 720px) {
+  .rail-toggle { display: inline-flex; }
+
+  /* The search-shortcut badge (Ctrl K, or ⌘ K on a Mac) advertises a physical keyboard. It is
+     also 60px of the topbar, which at 400px is the difference between fitting and scrolling
+     sideways - and the shortcut itself keeps working either way. */
+  .topbar .kbd { display: none; }
+
+  /* With the badge gone the meta row still has a 251px min-content (count + Sync now + two
+     icon buttons) and it refused to sit beside the new toggle. min-width: 0 on the parent only
+     lets the box shrink - the children still stuck out - so the count has to be allowed to
+     clip. A user with tens of thousands of tabs is not a hypothetical here. */
+  .topbar .meta .count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+  /* With the url anchored to the right end, a narrow window has to give it up: at 400px the row
+     still has to hold four 24px action buttons, so a 220px url left 35px of title - unreadable.
+     The url is the secondary half of the row anyway: the title button carries it in its title=
+     tooltip, and the whole row is one click away from the tab. */
+  .tab-row .url { display: none; }
+
+  .session-rail {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 40;
+    width: 236px;
+    box-shadow: var(--shadow-2, 0 8px 32px rgba(0, 0, 0, 0.28));
+    /* visibility, not just transform: a rail parked off-screen is still in the tab order, and
+       a keyboard user would tab into a drawer they cannot see. The delay keeps it visible for
+       the length of the slide-out. */
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 160ms ease, visibility 0s linear 160ms;
+  }
+  .session-rail.open {
+    transform: none;
+    visibility: visible;
+    transition: transform 160ms ease, visibility 0s;
+  }
+
+  .rail-scrim {
+    display: block;
+    position: fixed; inset: 0; z-index: 39;
+    background: rgba(0, 0, 0, 0.45);
+  }
+}
+
+.topbar {
+  display: flex; align-items: center; gap: calc(var(--grid) * 2);
+  padding: var(--grid) calc(var(--grid) * 2);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-2);
+}
+.topbar .search { flex: 1; max-width: 420px; position: relative; }
+/* The icon centers on the *input*, not on the whole search box: top: 50% was correct while
+   .search-bar held only the input (half of ~25.6px = 12.8px), but the controls row from P4
+   doubled the box and dragged the glyph down between the input and the filters. calc() states
+   the geometry instead: border 1 + padding-top 4 + ~half of the 13px line box. */
+.topbar .search svg { position: absolute; left: 8px; top: calc(var(--grid) / 2 + 9px); transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.topbar .search input { width: 100%; padding-left: 28px; }
+/* min-width: 0 lets the meta group shrink below its min-content width instead of pushing the
+   topbar wider than the window. It was the measured overflow source at narrow widths: the
+   search field had collapsed to 38px while the meta row still needed 251px. */
+.topbar .meta { margin-left: auto; display: flex; align-items: center; gap: calc(var(--grid) * 2); }
+
+/* The meta row grew a third icon button (the maintenance wrench) and its own internal gaps
+   pushed the page sideways again: measured 405px of content in a 385px window at 400px. The
+   buttons are fixed width and the count already clips, so the gap is the only slack left -
+   16px to 8px between five items saves the 20px needed. This override sits AFTER the base rule
+   on purpose: same specificity, and the narrow media query above would silently lose to the
+   gap declared here - source order decides, which is the trap this file already documents. */
+@media (max-width: 720px) {
+  .topbar .meta { gap: var(--grid); }
+
+  /* P4's search controls raised the topbar's single-row min-content to ~482px (rail toggle 29
+     + search box 158 + meta 263 + three gaps), while a 400px window has 385px of client width -
+     the failing run measured 444px of scroll. The row is allowed to break instead: the meta
+     cluster drops to its own line (263px fits), nothing is hidden, and from ~483px up the
+     single-row layout is untouched because flex-wrap only wraps when the items do not fit. */
+  .topbar { flex-wrap: wrap; }
+}
+
+/* Inside a 600px modal the two-column form would be a single very wide row, so the
+   controls stack. Changes apply on change, so there is no footer or Save button. */
+.settings-panel {
+  display: flex; flex-wrap: wrap; gap: calc(var(--grid) * 2);
+}
+.settings-panel label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 11px; flex: 1 1 200px; }
+.settings-panel select { width: 100%; }
+
+/* One column, heading above body: the old auto/1fr grid needed `nowrap` on the dt, which a
+   long catalog heading no longer fits (the capture-mode one is the widest). */
+.help-list { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.help-list dt { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.help-list dd { margin: 0; color: var(--ink); font-size: 12px; line-height: 1.55; }
+/* The separating space belongs *after* a description, not after its heading. Putting it on
+   the dt pushed the heading away from the text it introduces and jammed the text up against
+   the next heading, so nothing read as a pair. */
+.help-list dd:not(:last-of-type) { margin-bottom: calc(var(--grid) * 3); }
+/* Two catalog bodies list the modes as separate lines; pre-line is what makes that real. */
+.help-list dd { white-space: pre-line; }
+
+/* No max-width on purpose. This column was capped at 864px so a line of tab title would not run
+   the full width of a wide window - but that was a complaint about the *row*, whose right third
+   was empty, and the url now sits at the right end of the row, so the row's right end is used.
+   The cap outlived its reason: on a 1920px screen it left the group bars 832px wide inside
+   1684px of space, which reads as "half a bar" rather than as a measure. A long title still
+   ellipsises, so the line never pushes the layout wider than the window. */
+.session-detail { padding: calc(var(--grid) * 2); display: flex; flex-direction: column; gap: var(--grid); }
+.session-detail h1 { font-size: 18px; font-weight: 600; }
+
+.search-bar { position: relative; }
+.search-bar input { width: 100%; max-width: 420px; }
+/* P4's scope switch and time filter: one row under the input. Without this the default block
+   flow put the scope group and the select on separate lines, and the topbar's min-content
+   (measured at 444px of content in a 385px window at 400px, see the media query below) grew
+   past the viewport. flex-wrap lets the two controls fall to a second line in a narrow search
+   box instead of widening the topbar. */
+.search-controls {
+  display: flex; align-items: center; gap: var(--grid); flex-wrap: wrap;
+  margin-top: calc(var(--grid) / 2);
+}
+.search-scope { display: inline-flex; }
+/* aria-pressed is state, and a state nobody can see is not a state: the pressed half is filled
+   exactly like button.primary (same tokens, so both themes come for free - no literal hex,
+   which is also what the dark-border guard in styles.test.ts demands). */
+.search-scope button[aria-pressed="true"] {
+  background: var(--accent-ink); color: var(--on-accent); border-color: var(--accent-ink);
+}
+.search-status { position: absolute; top: calc(100% + 2px); left: 0; width: 100%; max-width: 420px; background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-ctl); padding: var(--grid); font-size: 12px; }
+.search-status .muted { color: var(--muted); }
+.search-error { color: #b91c1c; }
+.search-results {
+  list-style: none; margin: 0; padding: 0;
+  position: absolute; top: calc(100% + 2px); left: 0; width: 100%; max-width: 420px;
+  background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-ctl);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); z-index: 10;
+}
+.search-results li { display: flex; align-items: center; gap: var(--grid); padding: var(--grid); }
+.search-results li:hover { background: var(--bg-2); }
+.search-results li .favicon { width: 16px; height: 16px; flex: none; border-radius: 3px; object-fit: contain; }
+.search-results li .favicon.fallback {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg-2); font-size: 10px; text-transform: uppercase;
+}
+.search-results .search-title {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: transparent; border: none; text-align: left; font-weight: 500; color: var(--ink);
+  padding: 0; cursor: pointer;
+}
+.search-results .search-title:hover { color: var(--accent); text-decoration: underline; }
+.search-results a.search-link {
+  flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 4px; color: var(--muted); font-size: 12px; text-decoration: none; line-height: 1;
+  flex-shrink: 0;
+}
+.search-results a.search-link:hover { background: var(--bg-2); color: var(--accent); }
+.search-results code { font-family: var(--font-mono); font-size: 10px; color: var(--muted); flex-shrink: 0; }
+
+/* group rows */
+.group-row { border: 1px solid var(--hairline); border-radius: var(--radius-ctl); overflow: hidden; }
+.group-title {
+  display: flex; align-items: center;
+  gap: calc(var(--grid) * 2);
+  padding: calc(var(--grid) * 1) calc(var(--grid) * 2);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-2);
+  font-weight: 500;
+}
+.group-title:hover { background: #f0efec; }
+/* The group name is the heading of its block, so it is a size above the tab titles under it.
+   At 13px both were the same size and only the weight differed, which is what made the list
+   read flat; the rail name stays 13px because it is navigation, not the content being scanned. */
+.group-title .name { font-size: 14px; font-weight: 600; margin-right: calc(var(--grid) * 2); }
+.group-title .chevron {
+  width: 18px; height: 18px;
+  margin-left: auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--muted);
+  transform: none;
+}
+.group-title .chevron[data-open="true"] { transform: rotate(90deg); }
+.group-title .actions { display: flex; opacity: 0; transition: opacity 120ms ease; }
+.group-title:hover .actions { opacity: 1; }
+.group-toggle { background: transparent; border: none; font-weight: 600; }
+.group-toggle:hover { border: none; background: transparent; }
+.group-count { font-family: var(--font-mono); color: var(--muted); font-size: 12px; margin-left: auto; }
+
+.tab-list { list-style: none; margin: 0; padding: 0; }
+.tab-row {
+  display: flex; align-items: center; gap: var(--grid);
+  padding: calc(var(--grid) / 2) var(--grid);
+  border-top: 1px solid var(--hairline);
+}
+.tab-row:hover { background: var(--bg-2); }
+.tab-row .favicon { width: 16px; height: 16px; flex: none; border-radius: 3px; object-fit: contain; }
+.tab-row .favicon.fallback {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg-2); font-size: 10px; text-transform: uppercase;
+}
+/* The title is the "take me there" control, so it has to look like text until the pointer is
+   on it - a permanently button-shaped title would compete with the real actions on the row. */
+.tab-title {
+  /* 0 1 auto, not 1: the title takes the width its text asks for and gives the rest to the gap,
+     so margin-left: auto on the url can push it to the right end. It still shrinks (min-width: 0)
+     and still ellipsises, which is what keeps a long title from pushing the row wider. */
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: inherit; color: inherit; text-align: left;
+  background: none; border: 0; margin: 0;
+  /* The line box alone is 19px tall, under the 24px minimum target size, and the row offers no
+     other clickable area. Padding plus a matching negative margin grows the hit box to 25px
+     without making the row any taller - the density of the list is not negotiable. */
+  padding: 3px 0; margin: -3px 0;
+}
+.tab-title:hover { text-decoration: underline; text-underline-offset: 2px; }
+.tab-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.tab-row .actions { display: flex; opacity: 0; transition: opacity 120ms ease; }
+.tab-row:hover .actions { opacity: 1; }
+/* The row is anchored at both ends: title on the left, url on the right. The actions keep their
+   space at all times (hover only drops their opacity), so the url sits to the left of them. */
+.tab-row .url { max-width: 220px; margin-left: auto; flex: none; }
+.tab-row .title-grow { display: flex; align-items: center; gap: var(--grid); flex: 1; min-width: 0; }
+.status-glyph { color: var(--accent); }
+.status-glyph.closed { color: var(--muted); }
+.tab-row.flash { background: var(--accent-soft); transition: background 1.2s ease; }
+@keyframes tabFlash {
+  0% { background: var(--accent-soft); }
+  100% { background: transparent; }
+}
+.tab-row.flash { animation: tabFlash 1.5s ease; }
+
+/* states */
+.logged-out, .empty-state, .error-state, .loading-skeleton {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--grid); padding: calc(var(--grid) * 4);
+  color: var(--muted); text-align: center;
+}
+.logged-out h1 { font-size: 20px; color: var(--ink); }
+.skeleton-row { height: 14px; width: 100%; max-width: 320px; background: var(--bg-2); border-radius: 3px; }
+
+/* inline rename */
+.rail-name-label, .group-name-label {
+  cursor: text;
+  border-bottom: 1px dashed transparent;
+}
+.rail-name-label:hover, .group-name-label:hover { border-bottom-color: var(--muted); }
+.rail-select input, .group-title input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--accent); border-radius: 3px; padding: 2px 4px; width: 100%; }
+
+/* move panel */
+.move-panel {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--grid);
+  padding: var(--grid) calc(var(--grid) * 2);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-2);
+  font-size: 12px;
+  color: var(--muted);
+}
+.move-panel .move-actions { display: flex; align-items: center; gap: var(--grid); flex: none; }
+.move-panel select { font-size: 12px; }
+.tab-row .move-check { flex: none; accent-color: var(--accent); }
+
+/* add group */
+.add-group { padding: var(--grid) 0; }
+.add-group input { width: 100%; font: inherit; }
+
+/* Modal — the one overlay primitive (ConfirmDialog, Settings, Help) */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0, 0, 0, 0.32);
+  display: flex; align-items: center; justify-content: center;
+  padding: var(--grid) * 2;
+  animation: modal-fade 120ms ease-out;
+}
+.modal {
+  width: 100%; max-width: 600px; max-height: 80vh;
+  display: flex; flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-ctl);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+  animation: modal-rise 140ms ease-out;
+}
+/* A confirmation is one sentence plus two buttons; the roomy default would leave a band of
+   empty panel around it. */
+.modal--narrow { max-width: 360px; }
+/* tabIndex={-1} makes the panel focusable for the focus move; it must not draw a ring. */
+.modal:focus { outline: none; }
+.modal-head {
+  display: flex; align-items: center; gap: var(--grid);
+  padding: calc(var(--grid) * 2) calc(var(--grid) * 2) var(--grid);
+  border-bottom: 1px solid var(--hairline);
+}
+.modal-title { flex: 1; font-size: 14px; font-weight: 600; }
+.modal-body { overflow-y: auto; padding: calc(var(--grid) * 2); }
+
+@keyframes modal-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---- command palette ---- */
+.palette-input {
+  width: 100%; font: inherit; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--hairline); border-radius: var(--radius-ctl);
+  padding: calc(var(--grid) / 2) var(--grid);
+}
+/* The focused input is the one place the accent ring is the whole affordance, so it is a real
+   2px ring rather than a border colour change the eye can miss: --accent on --bg measures
+   3.41:1 in the light theme and 6.58:1 in the dark one. */
+.palette-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.palette-list { list-style: none; margin: var(--grid) 0 0; padding: 0; max-height: 320px; overflow-y: auto; }
+.palette-item {
+  display: flex; align-items: center; gap: var(--grid);
+  padding: calc(var(--grid) / 2) var(--grid);
+  border-radius: var(--radius-ctl); cursor: pointer;
+}
+.palette-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The hint is secondary information. --muted clears 4.5:1 against --bg (5.01 light, 7.45 dark) and
+   against --accent-soft, which is the active row's fill (4.72 light, 6.62 dark), so it stays
+   legible in both states. */
+.palette-hint { color: var(--muted); font-size: 12px; font-family: var(--font-mono); flex: none; }
+/* The tint cannot carry the highlight by itself: --accent-soft on --bg measures 1.06:1 in the
+   light theme and 1.13:1 in the dark one, and these rows are picked with the arrow keys. The bar
+   is an inset shadow rather than a border so that moving the highlight cannot shift the labels. */
+.palette-item.is-active {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent-ink);
+}
+/* --accent-ink, not --accent: this row carries text, and --accent on --accent-soft is 3.21:1. */
+.palette-item.is-active .palette-label, .palette-item.is-active .palette-hint { color: var(--accent-ink); }
+.palette-empty, .palette-foot { color: var(--muted); font-size: 12px; margin: var(--grid) 0 0; }
+
+.dialog-message { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: var(--grid); margin-top: calc(var(--grid) * 2); }
+.dialog-actions button.danger { background: #b91c1c; border-color: #b91c1c; }
+.dialog-actions button.danger:hover { background: #991b1b; border-color: #991b1b; }
+
+.tab-row .icon-btn.active {
+  color: var(--accent);
+}
+.tab-row.keep .dot {
+  color: var(--accent);
+}
+
+/* Maintenance panel: two sections, hairline cards inside. The head wraps at narrow widths
+   (the modal is the only scrollable surface the manager has). Borders are hairline tokens,
+   never a literal hex, so both themes need no override. */
+.maintenance-panel { display: flex; flex-direction: column; gap: calc(var(--grid) * 3); }
+.maintenance-section { display: flex; flex-direction: column; gap: var(--grid); }
+.maintenance-live { display: flex; flex-direction: column; gap: var(--grid); }
+.maintenance-section-head { display: flex; align-items: center; gap: var(--grid); flex-wrap: wrap; }
+.maintenance-section-title {
+  margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--muted); font-weight: 600;
+}
+.maintenance-count { color: var(--muted); font-size: 11px; }
+.maintenance-section-head button { margin-left: auto; }
+.maintenance-empty { margin: 0; color: var(--muted); font-size: 12px; }
+.maintenance-cluster {
+  border: 1px solid var(--hairline); border-radius: var(--radius-ctl);
+  padding: var(--grid); display: flex; flex-direction: column; gap: 4px;
+}
+.maintenance-cluster-url { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.maintenance-tab { display: flex; align-items: center; gap: var(--grid); font-size: 12px; }
+.maintenance-tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maintenance-tab--keep { color: var(--ink); }
+/* The duplicate is still readable - the badge and the cluster card carry the meaning - but it
+   must not look like a row the user should act on. */
+.maintenance-tab--dup { color: var(--muted); }
+.maintenance-badge {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600;
+  color: var(--accent-ink); background: var(--accent-soft);
+  border-radius: 999px; padding: 1px 6px; flex: none;
+}
+.maintenance-tab--stale {
+  border: 1px solid var(--hairline); border-radius: var(--radius-ctl); padding: var(--grid);
+}
+.maintenance-tab-date { color: var(--muted); font-size: 11px; flex: none; }
+.maintenance-tab--stale button { flex: none; }
+
+/* ---- history panel ---- */
 .history-list { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow-y: auto; }
 .history-row {
   display: grid;
@@ -5,7 +806,7 @@
   gap: 10px;
   align-items: center;
   padding: 8px 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--hairline);
 }
 .history-row--undone { opacity: 0.55; }
 .history-kind { font-weight: 600; }
