@@ -16,9 +16,13 @@ export function showUndoToast(message: string, operationId: string | undefined, 
     action: {
       label: t('history.undo'),
       onClick: () => {
-        void send({ type: 'OPERATION_UNDO', id: operationId }).then((res) => {
-          if (!res.ok) toast(errorMessage(res.error, t), 'error');
-        });
+        void send({ type: 'OPERATION_UNDO', id: operationId })
+          .then((res) => {
+            if (!res.ok) toast(errorMessage(res.error, t), 'error');
+          })
+          .catch((e) => {
+            toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error');
+          });
       },
     },
     duration: 5000,
