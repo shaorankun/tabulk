@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SessionsService } from '../sessions/sessions.service.js';
+import { OperationsService } from '../operations/operations.service.js';
 
 @Injectable()
 export class GroupsService {
@@ -17,6 +18,7 @@ export class GroupsService {
     private readonly sessions: SessionsService,
     private readonly http: HttpService,
     private readonly config: ConfigService,
+    private readonly operations: OperationsService,
   ) {}
 
   async create(sessionId: string, userId: string, name: string) {
@@ -56,9 +58,10 @@ export class GroupsService {
       { id: string; title: string; vector: string }[]
     >`SELECT id, title, embedding::text AS vector FROM "Tab" WHERE "groupId" = ${groupId} AND embedding IS NOT NULL`;
 
-    const createdGroups: { id: string }[] = [];
-    let mode: 'ai' | 'keyword' = 'keyword';
-
+    // AI clustering runs OUTSIDE the database transaction (P5-D4).
+    type AiCluster = { label: number; rows: { id: string; title: string }[] };
+    let aiClusters: AiCluster[] | null = null;
+    let names: string[] = [];
     if (rows.length >= 2) {
       try {
         const vectors: number[][] = rows.map((r) =>
@@ -84,50 +87,77 @@ export class GroupsService {
         ) {
           throw new Error('cluster trả names không khớp số cụm');
         }
-
-        let seq = (await this.prisma.group.count({
-          where: { sessionId: group.sessionId },
-        })) ?? 0;
-        for (const j of clusterIds) {
-          const moved = rows.filter((_, i) => data.labels[i] === j);
-          if (moved.length === 0) continue;
-          seq += 1;
-          const created = await this.prisma.group.create({
-            data: { name: data.names?.[j] || `Tach ${seq}`, sessionId: group.sessionId },
-          });
-          createdGroups.push(created);
-          for (const { id } of moved) {
-            await this.prisma.tab.update({ where: { id }, data: { groupId: created.id } });
-          }
-        }
+        aiClusters = clusterIds.map((j) => ({
+          label: j,
+          rows: rows.filter((_, i) => data.labels[i] === j),
+        }));
+        names = data.names ?? [];
       } catch {
-        // ai-service error / invalid payload → local keyword fallback
+        aiClusters = null; // ai-service error / invalid payload → keyword fallback
       }
     }
 
-    if (createdGroups.length === 0) {
+    // Decide the plan first (read-only), then commit it and the log row in one transaction.
+    type PlanGroup = { name: string; tabIds: string[] };
+    let plan: { mode: 'ai' | 'keyword'; groups: PlanGroup[] };
+    let seq =
+      (await this.prisma.group.count({
+        where: { sessionId: group.sessionId },
+      })) ?? 0;
+
+    if (aiClusters && aiClusters.length > 0) {
+      plan = {
+        mode: 'ai',
+        groups: aiClusters.map((c) => {
+          seq += 1;
+          // ai-service names are indexed by the raw cluster label (names[0]
+          // names the untouched cluster), so read names[c.label], not the
+          // array position.
+          return { name: names[c.label] || `Tach ${seq}`, tabIds: c.rows.map((r) => r.id) };
+        }),
+      };
+    } else {
+      // splitByKeyword is read-only and may throw ConflictException (needs ≥ 2 tabs).
       const fallback = await this.splitByKeyword(groupId);
-      const created = await this.prisma.group.create({
-        data: {
-          name:
-            fallback.groupName ||
-            `Tach ${(await this.prisma.group.count({
-              where: { sessionId: group.sessionId },
-            })) + 1}`,
+      plan = {
+        mode: 'keyword',
+        groups: [
+          {
+            name: fallback.groupName || `Tach ${seq + 1}`,
+            tabIds: fallback.targets.map((t) => t.id),
+          },
+        ],
+      };
+    }
+
+    const createdGroups: { id: string; name: string }[] = [];
+    const tabMoves: { tabId: string; toGroupId: string }[] = [];
+    await this.prisma.$transaction(async (tx) => {
+      for (const g of plan.groups) {
+        const created = await tx.group.create({
+          data: { name: g.name, sessionId: group.sessionId },
+        });
+        createdGroups.push({ id: created.id, name: created.name });
+        for (const tabId of g.tabIds) {
+          await tx.tab.update({ where: { id: tabId }, data: { groupId: created.id } });
+          tabMoves.push({ tabId, toGroupId: created.id });
+        }
+      }
+      await this.operations.log(tx, {
+        userId,
+        kind: 'split',
+        payload: {
+          originalGroupId: groupId,
           sessionId: group.sessionId,
+          createdGroups,
+          tabMoves,
         },
       });
-      createdGroups.push(created);
-      for (const { id } of fallback.targets) {
-        await this.prisma.tab.update({ where: { id }, data: { groupId: created.id } });
-      }
-    } else {
-      mode = 'ai';
-    }
+    });
 
     return {
       session: await this.sessions.findOne(group.sessionId, userId),
-      mode,
+      mode: plan.mode,
       groupsCreated: createdGroups.length,
     };
   }

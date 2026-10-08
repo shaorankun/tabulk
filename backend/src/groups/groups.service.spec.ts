@@ -6,10 +6,12 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { GroupsService } from './groups.service.js';
 import { SessionsService } from '../sessions/sessions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { OperationsService } from '../operations/operations.service.js';
 
 describe('GroupsService.split', () => {
   let service: GroupsService;
   let http: { post: ReturnType<typeof vi.fn> };
+  let operations: { log: ReturnType<typeof vi.fn> };
 
   const session = { id: 's1', name: 'S1', userId: 'u1', createdAt: new Date(), updatedAt: new Date() };
   const group = {
@@ -22,6 +24,15 @@ describe('GroupsService.split', () => {
     group: { findUnique: vi.fn(), create: vi.fn(), count: vi.fn() },
     tab: { update: vi.fn(), findMany: vi.fn() },
     $queryRaw: vi.fn(),
+    $transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(tx)),
+  };
+
+  // The transaction client must be a DISTINCT object from prisma: a group
+  // created through `this.prisma` instead of `tx` is exactly the regression
+  // the transaction test exists to catch, and a collapsed mock cannot see it.
+  const tx = {
+    group: { findUnique: vi.fn(), create: vi.fn(), count: vi.fn() },
+    tab: { update: vi.fn(), findMany: vi.fn() },
   };
 
   const sessionsSvc = { findOne: vi.fn().mockResolvedValue(sessionWithGroups) };
@@ -34,10 +45,12 @@ describe('GroupsService.split', () => {
         { provide: SessionsService, useValue: sessionsSvc },
         { provide: HttpService, useValue: { post: vi.fn() } },
         { provide: ConfigService, useValue: { get: vi.fn().mockReturnValue('http://localhost:8000') } },
+        { provide: OperationsService, useValue: { log: vi.fn().mockResolvedValue(null) } },
       ],
     }).compile();
     service = moduleRef.get(GroupsService);
     http = moduleRef.get(HttpService);
+    operations = moduleRef.get(OperationsService);
   });
 
   beforeEach(() => {
@@ -54,14 +67,14 @@ describe('GroupsService.split', () => {
 
   it('creates a new group + moves tab label=1, returns session', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
-    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'hooks', sessionId: 's1' });
+    tx.group.create.mockResolvedValue({ id: 'g2', name: 'hooks', sessionId: 's1' });
 
     const result = await service.split('g1', 'u1');
 
-    expect(prisma.group.create).toHaveBeenCalledWith({
+    expect(tx.group.create).toHaveBeenCalledWith({
       data: { name: 'hooks', sessionId: 's1' },
     });
-    expect(prisma.tab.update).toHaveBeenCalledTimes(2);
+    expect(tx.tab.update).toHaveBeenCalledTimes(2);
     expect(http.post).toHaveBeenCalledWith(
       'http://localhost:8000/cluster',
       expect.objectContaining({ vectors: expect.any(Array), titles: expect.any(Array) }),
@@ -81,7 +94,7 @@ describe('GroupsService.split', () => {
 
   it('ai cluster fails (network) → keyword fallback: split on the token most common in titles, does not throw', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
-    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
+    tx.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
     prisma.tab.findMany.mockResolvedValue([
       { id: 't1', title: 'Youtube music', groupId: 'g1' },
       { id: 't2', title: 'Youtube tutorial', groupId: 'g1' },
@@ -94,8 +107,8 @@ describe('GroupsService.split', () => {
 
     const result = await service.split('g1', 'u1');
 
-    expect(prisma.group.create).toHaveBeenCalledWith({ data: { name: 'youtube', sessionId: 's1' } });
-    expect(prisma.tab.update).toHaveBeenCalledTimes(2);
+    expect(tx.group.create).toHaveBeenCalledWith({ data: { name: 'youtube', sessionId: 's1' } });
+    expect(tx.tab.update).toHaveBeenCalledTimes(2);
     expect(result.mode).toBe('keyword');
     expect(result.session.id).toBe('s1');
   });
@@ -103,7 +116,7 @@ describe('GroupsService.split', () => {
   it('nothing embedded + group has 2 tabs → still splits by keyword instead of 409', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     prisma.$queryRaw.mockResolvedValue([]);
-    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'prisma', sessionId: 's1' });
+    tx.group.create.mockResolvedValue({ id: 'g2', name: 'prisma', sessionId: 's1' });
     prisma.tab.findMany.mockResolvedValue([
       { id: 't1', title: 'Prisma getting started', groupId: 'g1' },
       { id: 't2', title: 'Prisma relations guide', groupId: 'g1' },
@@ -112,15 +125,15 @@ describe('GroupsService.split', () => {
 
     const result = await service.split('g1', 'u1');
 
-    expect(prisma.group.create).toHaveBeenCalledWith({ data: { name: 'prisma', sessionId: 's1' } });
-    expect(prisma.tab.update).toHaveBeenCalledTimes(2);
+    expect(tx.group.create).toHaveBeenCalledWith({ data: { name: 'prisma', sessionId: 's1' } });
+    expect(tx.tab.update).toHaveBeenCalledTimes(2);
     expect(result.mode).toBe('keyword');
     expect(result.session.id).toBe('s1');
   });
 
   it('every tab contains the keyword → split in half, named "Tach N"', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
-    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'Tach 2', sessionId: 's1' });
+    tx.group.create.mockResolvedValue({ id: 'g2', name: 'Tach 2', sessionId: 's1' });
     prisma.group.count.mockResolvedValue(1);
     prisma.$queryRaw.mockResolvedValue([]);
     prisma.tab.findMany.mockResolvedValue([
@@ -131,14 +144,14 @@ describe('GroupsService.split', () => {
 
     const result = await service.split('g1', 'u1');
 
-    expect(prisma.group.create).toHaveBeenCalledWith({ data: { name: 'Tach 2', sessionId: 's1' } });
+    expect(tx.group.create).toHaveBeenCalledWith({ data: { name: 'Tach 2', sessionId: 's1' } });
     expect(result.mode).toBe('keyword');
     expect(result.session.id).toBe('s1');
   });
 
   it('ai cluster returns invalid data → keyword fallback instead of a 500', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
-    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
+    tx.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
     prisma.tab.findMany.mockResolvedValue([
       { id: 't1', title: 'Youtube music', groupId: 'g1' },
       { id: 't2', title: 'Youtube tutorial', groupId: 'g1' },
@@ -158,14 +171,14 @@ describe('GroupsService.split', () => {
 
     const result = await service.split('g1', 'u1');
 
-    expect(prisma.tab.update).toHaveBeenCalledTimes(2);
+    expect(tx.tab.update).toHaveBeenCalledTimes(2);
     expect(result.mode).toBe('keyword');
     expect(result.session.id).toBe('s1');
   });
 
   it('ai cluster returns all label 0 → keyword fallback, mode keyword', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
-    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'prisma', sessionId: 's1' });
+    tx.group.create.mockResolvedValue({ id: 'g2', name: 'prisma', sessionId: 's1' });
     prisma.tab.findMany.mockResolvedValue([
       { id: 't1', title: 'Prisma getting started', groupId: 'g1' },
       { id: 't2', title: 'Prisma relations guide', groupId: 'g1' },
@@ -178,17 +191,17 @@ describe('GroupsService.split', () => {
     const result = await service.split('g1', 'u1');
 
     expect(result.mode).toBe('keyword');
-    expect(prisma.group.create).toHaveBeenCalledWith({ data: { name: 'prisma', sessionId: 's1' } });
+    expect(tx.group.create).toHaveBeenCalledWith({ data: { name: 'prisma', sessionId: 's1' } });
   });
 
   it('ai cluster succeeds (labels 0/1) → mode ai, moves tab label=1', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
-    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'hooks', sessionId: 's1' });
+    tx.group.create.mockResolvedValue({ id: 'g2', name: 'hooks', sessionId: 's1' });
 
     const result = await service.split('g1', 'u1');
 
     expect(result.mode).toBe('ai');
-    expect(prisma.tab.update).toHaveBeenCalledTimes(2);
+    expect(tx.tab.update).toHaveBeenCalledTimes(2);
     expect(result.groupsCreated).toBe(1);
   });
 
@@ -197,7 +210,7 @@ describe('GroupsService.split', () => {
     (http.post as ReturnType<typeof vi.fn>).mockReturnValueOnce(
       of({ data: { labels: [0, 0, 1, 1, 2, 2], names: ['', 'react', 'vue'] } }),
     );
-    prisma.group.create
+    tx.group.create
       .mockResolvedValueOnce({ id: 'g2', name: 'react', sessionId: 's1' })
       .mockResolvedValueOnce({ id: 'g3', name: 'vue', sessionId: 's1' });
     prisma.$queryRaw.mockResolvedValue([
@@ -211,21 +224,21 @@ describe('GroupsService.split', () => {
 
     const result = await service.split('g1', 'u1');
 
-    expect(prisma.group.create).toHaveBeenCalledTimes(2);
-    expect(prisma.group.create).toHaveBeenCalledWith({
+    expect(tx.group.create).toHaveBeenCalledTimes(2);
+    expect(tx.group.create).toHaveBeenCalledWith({
       data: { name: 'react', sessionId: 's1' },
     });
-    expect(prisma.group.create).toHaveBeenCalledWith({
+    expect(tx.group.create).toHaveBeenCalledWith({
       data: { name: 'vue', sessionId: 's1' },
     });
-    expect(prisma.tab.update).toHaveBeenCalledTimes(4);
+    expect(tx.tab.update).toHaveBeenCalledTimes(4);
     expect(result.mode).toBe('ai');
     expect(result.groupsCreated).toBe(2);
   });
 
   it('ai cluster finds 3 clusters but names are missing → keyword fallback, does NOT crash', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
-    prisma.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
+    tx.group.create.mockResolvedValue({ id: 'g2', name: 'youtube', sessionId: 's1' });
     prisma.tab.findMany.mockResolvedValue([
       { id: 't1', title: 'Youtube music', groupId: 'g1' },
       { id: 't2', title: 'Youtube tutorial', groupId: 'g1' },
@@ -240,7 +253,7 @@ describe('GroupsService.split', () => {
 
     expect(result.mode).toBe('keyword');
     expect(result.groupsCreated).toBe(1);
-    expect(prisma.group.create).toHaveBeenCalledWith({
+    expect(tx.group.create).toHaveBeenCalledWith({
       data: { name: 'youtube', sessionId: 's1' },
     });
   });
@@ -257,5 +270,80 @@ describe('GroupsService.split', () => {
     await expect(service.split('g1', 'u1')).rejects.toMatchObject({
       status: 403,
     });
+  });
+
+  it('split executes group creations, tab updates, and the operation log inside a single $transaction', async () => {
+    prisma.group.findUnique.mockResolvedValue(group);
+    const inside: Record<string, boolean> = {};
+    let inTx = false;
+    prisma.$transaction = vi.fn().mockImplementation(
+      async (cb: (tx: unknown) => Promise<unknown>) => {
+        inTx = true;
+        try {
+          return await cb(tx);
+        } finally {
+          inTx = false;
+        }
+      },
+    );
+    tx.group.create.mockImplementation(async () => {
+      inside['group.create'] = inTx;
+      return { id: 'g2', name: 'hooks', sessionId: 's1' };
+    });
+    tx.tab.update.mockImplementation(async () => {
+      inside['tab.update'] = inTx;
+      return { id: 't1' };
+    });
+    operations.log.mockImplementation(async () => {
+      inside['operations.log'] = inTx;
+      return null;
+    });
+
+    await service.split('g1', 'u1');
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(inside).toEqual({ 'group.create': true, 'tab.update': true, 'operations.log': true });
+  });
+
+  it('split logs createdGroups with id and name so a redo can recreate them (P5-D10)', async () => {
+    prisma.group.findUnique.mockResolvedValue(group);
+    (http.post as ReturnType<typeof vi.fn>).mockReturnValueOnce(
+      of({ data: { labels: [0, 0, 1, 1, 2, 2], names: ['', 'react', 'vue'] } }),
+    );
+    prisma.$queryRaw.mockResolvedValue([
+      { id: 't1', title: 'A', vector: '[0.1,0.0]' },
+      { id: 't2', title: 'B', vector: '[0.2,0.0]' },
+      { id: 't3', title: 'C', vector: '[1.0,1.0]' },
+      { id: 't4', title: 'D', vector: '[1.1,1.0]' },
+      { id: 't5', title: 'E', vector: '[2.0,2.0]' },
+      { id: 't6', title: 'F', vector: '[2.1,2.0]' },
+    ]);
+    tx.group.create
+      .mockResolvedValueOnce({ id: 'g2', name: 'react', sessionId: 's1' })
+      .mockResolvedValueOnce({ id: 'g3', name: 'vue', sessionId: 's1' });
+
+    await service.split('g1', 'u1');
+
+    expect(operations.log).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        userId: 'u1',
+        kind: 'split',
+        payload: expect.objectContaining({
+          originalGroupId: 'g1',
+          sessionId: 's1',
+          createdGroups: [
+            { id: 'g2', name: 'react' },
+            { id: 'g3', name: 'vue' },
+          ],
+          tabMoves: [
+            { tabId: 't3', toGroupId: 'g2' },
+            { tabId: 't4', toGroupId: 'g2' },
+            { tabId: 't5', toGroupId: 'g3' },
+            { tabId: 't6', toGroupId: 'g3' },
+          ],
+        }),
+      }),
+    );
   });
 });
