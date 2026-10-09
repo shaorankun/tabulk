@@ -28,13 +28,16 @@ export function MaintenancePanel({
   const removeIds = (ids: string[]) => {
     if (!ids.length) return;
     void Promise.all(ids.map((id) => send({ type: 'TAB_DELETE', id }))).then((responses) => {
+      const failed = responses.filter((res) => !res.ok);
+      const done = responses.length - failed.length;
       const operationIds = responses
         .filter((res): res is { ok: true; data?: { operationId?: string } } => res.ok)
         .map((res) => res.data?.operationId)
         .filter((id): id is string => Boolean(id));
-      if (operationIds.length) {
-        toast(t('undo.toast.bulkDeleted', { count: operationIds.length }), {
-          action: {
+      // Undo every id whose delete succeeded; absent when nothing succeeded, so an all-failed
+      // bulk shows the error alone rather than a dead Undo button.
+      const undoAction = operationIds.length
+        ? {
             label: t('history.undo'),
             onClick: () => {
               for (const id of operationIds) {
@@ -43,7 +46,17 @@ export function MaintenancePanel({
                 });
               }
             },
-          },
+          }
+        : undefined;
+      if (failed.length) {
+        toast(t('undo.toast.bulkPartial', { done, total: ids.length }), {
+          kind: 'error',
+          action: undoAction,
+          duration: 5000,
+        });
+      } else if (done) {
+        toast(t('undo.toast.bulkDeleted', { count: done }), {
+          action: undoAction,
           duration: 5000,
         });
       }

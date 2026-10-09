@@ -75,6 +75,7 @@ export const en = {
   'history.time.daysAgo': { one: '1 day ago', other: '{count} days ago' },
   'undo.toast.tabDeleted': 'Tab removed',
   'undo.toast.bulkDeleted': { one: 'Removed 1 tab', other: 'Removed {count} tabs' },
+  'undo.toast.bulkPartial': 'Removed {done} of {total} tabs',
 
   'group.closeConfirmTitle': 'Close group?',
   'group.closeConfirmMessage': 'Close the modified tabs in "{name}" to save?',
@@ -291,6 +292,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   'history.time.daysAgo': { one: '1 ngày trước', other: '{count} ngày trước' },
   'undo.toast.tabDeleted': 'Đã xóa tab',
   'undo.toast.bulkDeleted': { one: 'Đã xóa 1 tab', other: 'Đã xóa {count} tab' },
+  'undo.toast.bulkPartial': 'Đã xóa {done}/{total} tab',
 
   'group.closeConfirmTitle': 'Đóng group?',
   'group.closeConfirmMessage': 'Đóng tab đã sửa của group "{name}" để lưu?',

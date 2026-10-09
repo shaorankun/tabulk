@@ -192,4 +192,32 @@ describe('MaintenancePanel', () => {
     const undos = send.mock.calls.filter((c) => c[0].type === 'OPERATION_UNDO');
     expect(undos.map((c) => c[0].id).sort()).toEqual(['op-d1', 'op-d2']);
   });
+
+  it('surfaces a partial bulk-delete failure as an error toast and still undoes the successes', async () => {
+    // One delete succeeds, one fails: the old code filtered failures out and claimed
+    // "Removed 2 tabs" with no error, hiding the loss. The failure must be visible.
+    send.mockImplementation((msg: { type: string; id?: string }) => {
+      if (msg.type === 'TAB_DELETE') {
+        if (msg.id === 'd1') return Promise.resolve({ ok: false, error: 'boom' });
+        return Promise.resolve({ ok: true, data: { operationId: `op-${msg.id}` } });
+      }
+      return Promise.resolve({ ok: true });
+    });
+    render(
+      <MaintenancePanel report={{ ...base, duplicates: [cluster] }} onRefresh={jest.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa 2 tab trùng' }));
+
+    await waitFor(() => {
+      const el = document.body.querySelector('[data-toast-root] .toast--error') as HTMLElement;
+      expect(el).not.toBeNull();
+      expect(el).toHaveTextContent('Đã xóa 1/2 tab');
+    });
+
+    // The one successful delete is still undoable from the same toast action.
+    const undo = screen.getByRole('button', { name: translate('vi', 'history.undo') });
+    fireEvent.click(undo);
+    const undos = send.mock.calls.filter((c) => c[0].type === 'OPERATION_UNDO');
+    expect(undos.map((c) => c[0].id)).toEqual(['op-d2']);
+  });
 });
