@@ -3,6 +3,7 @@ import {
   SyncBufferItem,
   WindowBinding,
   RestoreCursor,
+  ClientUndoRecord,
 } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -74,6 +75,14 @@ export const getClosedSince = async (): Promise<Record<string, number>> => {
 
 export const setClosedSince = async (m: Record<string, number>) => {
   await chrome.storage.local.set({ closedSince: m });
+};
+
+export const getClientUndo = async (): Promise<ClientUndoRecord | null> =>
+  ((await chrome.storage.local.get('clientUndo')).clientUndo as ClientUndoRecord | undefined) ??
+  null;
+
+export const setClientUndo = async (record: ClientUndoRecord | null) => {
+  await chrome.storage.local.set({ clientUndo: record });
 };
 
 export function onSettingsChanged(listener: () => void): () => void {

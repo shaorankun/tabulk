@@ -95,3 +95,13 @@ export interface OperationRecord {
   undoneAt: string | null;
   createdAt: string;
 }
+
+/** The inverse of the last Chrome-only mutation (P5 Phase 2 round B). One slot, last action wins. */
+export interface ClientUndoRecord {
+  kind: 'restore' | 'close-to-save' | 'dedupe-close' | 'stale-archive';
+  /** 'restore' / 'stale-archive': the Chrome tab ids to close / ungroup. */
+  tabIds: number[];
+  /** 'close-to-save' / 'dedupe-close': the tabs to reopen, in that window. */
+  tabs: { url: string; windowId: number }[];
+  createdAt: number;
+}
