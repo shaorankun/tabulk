@@ -1312,3 +1312,42 @@ test('TAB_CLOSE_DUPES records the closed copies for undo', async () => {
     createdAt: expect.any(Number),
   });
 });
+
+test('auto-archive records the grouped ids as a client undo slot (P5c-D4, Review Focus 4)', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  stubTabGroups();
+  stubTabsGroup();
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  queueStaleSession(client, 'https://old.example.com');
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([liveTab(42, 'https://old.example.com')]);
+  await setClientUndo(null);
+
+  await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+
+  expect(await getClientUndo()).toEqual({
+    kind: 'stale-archive',
+    tabIds: [42],
+    tabs: [],
+    createdAt: expect.any(Number),
+  });
+});
+
+test('an auto-archive that groups nothing leaves a pending slot alone (P5c-D4, Review Focus 2)', async () => {
+  await chrome.storage.local.remove('maintenanceReport');
+  await setClientUndo({
+    kind: 'dedupe-close',
+    tabIds: [],
+    tabs: [{ url: 'https://pending.com', windowId: 1 }],
+    createdAt: 7,
+  });
+
+  // No stale rows: the factory getSession returns an empty group, so nothing is archived.
+  await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+
+  expect(await getClientUndo()).toEqual({
+    kind: 'dedupe-close',
+    tabIds: [],
+    tabs: [{ url: 'https://pending.com', windowId: 1 }],
+    createdAt: 7,
+  });
+});

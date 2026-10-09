@@ -112,8 +112,9 @@ async function cleanupSession(token: string, client: ApiClient, session: { group
  */
 async function executeArchivePlan(
   entries: ArchivePlan['archive'],
-): Promise<BackendTab[]> {
+): Promise<{ failed: BackendTab[]; archivedIds: number[] }> {
   const failed: BackendTab[] = [];
+  const archivedIds: number[] = [];
   const windowArchivedId = new Map<number, number>();
   for (const entry of entries) {
     const byWindow = new Map<number, number[]>();
@@ -128,6 +129,7 @@ async function executeArchivePlan(
         const cached = windowArchivedId.get(windowId);
         if (cached !== undefined) {
           await chrome.tabs.group({ tabIds: ids, groupId: cached });
+          archivedIds.push(...ids);
           continue;
         }
         const groupId = await chrome.tabs.group({ tabIds: ids, createProperties: { windowId } });
@@ -142,13 +144,14 @@ async function executeArchivePlan(
           throw titleError;
         }
         windowArchivedId.set(windowId, groupId);
+        archivedIds.push(...ids);
       } catch {
         entryFailed = true;
       }
     }
     if (entryFailed) failed.push(entry.row);
   }
-  return failed;
+  return { failed, archivedIds };
 }
 
 /**
@@ -198,8 +201,18 @@ async function sweepAndStoreReport(
       const plan = planStaleArchive(
         rowReport.staleTabs, live, titles, settings.autoArchiveStale,
       );
-      const failedRows = plan.archive.length ? await executeArchivePlan(plan.archive) : [];
+      const { failed: failedRows, archivedIds } = plan.archive.length
+        ? await executeArchivePlan(plan.archive)
+        : { failed: [] as BackendTab[], archivedIds: [] as number[] };
       staleTabs = [...plan.listed, ...failedRows];
+      if (archivedIds.length) {
+        await setClientUndo({
+          kind: 'stale-archive',
+          tabIds: archivedIds,
+          tabs: [],
+          createdAt: Date.now(),
+        });
+      }
     }
 
     await chrome.storage.local.set({
