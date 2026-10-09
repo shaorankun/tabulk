@@ -96,6 +96,7 @@ async function openManager(email: string, password: string) {
 const REMOVE = translate('vi', 'tab.removeAria'); // "Remove tab" in both locales
 const HISTORY_OPEN = translate('vi', 'history.openAria'); // default-locale name of the topbar clock button
 const UNDO = translate('vi', 'history.undo'); // default-locale label of both Undo affordances
+const MAINTENANCE = translate('vi', 'maintenance.title'); // accessible name of the topbar wrench button
 
 test('removing a tab offers Undo and restores it', async () => {
   test.setTimeout(180_000);
@@ -236,7 +237,7 @@ test('closing duplicate tabs offers Undo and reopens them', async () => {
   ]);
   try {
     await expect(manager.locator('h1')).toHaveText('Undo dupes', { timeout: 15_000 });
-    await manager.getByRole('button', { name: /bảo trì/i }).click();
+    await manager.getByRole('button', { name: MAINTENANCE }).click();
     await expect(manager.locator('.maintenance-live .maintenance-cluster-url')).toHaveText(
       dupUrl,
       { timeout: 30_000 },
