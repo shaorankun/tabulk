@@ -2,6 +2,7 @@ import {
   DEFAULT_SETTINGS, getSettings, setSetting, getBuffer, pushBuffer, shiftBuffer,
   getKeepTabUrls, setKeepTabUrls, getClosedSince, setClosedSince,
   getClientUndo, setClientUndo,
+  getClientHistory, setClientHistory,
 } from './storage';
 
 beforeEach(() => chrome.storage.sync.clear());
@@ -65,4 +66,16 @@ test('clientUndo: absent → null, set round-trips, set(null) clears', async () 
   expect(await getClientUndo()).toEqual(record);
   await setClientUndo(null);
   expect(await getClientUndo()).toBeNull();
+});
+
+test('clientHistory: absent → null, set round-trips, set(null) clears', async () => {
+  expect(await getClientHistory()).toBeNull();
+  const history = {
+    entries: [{ id: 'a', kind: 'restore' as const, tabIds: [1], tabs: [], createdAt: 5 }],
+    cursor: 1,
+  };
+  await setClientHistory(history);
+  expect(await getClientHistory()).toEqual(history);
+  await setClientHistory(null);
+  expect(await getClientHistory()).toBeNull();
 });
