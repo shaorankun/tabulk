@@ -36,6 +36,7 @@ export type UiToSw =
   | { type: 'SEARCH'; q: string; sessionId?: string; since?: string; until?: string }
   | { type: 'OPERATIONS_LIST'; limit?: number }
   | { type: 'OPERATION_UNDO'; id: string }
+  | { type: 'CLIENT_UNDO' }
   | { type: 'OPEN_MANAGER' };
 
 export type SwResponse<T = unknown> =

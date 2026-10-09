@@ -1,4 +1,5 @@
 import { handleMessage } from './handlers';
+import { getClientUndo, setClientUndo } from '../shared/storage';
 import type { SplitResult } from '../shared/apiClient';
 
 jest.mock('../shared/chromeAdapter', () => ({
@@ -1170,4 +1171,56 @@ describe('operations handlers', () => {
       expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
     );
   });
+});
+
+test('CLIENT_UNDO applies the stored inverse, clears the slot and touches the session', async () => {
+  await setClientUndo({
+    kind: 'dedupe-close',
+    tabIds: [],
+    tabs: [{ url: 'https://x.com', windowId: 3 }],
+    createdAt: 1,
+  });
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 99 });
+  (chrome.storage.local.set as jest.Mock).mockClear();
+
+  const res = await handleMessage({ type: 'CLIENT_UNDO' });
+
+  expect(res).toEqual({ ok: true, data: { kind: 'dedupe-close' } });
+  expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 3, url: 'https://x.com' });
+  expect(await getClientUndo()).toBeNull();
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
+test('CLIENT_UNDO for stale-archive ungroups and does NOT touch the session (Spec correction 2)', async () => {
+  await setClientUndo({ kind: 'stale-archive', tabIds: [42], tabs: [], createdAt: 1 });
+  if (!(chrome.tabs as any).ungroup) (chrome.tabs as any).ungroup = jest.fn();
+  (chrome.tabs as any).ungroup.mockClear().mockResolvedValue(undefined);
+  (chrome.storage.local.set as jest.Mock).mockClear();
+
+  const res = await handleMessage({ type: 'CLIENT_UNDO' });
+
+  expect(res).toEqual({ ok: true, data: { kind: 'stale-archive' } });
+  expect((chrome.tabs as any).ungroup).toHaveBeenCalledWith([42]);
+  expect(await getClientUndo()).toBeNull();
+  expect(chrome.storage.local.set).not.toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
+test('CLIENT_UNDO with no slot answers { ok: false } and does not touch the session', async () => {
+  await setClientUndo(null);
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'CLIENT_UNDO' });
+  expect(res.ok).toBe(false);
+  expect(chrome.storage.local.set).not.toHaveBeenCalled();
+});
+
+test('CLIENT_UNDO keeps the slot when the inverse throws (Review Focus 3)', async () => {
+  await setClientUndo({ kind: 'restore', tabIds: [5], tabs: [], createdAt: 1 });
+  (chrome.tabs.remove as jest.Mock).mockRejectedValueOnce(new Error('gone'));
+  const res = await handleMessage({ type: 'CLIENT_UNDO' });
+  expect(res).toEqual({ ok: false, error: 'undo-failed' });
+  expect(await getClientUndo()).not.toBeNull();
 });

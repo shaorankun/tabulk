@@ -6,6 +6,7 @@ import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
+import { applyClientUndo, ChromeUndoAdapter } from '../shared/engine/clientUndo';
 import {
   runMaintenance,
   toLiveTab,
@@ -38,6 +39,8 @@ import {
   getClosedSince,
   setClosedSince,
   setSetting,
+  getClientUndo,
+  setClientUndo,
 } from '../shared/storage';
 
 const restorationAdapter: RestoreAdapter = {
@@ -57,6 +60,18 @@ const restorationAdapter: RestoreAdapter = {
       title: opts.title,
       color: opts.color as chrome.tabGroups.ColorEnum,
     });
+  },
+};
+
+const clientUndoAdapter: ChromeUndoAdapter = {
+  remove: async (ids) => {
+    await chrome.tabs.remove(ids);
+  },
+  create: async ({ windowId, url }) => {
+    await chrome.tabs.create({ windowId, url });
+  },
+  ungroup: async (ids) => {
+    await chrome.tabs.ungroup(ids);
   },
 };
 
@@ -662,6 +677,24 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           scheduleFlush(Number(msg.value));
         }
         return { ok: true };
+      }
+      case 'CLIENT_UNDO': {
+        const record = await getClientUndo();
+        if (!record) return { ok: false, error: 'undo-failed' };
+        try {
+          await applyClientUndo(clientUndoAdapter, record);
+        } catch {
+          // Keep the slot: the user can retry, and clearing it would hide the failure.
+          return { ok: false, error: 'undo-failed' };
+        }
+        await setClientUndo(null);
+        // stale-archive only moved Chrome groups; writing sessionTouchedAt would make the
+        // manager refetch GET_SESSION, whose sweep would re-archive the tabs we just
+        // ungrouped (Spec correction 2).
+        if (record.kind !== 'stale-archive') {
+          await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        }
+        return { ok: true, data: { kind: record.kind } };
       }
       default:
         return { ok: false, error: 'unknown message' };
