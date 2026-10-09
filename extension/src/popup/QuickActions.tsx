@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { StatePayload } from '../shared/protocol';
 import type { UiToSw } from '../shared/protocol';
 import { toast } from '../shared/toast';
+import { showClientUndoToast } from '../shared/clientUndoToast';
 import { useI18n } from '../shared/i18n/I18nProvider';
 
 export function QuickActions({ state }: { state: StatePayload }) {
@@ -56,7 +57,10 @@ export function QuickActions({ state }: { state: StatePayload }) {
     const sessionId = binding?.sessionId ?? state.sessions[0]?.id;
     if (!sessionId) return;
     if (!binding && !(await ensureBinding())) return;
-    send({ type: 'RESTORE', sessionId, mode: 'missing' });
+    const r = await sendP<{ created?: number }>({ type: 'RESTORE', sessionId, mode: 'missing' });
+    if (r?.ok && (r.data?.created ?? 0) > 0) {
+      showClientUndoToast(t('undo.toast.restored'), () => sendP({ type: 'CLIENT_UNDO' }), t);
+    }
   };
 
   const handleCloseToSave = async () => {
@@ -64,7 +68,10 @@ export function QuickActions({ state }: { state: StatePayload }) {
     const sessionId = binding?.sessionId ?? state.sessions[0]?.id;
     if (!sessionId) return;
     if (!binding && !(await ensureBinding())) return;
-    send({ type: 'CLOSE_TO_SAVE', sessionId });
+    const r = await sendP<{ closed?: number }>({ type: 'CLOSE_TO_SAVE', sessionId });
+    if (r?.ok && (r.data?.closed ?? 0) > 0) {
+      showClientUndoToast(t('undo.toast.closedToSave'), () => sendP({ type: 'CLIENT_UNDO' }), t);
+    }
   };
 
   return (

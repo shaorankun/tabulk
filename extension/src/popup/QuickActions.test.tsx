@@ -1,0 +1,54 @@
+import { render, screen, fireEvent } from '@testing-library/react';
+import { QuickActions } from './QuickActions';
+import { translate } from '../shared/i18n/translate';
+import { chrome } from 'jest-chrome';
+
+const state = {
+  settings: {
+    captureMode: 'auto', restoreStyle: 'native', snapshotIntervalSec: 60,
+    apiBaseUrl: 'http://localhost:3000', onboardingDone: true, theme: 'system',
+  },
+  bindings: [{ windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null }],
+  openUrls: [],
+  keepUrls: [],
+  tokenPresent: true,
+  dirty: false,
+  sessions: [{ id: 's1', name: 'S1', updatedAt: 0, tabCount: 1, groupCount: 1 }],
+  currentWindowId: 1,
+} as any;
+
+const UNDO = translate('vi', 'history.undo');
+
+beforeEach(() => {
+  document.body.querySelectorAll('[data-toast-root]').forEach((el) => el.remove());
+  (chrome.runtime.sendMessage as jest.Mock).mockClear();
+});
+
+test('Restore awaits the response and offers Undo that sends CLIENT_UNDO', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (msg: { type: string }, cb?: (r: unknown) => void) => {
+      cb?.(msg.type === 'RESTORE' ? { ok: true, data: { created: 2 } } : { ok: true });
+      return true;
+    },
+  );
+  render(<QuickActions state={state} />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'popup.restoreMissing') }));
+  const undo = await screen.findByRole('button', { name: UNDO });
+  fireEvent.click(undo);
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'CLIENT_UNDO' },
+    expect.any(Function),
+  );
+});
+
+test('Close & keep awaits the response and toasts when it closed something', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (msg: { type: string }, cb?: (r: unknown) => void) => {
+      cb?.(msg.type === 'CLOSE_TO_SAVE' ? { ok: true, data: { closed: 3 } } : { ok: true });
+      return true;
+    },
+  );
+  render(<QuickActions state={state} />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'popup.closeToSave') }));
+  expect(await screen.findByRole('button', { name: UNDO })).toBeInTheDocument();
+});
