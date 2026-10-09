@@ -76,6 +76,10 @@ export const en = {
   'undo.toast.tabDeleted': 'Tab removed',
   'undo.toast.bulkDeleted': { one: 'Removed 1 tab', other: 'Removed {count} tabs' },
   'undo.toast.bulkPartial': 'Removed {done} of {total} tabs',
+  'undo.toast.restored': 'Tabs restored',
+  'undo.toast.closedToSave': 'Closed & kept',
+  'undo.toast.dupesClosed': 'Closed duplicate tabs',
+  'undo.toast.archived': 'Archived stale tabs',
 
   'group.closeConfirmTitle': 'Close group?',
   'group.closeConfirmMessage': 'Close the modified tabs in "{name}" to save?',
@@ -293,6 +297,10 @@ export const vi: Record<MessageKey, MessageValue> = {
   'undo.toast.tabDeleted': 'Đã xóa tab',
   'undo.toast.bulkDeleted': { one: 'Đã xóa 1 tab', other: 'Đã xóa {count} tab' },
   'undo.toast.bulkPartial': 'Đã xóa {done}/{total} tab',
+  'undo.toast.restored': 'Đã khôi phục tab',
+  'undo.toast.closedToSave': 'Đã đóng & giữ',
+  'undo.toast.dupesClosed': 'Đã đóng tab trùng',
+  'undo.toast.archived': 'Đã lưu trữ tab cũ',
 
   'group.closeConfirmTitle': 'Đóng group?',
   'group.closeConfirmMessage': 'Đóng tab đã sửa của group "{name}" để lưu?',
