@@ -5,6 +5,7 @@ import { errorMessage } from '../shared/i18n/errors';
 import { toast } from '../shared/toast';
 import { send } from './service';
 import { showUndoToast } from './undoToast';
+import { showClientUndoToast } from '../shared/clientUndoToast';
 
 export function TabRow({
   tab,
@@ -117,7 +118,18 @@ export function TabRow({
             className="icon-btn"
             aria-label={t('tab.restoreAria')}
             title={t('tab.restoreAria')}
-            onClick={() => void send({ type: 'RESTORE_TABS', urls: [tab.url] })}
+            onClick={() =>
+              void send({ type: 'RESTORE_TABS', urls: [tab.url] })
+                .then((res) => {
+                  const opened = (res.ok ? (res.data as { opened?: number } | undefined)?.opened : 0) ?? 0;
+                  if (opened > 0) {
+                    showClientUndoToast(t('undo.toast.restored'), () => send({ type: 'CLIENT_UNDO' }), t);
+                  }
+                })
+                .catch((e) => {
+                  toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error');
+                })
+            }
           >
             <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
               <path d="M220 128a92 92 0 1 1-92-92c29 0 55 13 72 34" />

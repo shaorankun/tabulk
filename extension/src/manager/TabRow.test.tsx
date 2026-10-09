@@ -238,4 +238,21 @@ describe('removing a tab', () => {
       'context invalidated',
     );
   });
+
+  test('restoring a closed tab offers Undo that sends CLIENT_UNDO', async () => {
+    (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+      (msg: { type: string }, cb?: (res: unknown) => void) => {
+        cb?.(msg.type === 'RESTORE_TABS' ? { ok: true, data: { opened: 1 } } : { ok: true });
+        return true;
+      },
+    );
+    render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+    fireEvent.click(screen.getByRole('button', { name: translate('vi', 'tab.restoreAria') }));
+    const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
+    fireEvent.click(undo);
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      { type: 'CLIENT_UNDO' },
+      expect.any(Function),
+    );
+  });
 });
