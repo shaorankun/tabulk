@@ -267,4 +267,27 @@ describe('MaintenancePanel', () => {
     });
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
   });
+
+  it('a dedupe close offers Undo that sends CLIENT_UNDO', async () => {
+    send.mockImplementation((msg: { type: string }) =>
+      msg.type === 'TAB_CLOSE_DUPES'
+        ? Promise.resolve({ ok: true, data: { closed: 1 } })
+        : Promise.resolve({ ok: true }),
+    );
+    render(<MaintenancePanel report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng tab trùng' }));
+    const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
+    fireEvent.click(undo);
+    expect(send).toHaveBeenCalledWith({ type: 'CLIENT_UNDO' });
+  });
+
+  it('a dedupe close that closed nothing shows no Undo toast', async () => {
+    send.mockImplementation(() => Promise.resolve({ ok: true, data: { closed: 0 } }));
+    render(<MaintenancePanel report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng tab trùng' }));
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'TAB_CLOSE_DUPES' })),
+    );
+    expect(document.body.querySelector('[data-toast-root] .toast')).toBeNull();
+  });
 });

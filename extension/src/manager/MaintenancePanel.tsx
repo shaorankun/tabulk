@@ -2,6 +2,7 @@ import type { MaintenanceReport } from '../shared/engine/maintenance';
 import type { SwResponse } from '../shared/protocol';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { errorMessage } from '../shared/i18n/errors';
+import { showClientUndoToast } from '../shared/clientUndoToast';
 import { toast } from '../shared/toast';
 import { send } from './service';
 
@@ -86,7 +87,18 @@ export function MaintenancePanel({
   // sessionTouchedAt and the existing App listener refetches, so onRefresh here is the
   // same belt-and-braces TAB_DELETE already does - not a second refetch chain.
   const closeExtras = (url: string) => {
-    void send({ type: 'TAB_CLOSE_DUPES', url }).then(onRefresh);
+    void (async () => {
+      try {
+        const res = await send({ type: 'TAB_CLOSE_DUPES', url });
+        const closed = (res.ok ? (res.data as { closed?: number } | undefined)?.closed : 0) ?? 0;
+        if (closed > 0) {
+          showClientUndoToast(t('undo.toast.dupesClosed'), () => send({ type: 'CLIENT_UNDO' }), t);
+        }
+      } catch (e) {
+        toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error');
+      }
+      onRefresh();
+    })();
   };
 
   // ?? []: a report written by an older version of the extension has no such field.
