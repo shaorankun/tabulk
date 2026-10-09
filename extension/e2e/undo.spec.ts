@@ -16,7 +16,11 @@ async function api(p: string, init?: RequestInit) {
 }
 
 /** Registers a fresh user, creates one session and seeds tabs through the sync endpoint. */
-async function seed(email: string, sessionName: string, tabs: { title: string; url: string }[]) {
+async function seed(
+  email: string,
+  sessionName: string,
+  tabs: { title: string; url: string; lastAccessedAt?: string }[],
+) {
   const password = 'password123';
   const reg = await api('/auth/register', { method: 'POST', body: JSON.stringify({ email, password }) });
   const auth = { Authorization: `Bearer ${(reg.body as { accessToken: string }).accessToken}` };
@@ -33,7 +37,7 @@ async function seed(email: string, sessionName: string, tabs: { title: string; u
   const sync = await api(`/sessions/${sid}/sync`, {
     method: 'POST',
     headers: auth,
-    body: JSON.stringify({ tabs: tabs.map((t) => ({ ...t, lastAccessedAt: nowIso })) }),
+    body: JSON.stringify({ tabs: tabs.map((t) => ({ ...t, lastAccessedAt: t.lastAccessedAt ?? nowIso })) }),
   });
   expect(sync.status).toBe(200);
   return { email, password };
@@ -173,6 +177,143 @@ test('undoes a delete from the History panel', async () => {
       timeout: 15_000,
     });
     await expect(historyRow.locator('.history-badge')).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await context.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+/** Boots a fresh profile with the extension, logs in, opens the given urls, then the manager. */
+async function openWithTabs(email: string, password: string, urls: string[]) {
+  const dist = path.resolve(__dirname, '../dist');
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), 'tabmanager-undo-b-'));
+  const context: BrowserContext = await chromium.launchPersistentContext(profileDir, {
+    channel: 'chromium',
+    headless: false,
+    reducedMotion: 'reduce',
+    args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
+    viewport: { width: 1280, height: 800 },
+  });
+  const [sw] = context.serviceWorkers();
+  const worker = sw ?? (await context.waitForEvent('serviceworker', { timeout: 30_000 }));
+  const extId = new URL(worker.url()).host;
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extId}/src/popup/index.html`);
+  const login = await popup.evaluate(
+    async ({ email, password }) =>
+      new Promise<any>((r) => chrome.runtime.sendMessage({ type: 'AUTH_LOGIN', email, password } as any, r)),
+    { email, password },
+  );
+  expect(login).toMatchObject({ ok: true });
+
+  for (const url of urls) {
+    const p = await context.newPage();
+    await p.goto(url);
+  }
+
+  const manager = await context.newPage();
+  const pageErrors: string[] = [];
+  manager.on('pageerror', (e) => pageErrors.push(e.message));
+  await manager.goto(`chrome-extension://${extId}/src/manager/index.html`);
+  await manager.waitForSelector('.manager', { timeout: 20_000 });
+  return { context, profileDir, manager, pageErrors };
+}
+
+test('closing duplicate tabs offers Undo and reopens them', async () => {
+  test.setTimeout(240_000);
+  const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const dupUrl = 'https://example.com/round-b-dup-live';
+  const { email, password } = await seed(`undo_dup_${uid}@test.com`, 'Undo dupes', [
+    { title: 'Dup seed', url: dupUrl },
+  ]);
+
+  const { context, profileDir, manager, pageErrors } = await openWithTabs(email, password, [
+    dupUrl,
+    dupUrl,
+  ]);
+  try {
+    await expect(manager.locator('h1')).toHaveText('Undo dupes', { timeout: 15_000 });
+    await manager.getByRole('button', { name: /bảo trì/i }).click();
+    await expect(manager.locator('.maintenance-live .maintenance-cluster-url')).toHaveText(
+      dupUrl,
+      { timeout: 30_000 },
+    );
+
+    await manager.locator('.maintenance-live .maintenance-cluster button').click();
+    await expect
+      .poll(
+        () => manager.evaluate((url) => chrome.tabs.query({ url }).then((ts) => ts.length), dupUrl),
+        { timeout: 20_000 },
+      )
+      .toBe(1);
+
+    const undo = manager.locator('.toast-action');
+    await expect(undo).toHaveText(translate('vi', 'history.undo'), { timeout: 15_000 });
+    await undo.click();
+
+    await expect
+      .poll(
+        () => manager.evaluate((url) => chrome.tabs.query({ url }).then((ts) => ts.length), dupUrl),
+        { timeout: 20_000 },
+      )
+      .toBe(2);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await context.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+test('auto-archiving a stale tab offers Undo and ungroups it', async () => {
+  test.setTimeout(240_000);
+  const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const staleUrl = 'https://example.com/round-b-stale-live';
+  const { email, password } = await seed(`undo_stale_${uid}@test.com`, 'Undo stale', [
+    {
+      title: 'Stale live',
+      url: staleUrl,
+      // Plan fix authorised by the controller: the default staleThresholdDays is 30, so a
+      // 60-day-old lastAccessedAt is safely stale and the mount sweep will auto-archive it.
+      lastAccessedAt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+  ]);
+
+  const { context, profileDir, manager, pageErrors } = await openWithTabs(email, password, [staleUrl]);
+  try {
+    await expect(manager.locator('h1')).toHaveText('Undo stale', { timeout: 15_000 });
+
+    // The mount sweep archived the live copy into a Chrome group titled 'Archived'.
+    await expect
+      .poll(
+        () =>
+          manager.evaluate(async (url) => {
+            const [t] = await chrome.tabs.query({ url });
+            return t ? (t.groupId ?? -2) : -2;
+          }, staleUrl),
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThan(-1);
+
+    const undo = manager.locator('.toast-action');
+    await expect(undo).toHaveText(translate('vi', 'history.undo'), { timeout: 15_000 });
+    await undo.click();
+
+    // The undo ungroups; it must NOT write sessionTouchedAt, or the refetch sweep would
+    // immediately re-archive the copy this just released (Spec correction 2).
+    await expect
+      .poll(
+        () =>
+          manager.evaluate(async (url) => {
+            const [t] = await chrome.tabs.query({ url });
+            return t ? (t.groupId ?? -2) : -2;
+          }, staleUrl),
+        { timeout: 15_000 },
+      )
+      .toBe(-1);
 
     expect(pageErrors).toEqual([]);
   } finally {
