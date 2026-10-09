@@ -4,10 +4,11 @@
 software on its own. One plan document per feature, written immediately before the phase it
 covers.
 
-**Status: this is the planning artefact for all five. P1, P2 (with P2b), P3, P4 and P5 Phase 1
-have task-level plans and have shipped; the remaining open work is P5 Phase 2 (the extension
-toast + history panel) and the specced-but-unplanned P2b-backlog items recorded in AGENTS.md. See
-"Why one plan at a time" below.
+**Status: this is the planning artefact for all five. P1, P2 (with P2b), P3, P4 and P5 (both
+Phase 1 and Phase 2, rounds A and B) have task-level plans and have shipped; the remaining open
+work is the specced-but-unplanned P2b-backlog items recorded in AGENTS.md, plus the P5 non-goals
+(client-side redo/history and `GROUP_DELETE`/`SESSION_DELETE` undo). See "Why one plan at a time"
+below.
 
 ---
 
@@ -19,7 +20,7 @@ toast + history panel) and the specced-but-unplanned P2b-backlog items recorded 
 | 1 | **P2** | Real Chrome tab groups + a real group colour | `2026-10-02-chrome-tab-groups.md` | M | extension only | **done** |
 | 2 | **P3** | Tab age: dedupe + stale archive | `2026-10-06-tab-age-and-dedupe.md` | M | extension + migration + a sweep | **done** |
 | 5 | **P4** | Cross-session, time-filtered search | `2026-10-08-cross-session-search.md` | M | backend query + extension UI | **done** |
-| 3 | **P5** | Undo for the operations that mutate tabs | `2026-10-08-undo.md` | L | backend table + every mutating path | **done (Phase 1)** |
+| 3 | **P5** | Undo for the operations that mutate tabs | `2026-10-08-undo.md` | L | backend table + every mutating path | **done (Phase 1 + Phase 2)** |
 
 **The Plan file column names the documentation files.** P1 to P4 have theirs (P3's plan and
 design spec were written 2026-10-06, P4's and P5's 2026-10-08, each the day its phase started), and
@@ -187,8 +188,15 @@ tabs (P5-D7); missing parents fall back or 409 (P5-D8); retention 30 days pruned
 poll rather than a job (P5-D9); split redo recreates the created groups with ids and names
 (P5-D10). The extension change in Phase 1 is `source=cleanup` plumbing only (P5-D3).
 
-**Phase 2 (open):** the extension toast with Undo on every destructive action plus a history
-panel in the manager (P5-D1), and the client-side undo for the four Chrome-only kinds (P5-D2).
+**Phase 2 (COMPLETED 2026-10-08, rounds A and B):** the extension toast with Undo on every
+destructive action plus a history panel in the manager (P5-D1) shipped as round A - spec
+`docs/superpowers/specs/2026-10-08-undo-phase2-design.md`, decisions P5b-D1..P5b-D11. The
+client-side undo for the four Chrome-only kinds (P5-D2) shipped as round B — spec
+`docs/superpowers/specs/2026-10-08-undo-phase2-round-b-design.md`, decisions P5c-D1..P5c-D6 (one
+`storage.local.clientUndo` slot; `restore`/`close-to-save`/`dedupe-close`/`stale-archive`; a
+`tabs.ungroup` inverse for the auto-archive; a shared `clientUndoToast` helper; `CLIENT_UNDO`
+skips `sessionTouchedAt` for `stale-archive`). Deliberately out of scope: client-side redo/history
+for these four kinds and undo for `GROUP_DELETE`/`SESSION_DELETE`.
 
 **Amended when the design was written (2026-10-08)** rather than assumed from the roadmap — the
 same correction the P2 section records above: Phase 1 logs only the two database-mutating kinds,
