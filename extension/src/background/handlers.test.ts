@@ -1224,3 +1224,47 @@ test('CLIENT_UNDO keeps the slot when the inverse throws (Review Focus 3)', asyn
   expect(res).toEqual({ ok: false, error: 'undo-failed' });
   expect(await getClientUndo()).not.toBeNull();
 });
+
+test('RESTORE records the ids it created as a client undo slot', async () => {
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue({
+    id: 's1',
+    name: 'S1',
+    updatedAt: 0,
+    groups: [{ id: 'g', name: 'G', tabs: [{ id: 't', title: 'r1', url: 'https://r1.com' }] }],
+  });
+  (chrome.windows.getCurrent as jest.Mock).mockResolvedValue({ id: 5 });
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 100 });
+  await setClientUndo(null);
+
+  const res = await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
+
+  expect(res.ok).toBe(true);
+  expect(await getClientUndo()).toEqual({
+    kind: 'restore',
+    tabIds: [100],
+    tabs: [],
+    createdAt: expect.any(Number),
+  });
+});
+
+test('RESTORE_TABS records the opened tab ids', async () => {
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    { id: 1, windowId: 5, url: 'https://a.com' },
+  ]);
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 200 });
+  await setClientUndo(null);
+
+  const res = await handleMessage({
+    type: 'RESTORE_TABS',
+    urls: ['https://a.com', 'https://r1.com'],
+  });
+
+  expect(res).toEqual({ ok: true, data: { opened: 1 } });
+  expect(await getClientUndo()).toEqual({
+    kind: 'restore',
+    tabIds: [200],
+    tabs: [],
+    createdAt: expect.any(Number),
+  });
+});

@@ -372,6 +372,16 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const token = await getToken();
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
+        const createdIds: number[] = [];
+        // Wrap the real adapter so every tab it creates is captured for the undo slot.
+        const restoreWithIds: RestoreAdapter = {
+          ...restorationAdapter,
+          createTab: async (opts) => {
+            const id = await restorationAdapter.createTab(opts);
+            if (id >= 0) createdIds.push(id);
+            return id;
+          },
+        };
         const existing = await getRestoreCursor();
         const prev =
           existing?.status === 'running' &&
@@ -380,7 +390,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
             ? existing
             : null;
         if (prev) {
-          const final = await executeRestore(restorationAdapter, prev, {
+          const final = await executeRestore(restoreWithIds, prev, {
             shouldCancel: async () => (await getRestoreCursor())?.status === 'cancelled',
             onProgress: (c) => {
               void setRestoreCursor(c);
@@ -388,6 +398,9 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           });
           await setRestoreCursor(final);
           if (final.status === 'done') await setRestoreCursor(null);
+          if (createdIds.length) {
+            await setClientUndo({ kind: 'restore', tabIds: createdIds, tabs: [], createdAt: Date.now() });
+          }
           return {
             ok: true,
             data: {
@@ -416,7 +429,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           status: 'running' as const,
         };
         await setRestoreCursor(cursor);
-        const final = await executeRestore(restorationAdapter, cursor, {
+        const final = await executeRestore(restoreWithIds, cursor, {
           shouldCancel: async () => (await getRestoreCursor())?.status === 'cancelled',
           onProgress: (c) => {
             void setRestoreCursor(c);
@@ -424,6 +437,9 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         });
         await setRestoreCursor(final);
         if (final.status === 'done') await setRestoreCursor(null);
+        if (createdIds.length) {
+          await setClientUndo({ kind: 'restore', tabIds: createdIds, tabs: [], createdAt: Date.now() });
+        }
         return { ok: true, data: { created: final.tabCursor, status: final.status } };
       }
       case 'RESTORE_CANCEL': {
@@ -464,8 +480,13 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const openUrls = new Set(open.map((t) => t.url ?? ''));
         const targets = msg.urls.filter((u) => !openUrls.has(u));
         const win = open[0]?.windowId ?? (await chrome.windows.create({})).id;
+        const createdIds: number[] = [];
         for (const url of targets) {
-          await chrome.tabs.create({ windowId: win, url });
+          const created = await chrome.tabs.create({ windowId: win, url });
+          if (typeof created.id === 'number') createdIds.push(created.id);
+        }
+        if (createdIds.length) {
+          await setClientUndo({ kind: 'restore', tabIds: createdIds, tabs: [], createdAt: Date.now() });
         }
         if (targets.length) await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: { opened: targets.length } };
