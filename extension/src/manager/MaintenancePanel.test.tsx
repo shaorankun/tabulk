@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MaintenancePanel } from './MaintenancePanel';
+import { translate } from '../shared/i18n/translate';
 import type {
   MaintenanceReport, DuplicateCluster, LiveDuplicateCluster,
 } from '../shared/engine/maintenance';
@@ -47,7 +48,12 @@ const liveCluster: LiveDuplicateCluster = {
   }],
 };
 
-beforeEach(() => send.mockClear());
+beforeEach(() => {
+  send.mockClear();
+  // removeIds now leaves an Undo toast behind, and the action button lives outside the render
+  // container, so a stale toast from an earlier test would collide with findByRole below.
+  document.querySelectorAll('[data-toast-root]').forEach((el) => el.remove());
+});
 
 describe('MaintenancePanel', () => {
   it('shows empty states when there is nothing to act on', () => {
@@ -166,5 +172,24 @@ describe('MaintenancePanel', () => {
     render(<MaintenancePanel report={old} onRefresh={jest.fn()} />);
     expect(document.querySelectorAll('.maintenance-empty')).toHaveLength(2);
     expect(document.querySelector('.maintenance-live')).toBeNull();
+  });
+
+  it('aggregates a bulk delete into one Undo that undoes every id', async () => {
+    // One Remove-all over two clusters borrows two operationIds; the single toast must chain
+    // an OPERATION_UNDO for each of them, not just the first.
+    send.mockImplementation((msg: { type: string; id?: string }) => {
+      if (msg.type === 'TAB_DELETE') {
+        return Promise.resolve({ ok: true, data: { operationId: `op-${msg.id}` } });
+      }
+      return Promise.resolve({ ok: true });
+    });
+    render(
+      <MaintenancePanel report={{ ...base, duplicates: [cluster] }} onRefresh={jest.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa 2 tab trùng' }));
+    const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
+    fireEvent.click(undo);
+    const undos = send.mock.calls.filter((c) => c[0].type === 'OPERATION_UNDO');
+    expect(undos.map((c) => c[0].id).sort()).toEqual(['op-d1', 'op-d2']);
   });
 });

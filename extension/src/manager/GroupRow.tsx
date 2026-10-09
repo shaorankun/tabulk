@@ -7,6 +7,7 @@ import { TabRow } from './TabRow';
 import { send } from './service';
 import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
 import { toast } from '../shared/toast';
+import { showUndoToast } from './undoToast';
 import { groupColorIndex, groupSwatchVar } from '../shared/tabGroupColor';
 
 /** Which group action is waiting for confirmation. Never holds translated text. */
@@ -90,12 +91,12 @@ export function GroupRow({
       onConfirm: () =>
         void send({ type: 'GROUP_SPLIT', sessionId, groupId: group.id }).then((res) => {
           if (res.ok) {
-            const data = res.data as SplitResult | undefined;
+            const data = res.data as (SplitResult & { operationId?: string }) | undefined;
             const mode = data?.mode;
             const modeLabel = mode === 'ai' ? 'AI' : mode === 'keyword' ? 'keyword' : '';
             const count = data?.groupsCreated ?? 1;
             const base = t('group.splitDone', { count });
-            toast(modeLabel ? `${base} (${modeLabel})` : base, 'success');
+            showUndoToast(modeLabel ? `${base} (${modeLabel})` : base, data?.operationId, t);
           } else {
             // res.error is the whole point: it says *why* the split failed (a background code,
             // or the message of whatever the request threw), which the generic wording would

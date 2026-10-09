@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TabRow } from './TabRow';
+import { translate } from '../shared/i18n/translate';
 import { chrome } from 'jest-chrome';
 
 const groups = [
@@ -177,5 +178,31 @@ describe('clicking the tab title', () => {
     });
     render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
     expect(() => fireEvent.click(titleButton())).not.toThrow();
+  });
+});
+
+describe('removing a tab', () => {
+  beforeEach(() => {
+    (chrome.runtime.sendMessage as jest.Mock).mockReset();
+    document.querySelectorAll('[data-toast-root]').forEach((el) => el.remove());
+  });
+
+  test('offers Undo after a tab is removed', async () => {
+    // The response carries the operationId Phase 1 borrowed for the delete; the toast must
+    // expose it as an Undo action that sends OPERATION_UNDO back with that id.
+    (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+      (_msg: unknown, cb?: (res: unknown) => void) => {
+        cb?.({ ok: true, data: { operationId: 'op1' } });
+        return true;
+      },
+    );
+    render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+    fireEvent.click(screen.getByRole('button', { name: translate('vi', 'tab.removeAria') }));
+    const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
+    fireEvent.click(undo);
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      { type: 'OPERATION_UNDO', id: 'op1' },
+      expect.any(Function),
+    );
   });
 });

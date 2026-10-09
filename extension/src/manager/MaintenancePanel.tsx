@@ -1,5 +1,7 @@
 import type { MaintenanceReport } from '../shared/engine/maintenance';
 import { useI18n } from '../shared/i18n/I18nProvider';
+import { errorMessage } from '../shared/i18n/errors';
+import { toast } from '../shared/toast';
 import { send } from './service';
 
 /** YYYY-MM-DD in UTC, so the rendered date never depends on the machine's locale. */
@@ -25,7 +27,28 @@ export function MaintenancePanel({
 
   const removeIds = (ids: string[]) => {
     if (!ids.length) return;
-    void Promise.all(ids.map((id) => send({ type: 'TAB_DELETE', id }))).then(onRefresh);
+    void Promise.all(ids.map((id) => send({ type: 'TAB_DELETE', id }))).then((responses) => {
+      const operationIds = responses
+        .filter((res): res is { ok: true; data?: { operationId?: string } } => res.ok)
+        .map((res) => res.data?.operationId)
+        .filter((id): id is string => Boolean(id));
+      if (operationIds.length) {
+        toast(t('undo.toast.bulkDeleted', { count: operationIds.length }), {
+          action: {
+            label: t('history.undo'),
+            onClick: () => {
+              for (const id of operationIds) {
+                void send({ type: 'OPERATION_UNDO', id }).then((res) => {
+                  if (!res.ok) toast(errorMessage(res.error, t), 'error');
+                });
+              }
+            },
+          },
+          duration: 5000,
+        });
+      }
+      onRefresh();
+    });
   };
 
   // Live duplicates are closed by exact url (TAB_CLOSE_DUPES); the handler writes

@@ -158,6 +158,28 @@ test('split failure with no code falls back to the generic message', async () =>
   );
 });
 
+test('offers Undo on the split-success toast', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    if ((m as { type: string }).type === 'GROUP_SPLIT') {
+      cb?.({ ok: true, data: { session: { id: 's1' }, mode: 'ai', groupsCreated: 2, operationId: 'opSplit' } });
+    } else {
+      cb?.({ ok: true });
+    }
+    return true;
+  });
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /tách/i }));
+  });
+  const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
+  fireEvent.click(undo);
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'OPERATION_UNDO', id: 'opSplit' },
+    expect.any(Function),
+  );
+});
+
 test('the Split dialog shows the "into several topic-based groups" copy', async () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /split|t.i t.ch|tự tách/i }));

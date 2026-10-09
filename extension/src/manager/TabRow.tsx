@@ -4,6 +4,7 @@ import { useI18n } from '../shared/i18n/I18nProvider';
 import { errorMessage } from '../shared/i18n/errors';
 import { toast } from '../shared/toast';
 import { send } from './service';
+import { showUndoToast } from './undoToast';
 
 export function TabRow({
   tab,
@@ -156,7 +157,19 @@ export function TabRow({
           className="icon-btn"
           aria-label={t('tab.removeAria')}
           title={t('tab.removeAria')}
-          onClick={() => void send({ type: 'TAB_DELETE', id: tab.id })}
+          onClick={() =>
+            void send({ type: 'TAB_DELETE', id: tab.id }).then((res) => {
+              if (res.ok) {
+                showUndoToast(
+                  t('undo.toast.tabDeleted'),
+                  (res.data as { operationId?: string } | undefined)?.operationId,
+                  t,
+                );
+              } else {
+                toast(errorMessage(res.error, t), 'error');
+              }
+            })
+          }
         >
           <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
             <path d="M56 56l144 144M200 56L56 200" />
