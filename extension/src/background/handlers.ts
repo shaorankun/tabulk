@@ -457,10 +457,16 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           .filter((g) => !msg.groupId || g.id === msg.groupId)
           .flatMap((g) => g.tabs.map((t) => t.url));
         const open = await chrome.tabs.query({});
-        const toClose = open
-          .filter((t) => t.url && targets.includes(t.url) && t.id != null)
-          .map((t) => t.id!);
-        if (toClose.length) await chrome.tabs.remove(toClose);
+        const toClose = open.filter((t) => t.url && targets.includes(t.url) && t.id != null);
+        if (toClose.length) {
+          await chrome.tabs.remove(toClose.map((t) => t.id!));
+          await setClientUndo({
+            kind: 'close-to-save',
+            tabIds: [],
+            tabs: toClose.map((t) => ({ url: t.url as string, windowId: t.windowId })),
+            createdAt: Date.now(),
+          });
+        }
         return { ok: true, data: { closed: toClose.length } };
       }
       case 'GET_SESSION': {
@@ -617,13 +623,20 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         let closed = 0;
         if (copies.length >= 2) {
           const keeper = pickKeeper(copies);
-          const toRemove = copies.filter((t) => t.id !== keeper.id).map((t) => t.id);
+          const extras = copies.filter((t) => t.id !== keeper.id);
+          const toRemove = extras.map((t) => t.id);
           closed = toRemove.length;
           try {
             await chrome.tabs.remove(toRemove);
           } catch {
             // a copy closed itself between query and remove - count what we tried, like TAB_CLOSE_KEEP
           }
+          await setClientUndo({
+            kind: 'dedupe-close',
+            tabIds: [],
+            tabs: extras.map((t) => ({ url: t.url, windowId: t.windowId })),
+            createdAt: Date.now(),
+          });
         }
         // Same refresh chain TAB_DELETE uses: the App listener sees sessionTouchedAt and
         // refetches, which reruns the sweep and drops this cluster from the open panel.

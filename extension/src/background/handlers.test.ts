@@ -1268,3 +1268,47 @@ test('RESTORE_TABS records the opened tab ids', async () => {
     createdAt: expect.any(Number),
   });
 });
+
+test('CLOSE_TO_SAVE records the closed tabs for undo (Review Focus 5)', async () => {
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue({
+    id: 's1',
+    name: 'S1',
+    updatedAt: 0,
+    groups: [{ id: 'g', name: 'G', tabs: [{ id: 't', title: 'a', url: 'https://a.com' }] }],
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    { id: 10, windowId: 1, url: 'https://a.com' },
+  ]);
+  (chrome.tabs.remove as jest.Mock).mockClear().mockResolvedValue(undefined);
+  await setClientUndo(null);
+
+  const res = await handleMessage({ type: 'CLOSE_TO_SAVE', sessionId: 's1' });
+
+  expect(res).toEqual({ ok: true, data: { closed: 1 } });
+  expect(await getClientUndo()).toEqual({
+    kind: 'close-to-save',
+    tabIds: [],
+    tabs: [{ url: 'https://a.com', windowId: 1 }],
+    createdAt: expect.any(Number),
+  });
+});
+
+test('TAB_CLOSE_DUPES records the closed copies for undo', async () => {
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
+    { id: 1, url: 'https://same.com', active: true, lastAccessed: 1, windowId: 1, groupId: -1 },
+    { id: 2, url: 'https://same.com', active: false, lastAccessed: 2, windowId: 1, groupId: -1 },
+  ]);
+  (chrome.tabs.remove as jest.Mock).mockClear().mockResolvedValue(undefined);
+  await setClientUndo(null);
+
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+
+  expect(res).toEqual({ ok: true, data: { closed: 1 } });
+  expect(await getClientUndo()).toEqual({
+    kind: 'dedupe-close',
+    tabIds: [],
+    tabs: [{ url: 'https://same.com', windowId: 1 }],
+    createdAt: expect.any(Number),
+  });
+});
