@@ -105,3 +105,25 @@ export interface ClientUndoRecord {
   tabs: { url: string; windowId: number }[];
   createdAt: number;
 }
+
+export type ClientActionKind = 'restore' | 'close-to-save' | 'dedupe-close' | 'stale-archive';
+
+/** One reversible Chrome-only mutation (P5 Phase 2 round C). */
+export interface ClientHistoryEntry {
+  /** Stable id, unique per entry; used to patch tabIds in place after a redo. */
+  id: string;
+  kind: ClientActionKind;
+  /** Current live Chrome tab ids: 'restore' / 'stale-archive' close / ungroup them, the close
+   *  kinds re-close them on redo. Rewritten after a redo that recreates the tabs. */
+  tabIds: number[];
+  /** The tabs involved, always populated so a redo can recreate them. */
+  tabs: { url: string; windowId: number }[];
+  createdAt: number;
+}
+
+/** The client-side redo stack (P5 Phase 2 round C). */
+export interface ClientHistory {
+  /** entries[0..cursor) are applied; entries[cursor..) are undone (available to redo). */
+  entries: ClientHistoryEntry[];
+  cursor: number;
+}
