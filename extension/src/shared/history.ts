@@ -13,7 +13,7 @@ export function kindKey(kind: OperationRecord['kind']): MessageKey {
 export function describeOperation(op: OperationRecord, t: Translator): string {
   if (op.kind === 'tab-delete') {
     const p = op.payload as { title?: string };
-    return p.title ?? '';
+    return p.title ?? t('history.kind.tabDelete');
   }
   if (op.kind === 'split') {
     const p = op.payload as { createdGroups?: unknown[] };

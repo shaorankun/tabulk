@@ -134,14 +134,17 @@ callback — no new React state machine. Building a second React toast host woul
 system for no gain.
 
 ### P5b-D7 — Bulk delete shows one aggregated Undo (user's choice)
-`MaintenancePanel.removeIds` keeps its parallel `Promise.all` of `TAB_DELETE`, but collects the
-returned `operationId`s and, when at least one came back, shows a single toast
+`MaintenancePanel.removeIds` deletes **sequentially** (one `TAB_DELETE` at a time) and collects the
+returned `operationId`s; when at least one came back it shows a single toast
 `Removed {count} tabs — Undo` whose action fires `OPERATION_UNDO` for **each** collected id in
 parallel. Single `TabRow` removal and `GroupRow` split show their own single-action toasts.
 
 **Reason:** Deleting a duplicate/stale cluster is one user gesture; one toast and one click to
 undo the whole gesture matches it. Undoing each id independently also reuses the exact same
-handler as the single case.
+handler as the single case. The deletes are serialised because `operationId` is borrowed from the
+newest log row (D4): concurrent deletes can each observe the other's row and hand back the same or
+a wrong id, so the aggregated Undo would restore fewer tabs than it claims (found in the
+whole-branch review, see P5b-D11).
 
 ### P5b-D8 — Undo reuses the refresh chain; failures are surfaced, not swallowed
 `OPERATION_UNDO` (success) writes `storage.local.sessionTouchedAt`, so the existing `App` listener
@@ -218,9 +221,10 @@ Unchanged for the whole round. `git diff` over `backend/` and `ai-service/` must
 - New topbar button before (or after) the Maintenance wrench, `aria-label={t('history.title')}`.
 - New catalog keys (both `en` and `vi`): `history.title`, `history.openAria`, `history.empty`,
   `history.undo`, `history.undone`, `history.kind.*`, `history.splitDesc`, `history.undoDesc`,
-  `history.time.*`, `undo.toast.tabDeleted`, `undo.toast.splitDone`, `undo.toast.bulkDeleted`.
-  (The split success toast keeps showing the `AI`/`keyword` mode suffix — the action is added to
-  the existing message, not a replacement.)
+  `history.time.*`, `undo.toast.tabDeleted`, `undo.toast.bulkDeleted`, `undo.toast.bulkPartial`,
+  plus `error.undoFailed` for a rejected undo.
+  (The split success toast keeps showing the `AI`/`keyword` mode suffix and reuses the existing
+  `group.splitDone` message — the action is added to the existing message, not a replacement.)
 
 ---
 
@@ -232,7 +236,8 @@ Unchanged for the whole round. `git diff` over `backend/` and `ai-service/` must
 | `OPERATION_UNDO` 409 (already undone) | Error toast via `errorMessage`; panel refreshes, row now `undone` |
 | `OPERATION_UNDO` 403 / 404 / network | Error toast via `errorMessage`; panel refreshes |
 | `OPERATIONS_LIST` fails | Panel shows the error via its own small error text (not the whole manager `ErrorState`) |
-| Undo of a bulk delete, some ids fail | Each failure is independent; the toast dismisses on click as usual (best-effort, matching `Promise.all` semantics) |
+| Undo of a bulk delete, some ids fail | Each undo is independent (the undos still fire in parallel); the toast dismisses on click as usual (best-effort) |
+| A delete's `send` rejects (dead SW / `lastError`) | Counted as a failed delete: the bulk error toast shows, the panel still refreshes, and a single remove surfaces the rejection via `errorMessage` |
 
 ---
 

@@ -205,4 +205,37 @@ describe('removing a tab', () => {
       expect.any(Function),
     );
   });
+
+  test('no operationId → a plain toast with no Undo button', async () => {
+    // The borrow can miss (a race, or a failed log read); the delete still happened, so the
+    // success toast must stay - just without an action that could undo the wrong operation.
+    (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+      (_msg: unknown, cb?: (res: unknown) => void) => {
+        cb?.({ ok: true, data: {} });
+        return true;
+      },
+    );
+    render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+    fireEvent.click(screen.getByRole('button', { name: translate('vi', 'tab.removeAria') }));
+    await waitFor(() =>
+      expect(document.body.querySelectorAll('[data-toast-root] .toast')).toHaveLength(1),
+    );
+    expect(document.body.querySelector('[data-toast-root] .toast button')).toBeNull();
+  });
+
+  test('a rejected delete send surfaces an error toast instead of vanishing', async () => {
+    // send() rejects when chrome.runtime.lastError is set (a dead SW / invalidated context).
+    // Without a .catch the toast never appears and the row looks inert.
+    (chrome.runtime.sendMessage as jest.Mock).mockImplementation(() => {
+      throw new Error('context invalidated');
+    });
+    render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+    fireEvent.click(screen.getByRole('button', { name: translate('vi', 'tab.removeAria') }));
+    await waitFor(() =>
+      expect(document.body.querySelectorAll('[data-toast-root] .toast--error')).toHaveLength(1),
+    );
+    expect(document.body.querySelector('[data-toast-root] .toast--error')).toHaveTextContent(
+      'context invalidated',
+    );
+  });
 });

@@ -55,12 +55,15 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
   return (
     <ul className="history-list">
       {operations.map((op) => {
-        const time = relativeTime(Date.parse(op.createdAt), Date.now());
+        const ms = Date.parse(op.createdAt);
+        const time = Number.isFinite(ms) ? relativeTime(ms, Date.now()) : null;
         return (
           <li key={op.id} className={`history-row${op.undone ? ' history-row--undone' : ''}`}>
             <span className="history-kind">{t(kindKey(op.kind))}</span>
             <span className="history-desc">{describeOperation(op, t)}</span>
-            <span className="history-time">{t(time.key, { count: time.count })}</span>
+            {time && (
+              <span className="history-time">{t(time.key, { count: time.count })}</span>
+            )}
             {op.undone && <span className="history-badge">{t('history.undone')}</span>}
             {actionable(op) && (
               <button type="button" className="history-undo" onClick={() => undo(op.id)}>

@@ -67,4 +67,18 @@ describe('HistoryPanel', () => {
     expect(onUndone).toHaveBeenCalled();
     await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'OPERATIONS_LIST', limit: 20 }));
   });
+
+  it('renders a malformed timestamp without printing NaN', async () => {
+    // D5 parses payloads at the display edge so a row of an unknown shape never crashes; a
+    // bad createdAt must degrade to no time span, not to the literal text "NaN days ago".
+    (send as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      data: [
+        { id: 'bad', kind: 'tab-delete', payload: { title: 'X' }, undone: false, undoneAt: null, createdAt: 'not-a-date' },
+      ],
+    });
+    render(<HistoryPanel />);
+    await waitFor(() => expect(screen.getByText('X')).toBeInTheDocument());
+    expect(document.querySelector('.history-list')?.textContent).not.toContain('NaN');
+  });
 });

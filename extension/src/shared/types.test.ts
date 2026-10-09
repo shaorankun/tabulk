@@ -12,4 +12,12 @@ describe('OperationRecord shape', () => {
     };
     expect(rec.kind).toBe('tab-delete');
   });
+
+  it('rejects an unknown kind at compile time', () => {
+    // If OperationRecord['kind'] were widened (e.g. to string), the directive below becomes
+    // unused and ts-jest reports TS2578, so a loosened type fails the build as well as this test.
+    // @ts-expect-error 'nope' is not a member of the kind union.
+    const kind: OperationRecord['kind'] = 'nope';
+    expect(kind).toBe('nope');
+  });
 });

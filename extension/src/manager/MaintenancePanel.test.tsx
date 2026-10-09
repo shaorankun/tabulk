@@ -220,4 +220,51 @@ describe('MaintenancePanel', () => {
     const undos = send.mock.calls.filter((c) => c[0].type === 'OPERATION_UNDO');
     expect(undos.map((c) => c[0].id)).toEqual(['op-d2']);
   });
+
+  it('serialises the deletes so each operationId borrow sees its own newest row', async () => {
+    // borrowOperationId reads the newest log row; two deletes in flight can each observe the
+    // other's row and hand back the same (or a wrong) operationId, so the aggregated Undo
+    // restores fewer tabs than it claims. At most one TAB_DELETE may be in flight at a time.
+    let concurrent = 0;
+    let maxConcurrent = 0;
+    send.mockImplementation((msg: { type: string; id: string }) => {
+      if (msg.type !== 'TAB_DELETE') return Promise.resolve({ ok: true });
+      concurrent += 1;
+      maxConcurrent = Math.max(maxConcurrent, concurrent);
+      return new Promise((resolve) =>
+        setTimeout(() => {
+          concurrent -= 1;
+          resolve({ ok: true, data: { operationId: `op-${msg.id}` } });
+        }, 0),
+      );
+    });
+    render(
+      <MaintenancePanel report={{ ...base, duplicates: [cluster] }} onRefresh={jest.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa 2 tab trùng' }));
+    await waitFor(() =>
+      expect(send.mock.calls.filter((c) => c[0].type === 'TAB_DELETE')).toHaveLength(2),
+    );
+    expect(maxConcurrent).toBe(1);
+  });
+
+  it('surfaces a rejected bulk delete and still refreshes', async () => {
+    // A rejected send is a failed delete like any { ok: false }: it must toast and the
+    // panel must still refresh, not leave the deleted row stuck on screen.
+    const onRefresh = jest.fn();
+    send.mockImplementation((msg: { type: string; id: string }) => {
+      if (msg.type === 'TAB_DELETE' && msg.id === 'd1') {
+        return Promise.reject(new Error('context invalidated'));
+      }
+      return Promise.resolve({ ok: true, data: { operationId: `op-${msg.id}` } });
+    });
+    render(
+      <MaintenancePanel report={{ ...base, duplicates: [cluster] }} onRefresh={onRefresh} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa 2 tab trùng' }));
+    await waitFor(() => {
+      expect(document.body.querySelector('[data-toast-root] .toast--error')).not.toBeNull();
+    });
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+  });
 });

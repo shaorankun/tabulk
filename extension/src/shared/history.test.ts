@@ -31,4 +31,8 @@ describe('history helpers', () => {
   it('describes an undo by its target kind', () => {
     expect(describeOperation(undo, t)).toBe('Undo of Split');
   });
+  it('falls back to the kind label when a tab-delete payload has no title', () => {
+    const noTitle: OperationRecord = { ...tabDelete, payload: {} };
+    expect(describeOperation(noTitle, t)).toBe(translate('en', 'history.kind.tabDelete'));
+  });
 });

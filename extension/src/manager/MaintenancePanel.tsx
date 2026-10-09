@@ -1,4 +1,5 @@
 import type { MaintenanceReport } from '../shared/engine/maintenance';
+import type { SwResponse } from '../shared/protocol';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { errorMessage } from '../shared/i18n/errors';
 import { toast } from '../shared/toast';
@@ -27,7 +28,20 @@ export function MaintenancePanel({
 
   const removeIds = (ids: string[]) => {
     if (!ids.length) return;
-    void Promise.all(ids.map((id) => send({ type: 'TAB_DELETE', id }))).then((responses) => {
+    // The deletes go one at a time: borrowOperationId (D4) reads the newest log row, so two
+    // deletes in flight can each observe the other's row and hand back the same (or a wrong)
+    // operationId, making the aggregated Undo restore fewer tabs than it claims. Serialising
+    // keeps the newest row the one just performed - the premise D4 was written against.
+    void (async () => {
+      const responses: SwResponse[] = [];
+      for (const id of ids) {
+        try {
+          responses.push(await send({ type: 'TAB_DELETE', id }));
+        } catch (e) {
+          // A rejected send (dead SW / lastError) is a failed delete, exactly like { ok: false }.
+          responses.push({ ok: false, error: e instanceof Error ? e.message : String(e) });
+        }
+      }
       const failed = responses.filter((res) => !res.ok);
       const done = responses.length - failed.length;
       const operationIds = responses
@@ -41,9 +55,13 @@ export function MaintenancePanel({
             label: t('history.undo'),
             onClick: () => {
               for (const id of operationIds) {
-                void send({ type: 'OPERATION_UNDO', id }).then((res) => {
-                  if (!res.ok) toast(errorMessage(res.error, t), 'error');
-                });
+                void send({ type: 'OPERATION_UNDO', id })
+                  .then((res) => {
+                    if (!res.ok) toast(errorMessage(res.error, t), 'error');
+                  })
+                  .catch((e) => {
+                    toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error');
+                  });
               }
             },
           }
@@ -61,7 +79,7 @@ export function MaintenancePanel({
         });
       }
       onRefresh();
-    });
+    })();
   };
 
   // Live duplicates are closed by exact url (TAB_CLOSE_DUPES); the handler writes

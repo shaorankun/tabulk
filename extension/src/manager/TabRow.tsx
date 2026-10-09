@@ -158,17 +158,21 @@ export function TabRow({
           aria-label={t('tab.removeAria')}
           title={t('tab.removeAria')}
           onClick={() =>
-            void send({ type: 'TAB_DELETE', id: tab.id }).then((res) => {
-              if (res.ok) {
-                showUndoToast(
-                  t('undo.toast.tabDeleted'),
-                  (res.data as { operationId?: string } | undefined)?.operationId,
-                  t,
-                );
-              } else {
-                toast(errorMessage(res.error, t), 'error');
-              }
-            })
+            void send({ type: 'TAB_DELETE', id: tab.id })
+              .then((res) => {
+                if (res.ok) {
+                  showUndoToast(
+                    t('undo.toast.tabDeleted'),
+                    (res.data as { operationId?: string } | undefined)?.operationId,
+                    t,
+                  );
+                } else {
+                  toast(errorMessage(res.error, t), 'error');
+                }
+              })
+              .catch((e) => {
+                toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error');
+              })
           }
         >
           <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
