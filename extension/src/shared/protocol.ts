@@ -37,6 +37,8 @@ export type UiToSw =
   | { type: 'OPERATIONS_LIST'; limit?: number }
   | { type: 'OPERATION_UNDO'; id: string }
   | { type: 'CLIENT_UNDO' }
+  | { type: 'CLIENT_HISTORY_LIST' }
+  | { type: 'CLIENT_HISTORY_STEP'; direction: 'undo' | 'redo' }
   | { type: 'OPEN_MANAGER' };
 
 export type SwResponse<T = unknown> =
