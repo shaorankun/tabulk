@@ -2,6 +2,7 @@
 import { App } from './App';
 import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { translate } from '../shared/i18n/translate';
+import { emitChange } from '../test/mockStorage';
 
 const gChrome = (globalThis as Record<string, any>).chrome;
 
@@ -682,4 +683,34 @@ test('the palette is deliberately unreachable with no sessions: that state owns 
   render(<App />);
   fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
   expect(document.querySelector('.palette-input')).toBeNull();
+});
+
+describe('the client-side undo slot listener', () => {
+  test('a stale-archive clientUndo change shows an Undo toast', async () => {
+    render(<App />);
+    await screen.findByText('Dev Task');
+    act(() => {
+      emitChange('local', {
+        clientUndo: {
+          newValue: { kind: 'stale-archive', tabIds: [1], tabs: [], createdAt: 0 },
+        },
+      });
+    });
+    expect(
+      await screen.findByRole('button', { name: translate('vi', 'history.undo') }),
+    ).toBeInTheDocument();
+  });
+
+  test('another clientUndo kind does not toast (P5c-D3: manager actions toast on their own surface)', async () => {
+    render(<App />);
+    await screen.findByText('Dev Task');
+    act(() => {
+      emitChange('local', {
+        clientUndo: {
+          newValue: { kind: 'dedupe-close', tabIds: [], tabs: [], createdAt: 0 },
+        },
+      });
+    });
+    expect(screen.queryByRole('button', { name: translate('vi', 'history.undo') })).toBeNull();
+  });
 });

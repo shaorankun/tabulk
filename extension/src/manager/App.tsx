@@ -21,6 +21,7 @@ import { EmptyState } from './states/EmptyState';
 import { ErrorState } from './states/ErrorState';
 import { LoggedOut } from './states/LoggedOut';
 import { toast } from '../shared/toast';
+import { showClientUndoToast } from '../shared/clientUndoToast';
 import { modifierKeyLabel } from '../shared/platform';
 
 export function App() {
@@ -105,10 +106,16 @@ export function App() {
       if (changes.maintenanceReport) {
         setMaintenanceReport((changes.maintenanceReport.newValue as MaintenanceReport) ?? null);
       }
+      const undoChange = changes.clientUndo?.newValue as
+        | { kind?: string; tabIds?: number[] }
+        | undefined;
+      if (undoChange?.kind === 'stale-archive' && undoChange.tabIds?.length) {
+        showClientUndoToast(t('undo.toast.archived'), () => send({ type: 'CLIENT_UNDO' }), t);
+      }
     };
     chrome.storage.onChanged.addListener(listener);
     return () => chrome.storage.onChanged.removeListener(listener);
-  }, [refreshState]);
+  }, [refreshState, t]);
 
   // The report is written by the background, so unlike the session it has no message to
   // answer with - seed it from storage once, then the listener above keeps it current.
