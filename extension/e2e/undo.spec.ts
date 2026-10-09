@@ -1,0 +1,182 @@
+import { test, expect, chromium, type BrowserContext } from '@playwright/test';
+import path from 'path';
+import os from 'os';
+import { fileURLToPath } from 'url';
+import { mkdtempSync, rmSync } from 'fs';
+import { translate } from '../src/shared/i18n/translate';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const API = 'http://localhost:3000';
+
+async function api(p: string, init?: RequestInit) {
+  const headers = { 'Content-Type': 'application/json', ...(init?.headers ?? {}) };
+  const res = await fetch(`${API}${p}`, { ...init, headers });
+  const body = res.status === 204 ? null : await res.json();
+  return { status: res.status, body };
+}
+
+/** Registers a fresh user, creates one session and seeds tabs through the sync endpoint. */
+async function seed(email: string, sessionName: string, tabs: { title: string; url: string }[]) {
+  const password = 'password123';
+  const reg = await api('/auth/register', { method: 'POST', body: JSON.stringify({ email, password }) });
+  const auth = { Authorization: `Bearer ${(reg.body as { accessToken: string }).accessToken}` };
+  const sess = await api('/sessions', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ name: sessionName }),
+  });
+  expect(sess.status).toBe(201);
+  const sid = (sess.body as { id: string }).id;
+  const nowIso = new Date().toISOString();
+  // Real TLD on purpose: the sync DTO is @IsUrl() with class-validator's default require_tld,
+  // so a localhost/.local host is rejected with 400 before any browser opens.
+  const sync = await api(`/sessions/${sid}/sync`, {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ tabs: tabs.map((t) => ({ ...t, lastAccessedAt: nowIso })) }),
+  });
+  expect(sync.status).toBe(200);
+  return { email, password };
+}
+
+/** Boots a fresh profile with the built extension and logs the popup into the backend. */
+async function openManager(email: string, password: string) {
+  const dist = path.resolve(__dirname, '../dist');
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), 'tabmanager-undo-'));
+  const context: BrowserContext = await chromium.launchPersistentContext(profileDir, {
+    channel: 'chromium',
+    headless: false,
+    reducedMotion: 'reduce',
+    args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
+    viewport: { width: 1280, height: 800 },
+  });
+  const [sw] = context.serviceWorkers();
+  const worker = sw ?? (await context.waitForEvent('serviceworker', { timeout: 30_000 }));
+  const extId = new URL(worker.url()).host;
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extId}/src/popup/index.html`);
+  const login = await popup.evaluate(
+    async ({ email, password }) =>
+      new Promise<any>((r) => chrome.runtime.sendMessage({ type: 'AUTH_LOGIN', email, password } as any, r)),
+    { email, password },
+  );
+  expect(login).toMatchObject({ ok: true });
+
+  const manager = await context.newPage();
+  const pageErrors: string[] = [];
+  manager.on('pageerror', (e) => pageErrors.push(e.message));
+  await manager.goto(`chrome-extension://${extId}/src/manager/index.html`);
+  await manager.waitForSelector('.manager', { timeout: 20_000 });
+  // Groups render collapsed, so the rows to click only exist after the first accordion is open.
+  await manager.waitForSelector('.group-title', { timeout: 20_000 });
+  await manager.locator('.group-title').first().click();
+  await manager.waitForSelector('.tab-row', { timeout: 20_000 });
+
+  return { context, profileDir, manager, pageErrors };
+}
+
+/**
+ * The P5 Phase 2 undo round in one real browser against the real backend and the real service
+ * worker - no mocks. Two independent paths into `POST /operations/:id/undo` are exercised:
+ * the Remove button's success toast action, and the History panel's per-row Undo button.
+ *
+ * Each test owns a fresh user, so the operation log and the History panel only ever see that
+ * test's own action. Both tests seed TWO tabs in one group and remove only one: the group must
+ * survive the delete, otherwise the undo restores into a freshly created group that renders
+ * collapsed and the "row is back" poll would be racy for the wrong reason.
+ *
+ * Labels are read from the catalog at runtime (translate) rather than hand-written Vietnamese,
+ * so this spec cannot go stale if the default-locale copy changes.
+ */
+const REMOVE = translate('vi', 'tab.removeAria'); // "Remove tab" in both locales
+const HISTORY_OPEN = translate('vi', 'history.openAria'); // default-locale name of the topbar clock button
+const UNDO = translate('vi', 'history.undo'); // default-locale label of both Undo affordances
+
+test('removing a tab offers Undo and restores it', async () => {
+  test.setTimeout(180_000);
+
+  const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const { email, password } = await seed(`undo_toast_${uid}@test.com`, 'Undo toast', [
+    { title: 'Undo probe', url: 'https://example.com/undo-toast-probe' },
+    { title: 'Undo keeper', url: 'https://example.com/undo-toast-keeper' },
+  ]);
+
+  const { context, profileDir, manager, pageErrors } = await openManager(email, password);
+  try {
+    await expect(manager.locator('h1')).toHaveText('Undo toast', { timeout: 15_000 });
+
+    const probeRow = manager.locator('[data-tab-id]', { hasText: 'Undo probe' });
+    await expect(probeRow).toBeVisible({ timeout: 15_000 });
+
+    await probeRow.getByRole('button', { name: REMOVE }).click();
+    // Let the delete land (the row leaves) before undoing. Without this the final visibility
+    // poll can be satisfied by the pre-delete DOM that has not been refetched away yet, and the
+    // test passes even when undo does nothing - exactly the race the mutation check exposed.
+    await expect(manager.locator('[data-tab-id]', { hasText: 'Undo probe' })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+
+    // The borrowed operation id turns the success toast into an actionable Undo toast. Waiting
+    // for the action button (not just any toast) is the assertion that the borrow worked.
+    const toastAction = manager.locator('.toast-action');
+    await expect(toastAction).toBeVisible({ timeout: 15_000 });
+    await expect(toastAction).toHaveText(UNDO);
+    await toastAction.click();
+
+    // The undo writes sessionTouchedAt, the manager listener refetches, and the row returns.
+    await expect(manager.locator('[data-tab-id]', { hasText: 'Undo probe' })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await context.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+test('undoes a delete from the History panel', async () => {
+  test.setTimeout(180_000);
+
+  const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const { email, password } = await seed(`undo_history_${uid}@test.com`, 'Undo history', [
+    { title: 'History probe', url: 'https://example.com/undo-history-probe' },
+    { title: 'History keeper', url: 'https://example.com/undo-history-keeper' },
+  ]);
+
+  const { context, profileDir, manager, pageErrors } = await openManager(email, password);
+  try {
+    await expect(manager.locator('h1')).toHaveText('Undo history', { timeout: 15_000 });
+
+    const probeRow = manager.locator('[data-tab-id]', { hasText: 'History probe' });
+    await expect(probeRow).toBeVisible({ timeout: 15_000 });
+    await probeRow.getByRole('button', { name: REMOVE }).click();
+    // Let the delete land (the row leaves) before opening the panel that lists it.
+    await expect(manager.locator('[data-tab-id]', { hasText: 'History probe' })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+
+    await manager.getByRole('button', { name: HISTORY_OPEN }).click();
+    const panel = manager.getByRole('dialog');
+    await expect(panel).toBeVisible({ timeout: 10_000 });
+
+    // The tab-delete row's description is the removed tab's title, so the right row is
+    // unambiguous even if other operations existed.
+    const historyRow = panel.locator('.history-row', { hasText: 'History probe' });
+    await expect(historyRow).toBeVisible({ timeout: 10_000 });
+    await expect(historyRow.locator('.history-undo')).toHaveText(UNDO);
+    await historyRow.locator('.history-undo').click();
+
+    // Same refresh chain as the toast path: the row comes back behind the still-open modal.
+    await expect(manager.locator('[data-tab-id]', { hasText: 'History probe' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(historyRow.locator('.history-badge')).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await context.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
