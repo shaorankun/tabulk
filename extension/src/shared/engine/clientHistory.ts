@@ -76,5 +76,9 @@ export function resolveEntryTabs(
 
 /** P5f-D3: a row is actionable iff the direction is url-based or every tab resolved. */
 export function canStep(entry: ClientHistoryEntry, direction: Direction, found: number): boolean {
-  return !needsLiveIds(entry.kind, direction) || found === (entry.tabs?.length ?? 0);
+  if (!needsLiveIds(entry.kind, direction)) return true;
+  // A malformed entry has no `tabs` and its resolution catch path sets `found = 0`, so an id
+  // direction must require a positive, complete match - never `0 === 0` (P5f-D5).
+  const n = entry.tabs?.length ?? 0;
+  return n > 0 && found === n;
 }

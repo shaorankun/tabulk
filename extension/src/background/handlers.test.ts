@@ -1263,6 +1263,21 @@ test('CLIENT_UNDO of an id direction with unresolved tabs is read-only (Review F
   expect((await getClientHistory())?.cursor).toBe(1);
 });
 
+test('CLIENT_UNDO refuses a malformed entry instead of closing a stale tab (P5f-D5)', async () => {
+  // A malformed entry has no `tabs`, so resolution throws and `found` stays 0. The handler must
+  // refuse the id direction rather than calling chrome.tabs.remove with the stale stored ids.
+  await setClientHistory({
+    entries: [{ id: 'bad', kind: 'restore', tabIds: [1], tabs: undefined, createdAt: 1 } as any],
+    cursor: 1,
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  (chrome.tabs.remove as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'CLIENT_UNDO' });
+  expect(res).toEqual({ ok: false, error: 'undo-failed' });
+  expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  expect((await getClientHistory())?.cursor).toBe(1);
+});
+
 test('CLIENT_HISTORY_STEP redo applies forward and rewrites tabIds (Review Focus 1)', async () => {
   await setClientHistory({
     entries: [{ id: 'a', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://x.com', windowId: 2 }], createdAt: 1 }],

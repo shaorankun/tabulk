@@ -141,3 +141,17 @@ test('canStep allows the url directions and gates the id directions (P5f-D3)', (
   expect(canStep(entry({ kind: 'stale-archive' }), 'redo', 0)).toBe(false);
   expect(canStep(entry({ kind: 'stale-archive' }), 'redo', 1)).toBe(true);
 });
+
+test('canStep refuses an id direction on a malformed entry (P5f-D5)', () => {
+  // A malformed entry has no `tabs`, and every resolution catch path sets `found = 0`, so the
+  // old `found === (entry.tabs?.length ?? 0)` form read `0 === 0` and allowed an id direction to
+  // act on stale ids. An id direction must require a positive, complete match instead.
+  const noTabs = entry({ tabs: undefined as any });
+  expect(canStep(noTabs, 'undo', 0)).toBe(false); // id direction: refused
+  expect(canStep(noTabs, 'redo', 0)).toBe(true); // url direction: still safe
+  const emptyTabs = entry({ tabs: [] });
+  expect(canStep(emptyTabs, 'undo', 0)).toBe(false);
+  const malformedArchive = entry({ kind: 'stale-archive', tabs: undefined as any });
+  expect(canStep(malformedArchive, 'undo', 0)).toBe(false);
+  expect(canStep(malformedArchive, 'redo', 0)).toBe(false);
+});
