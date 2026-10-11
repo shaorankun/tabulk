@@ -1469,3 +1469,21 @@ test('auto-archive appends the grouped tabs to the client history (P5c-D4, Revie
     tabs: [{ url: 'https://old.example.com', windowId: 1 }],
   });
 });
+
+test('CLIENT_UNDO reopens in the current window when the recorded windowId is dead (Review Focus 5)', async () => {
+  await setClientHistory({
+    entries: [
+      { id: 'a', kind: 'close-to-save', tabIds: [7], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 },
+    ],
+    cursor: 1,
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  (chrome.tabs.create as jest.Mock)
+    .mockClear()
+    .mockRejectedValueOnce(new Error('No window with id: 1'))
+    .mockResolvedValueOnce({ id: 100 } as any);
+  const res = await handleMessage({ type: 'CLIENT_UNDO' });
+  expect(res).toEqual({ ok: true, data: { kind: 'close-to-save' } });
+  expect(chrome.tabs.create).toHaveBeenNthCalledWith(1, { windowId: 1, url: 'https://x.com' });
+  expect(chrome.tabs.create).toHaveBeenNthCalledWith(2, { url: 'https://x.com' });
+});

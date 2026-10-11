@@ -69,7 +69,13 @@ const clientUndoAdapter: ChromeUndoAdapter = {
     await chrome.tabs.remove(ids);
   },
   create: async ({ windowId, url }) => {
-    const tab = await chrome.tabs.create({ windowId, url });
+    let tab: chrome.tabs.Tab;
+    try {
+      tab = await chrome.tabs.create({ windowId, url });
+    } catch {
+      // The window is gone (a durable entry after a restart): open in the current window.
+      tab = await chrome.tabs.create({ url });
+    }
     return typeof tab.id === 'number' ? tab.id : null;
   },
   ungroup: async (ids) => {
