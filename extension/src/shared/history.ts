@@ -1,12 +1,25 @@
 import type { MessageKey } from './i18n/messages';
 import type { Params } from './i18n/translate';
-import type { OperationRecord } from './types';
+import type { ClientActionKind, OperationRecord } from './types';
 
 export type Translator = (key: MessageKey, params?: Params) => string;
 
-/** The catalog key for an operation kind's label. */
-export function kindKey(kind: OperationRecord['kind']): MessageKey {
-  return (kind === 'tab-delete' ? 'history.kind.tabDelete' : `history.kind.${kind}`) as MessageKey;
+/** The catalog key for an operation or client-action kind's label. */
+export function kindKey(kind: OperationRecord['kind'] | ClientActionKind): MessageKey {
+  switch (kind) {
+    case 'tab-delete':
+      return 'history.kind.tabDelete';
+    case 'restore':
+      return 'history.kind.restore';
+    case 'close-to-save':
+      return 'history.kind.closeToSave';
+    case 'dedupe-close':
+      return 'history.kind.dedupeClose';
+    case 'stale-archive':
+      return 'history.kind.staleArchive';
+    default:
+      return `history.kind.${kind}` as MessageKey; // split, undo
+  }
 }
 
 /** A one-line description of what the operation did. */

@@ -36,3 +36,23 @@ describe('history helpers', () => {
     expect(describeOperation(noTitle, t)).toBe(translate('en', 'history.kind.tabDelete'));
   });
 });
+
+describe('kindKey for client kinds', () => {
+  it('maps the four client kinds to their catalog keys', () => {
+    expect(kindKey('restore')).toBe('history.kind.restore');
+    expect(kindKey('close-to-save')).toBe('history.kind.closeToSave');
+    expect(kindKey('dedupe-close')).toBe('history.kind.dedupeClose');
+    expect(kindKey('stale-archive')).toBe('history.kind.staleArchive');
+  });
+  it('every client kind resolves to a non-empty label in both locales', () => {
+    for (const kind of [
+      'restore',
+      'close-to-save',
+      'dedupe-close',
+      'stale-archive',
+    ] as const) {
+      expect(translate('en', kindKey(kind))).not.toBe('');
+      expect(translate('vi', kindKey(kind))).not.toBe('');
+    }
+  });
+});
