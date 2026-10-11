@@ -1,4 +1,4 @@
-import type { ClientHistory, ClientHistoryEntry } from '../types';
+import type { ClientActionKind, ClientHistory, ClientHistoryEntry, TabIdentity } from '../types';
 import type { Direction } from './clientUndo';
 
 export const CLIENT_HISTORY_MAX = 20;
@@ -30,4 +30,51 @@ export function stepClientHistory(
 /** Swaps one entry in place by id, used to rewrite tabIds after a tab-creating step (Review Focus 1). */
 export function replaceClientEntry(history: ClientHistory, entry: ClientHistoryEntry): ClientHistory {
   return { ...history, entries: history.entries.map((x) => (x.id === entry.id ? entry : x)) };
+}
+
+/**
+ * Whether a direction acts on live tab ids. `restore` opens forward / closes on undo;
+ * `stale-archive` groups and ungroups by id; the two close kinds reopen by url on undo and
+ * re-close by id on redo (P5f-D3).
+ */
+export function needsLiveIds(kind: ClientActionKind, direction: Direction): boolean {
+  if (kind === 'restore') return direction === 'undo';
+  if (kind === 'stale-archive') return true;
+  return direction === 'redo';
+}
+
+/**
+ * Re-validates an entry's stored ids against the live tabs. A stored id is kept only when a live
+ * tab has the same id AND url (id reuse across a restart is refused); otherwise the tab is matched
+ * by url; otherwise it is left untouched (P5f-D2). Never persists anything (P5f-D7).
+ */
+export function resolveEntryTabs(
+  entry: ClientHistoryEntry,
+  liveTabs: TabIdentity[],
+): { entry: ClientHistoryEntry; found: number } {
+  const used = new Set<number>();
+  const tabIds: number[] = [];
+  let found = 0;
+  const tabs = entry.tabs.map((t, i) => {
+    const storedId = entry.tabIds[i];
+    const pair =
+      storedId !== undefined
+        ? liveTabs.find((lt) => !used.has(lt.id) && lt.id === storedId && lt.url === t.url)
+        : undefined;
+    const match = pair ?? liveTabs.find((lt) => !used.has(lt.id) && lt.url === t.url);
+    if (match) {
+      used.add(match.id);
+      found++;
+      tabIds.push(match.id);
+      return { url: t.url, windowId: match.windowId };
+    }
+    tabIds.push(storedId ?? -1);
+    return { url: t.url, windowId: t.windowId };
+  });
+  return { entry: { ...entry, tabIds, tabs }, found };
+}
+
+/** P5f-D3: a row is actionable iff the direction is url-based or every tab resolved. */
+export function canStep(entry: ClientHistoryEntry, direction: Direction, found: number): boolean {
+  return !needsLiveIds(entry.kind, direction) || found === (entry.tabs?.length ?? 0);
 }

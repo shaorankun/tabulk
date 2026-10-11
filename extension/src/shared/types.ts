@@ -118,3 +118,17 @@ export interface ClientHistory {
   entries: ClientHistoryEntry[];
   cursor: number;
 }
+
+/** A live Chrome tab reduced to what a durable-history resolution needs (P5f-D2). */
+export interface TabIdentity {
+  id: number;
+  url: string;
+  windowId: number;
+}
+
+/** The `CLIENT_HISTORY_LIST` view: repaired entries plus each entry's match count (P5f-D4). */
+export interface ClientHistoryListResult {
+  entries: ClientHistoryEntry[];
+  cursor: number;
+  found: Record<string, number>;
+}

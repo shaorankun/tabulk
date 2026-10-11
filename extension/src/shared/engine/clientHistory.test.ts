@@ -4,8 +4,11 @@ import {
   pushClientEntry,
   stepClientHistory,
   replaceClientEntry,
+  needsLiveIds,
+  resolveEntryTabs,
+  canStep,
 } from './clientHistory';
-import type { ClientHistory, ClientHistoryEntry } from '../types';
+import type { ClientHistory, ClientHistoryEntry, TabIdentity } from '../types';
 
 const e = (id: string): ClientHistoryEntry => ({
   id, kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 0,
@@ -64,4 +67,77 @@ test('replaceClientEntry swaps one entry in place by id', () => {
 test('newClientEntryId is non-empty and unique enough', () => {
   expect(newClientEntryId()).not.toBe('');
   expect(newClientEntryId()).not.toBe(newClientEntryId());
+});
+
+const entry = (over: Partial<ClientHistoryEntry> = {}): ClientHistoryEntry => ({
+  id: 'x',
+  kind: 'restore',
+  tabIds: [1],
+  tabs: [{ url: 'https://a.com', windowId: 1 }],
+  createdAt: 0,
+  ...over,
+});
+
+test('needsLiveIds: only the id directions need live ids', () => {
+  expect(needsLiveIds('restore', 'undo')).toBe(true);
+  expect(needsLiveIds('restore', 'redo')).toBe(false);
+  expect(needsLiveIds('close-to-save', 'undo')).toBe(false);
+  expect(needsLiveIds('close-to-save', 'redo')).toBe(true);
+  expect(needsLiveIds('dedupe-close', 'undo')).toBe(false);
+  expect(needsLiveIds('dedupe-close', 'redo')).toBe(true);
+  expect(needsLiveIds('stale-archive', 'undo')).toBe(true);
+  expect(needsLiveIds('stale-archive', 'redo')).toBe(true);
+});
+
+test('resolveEntryTabs keeps a stored id when (id, url) match', () => {
+  const live: TabIdentity[] = [{ id: 7, url: 'https://a.com', windowId: 3 }];
+  const r = resolveEntryTabs(entry({ tabIds: [7] }), live);
+  expect(r.found).toBe(1);
+  expect(r.entry.tabIds).toEqual([7]);
+  expect(r.entry.tabs).toEqual([{ url: 'https://a.com', windowId: 3 }]);
+});
+
+test('resolveEntryTabs repairs by url when the stored id is gone', () => {
+  const live: TabIdentity[] = [{ id: 99, url: 'https://a.com', windowId: 4 }];
+  const r = resolveEntryTabs(entry({ tabIds: [7] }), live);
+  expect(r.found).toBe(1);
+  expect(r.entry.tabIds).toEqual([99]);
+  expect(r.entry.tabs).toEqual([{ url: 'https://a.com', windowId: 4 }]);
+});
+
+test('resolveEntryTabs refuses an id reused for a different url (Review Focus 1)', () => {
+  const live: TabIdentity[] = [{ id: 7, url: 'https://other.com', windowId: 3 }];
+  const r = resolveEntryTabs(entry({ tabIds: [7] }), live);
+  expect(r.found).toBe(0);
+  expect(r.entry.tabIds).toEqual([7]);
+  expect(r.entry.tabs).toEqual([{ url: 'https://a.com', windowId: 1 }]);
+});
+
+test('resolveEntryTabs matches two recorded tabs to two distinct live tabs', () => {
+  const live: TabIdentity[] = [
+    { id: 5, url: 'https://a.com', windowId: 3 },
+    { id: 6, url: 'https://a.com', windowId: 4 },
+  ];
+  const r = resolveEntryTabs(
+    entry({ tabIds: [1, 2], tabs: [{ url: 'https://a.com', windowId: 1 }, { url: 'https://a.com', windowId: 2 }] }),
+    live,
+  );
+  expect(r.found).toBe(2);
+  expect(r.entry.tabIds).toEqual([5, 6]);
+});
+
+test('resolveEntryTabs leaves an unmatched tab untouched', () => {
+  const r = resolveEntryTabs(entry({ tabIds: [7] }), []);
+  expect(r.found).toBe(0);
+  expect(r.entry.tabIds).toEqual([7]);
+  expect(r.entry.tabs).toEqual([{ url: 'https://a.com', windowId: 1 }]);
+});
+
+test('canStep allows the url directions and gates the id directions (P5f-D3)', () => {
+  expect(canStep(entry({ kind: 'restore' }), 'redo', 0)).toBe(true);
+  expect(canStep(entry({ kind: 'restore' }), 'undo', 0)).toBe(false);
+  expect(canStep(entry({ kind: 'restore' }), 'undo', 1)).toBe(true);
+  expect(canStep(entry({ kind: 'dedupe-close' }), 'undo', 0)).toBe(true);
+  expect(canStep(entry({ kind: 'stale-archive' }), 'redo', 0)).toBe(false);
+  expect(canStep(entry({ kind: 'stale-archive' }), 'redo', 1)).toBe(true);
 });
