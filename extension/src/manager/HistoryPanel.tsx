@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { OperationRecord } from '../shared/types';
+import type { ClientHistory, ClientHistoryEntry, OperationRecord } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { errorMessage } from '../shared/i18n/errors';
 import { relativeTime } from '../shared/relativeTime';
@@ -9,21 +9,30 @@ import { send } from './service';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
+// One merged timeline of backend operation rows and client-side history entries. The client
+// rows carry their own action flags because only the entry at cursor-1 can be undone and only
+// the entry at cursor can be redone.
+type Row =
+  | { key: string; sort: number; op: OperationRecord; client?: undefined }
+  | { key: string; sort: number; client: ClientHistoryEntry; op?: undefined; canUndo: boolean; canRedo: boolean };
+
 export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
   const { t } = useI18n();
-  const [operations, setOperations] = useState<OperationRecord[]>([]);
+  const [ops, setOps] = useState<OperationRecord[]>([]);
+  const [clientHistory, setClientHistory] = useState<ClientHistory>({ entries: [], cursor: 0 });
   const [state, setState] = useState<LoadState>('loading');
 
   const load = useCallback(() => {
     setState('loading');
-    return send({ type: 'OPERATIONS_LIST', limit: 20 })
-      .then((res) => {
-        if (res.ok) {
-          setOperations((res.data as OperationRecord[]) ?? []);
-          setState('ready');
-        } else {
-          setState('error');
-        }
+    return Promise.all([
+      send({ type: 'OPERATIONS_LIST', limit: 20 }),
+      send({ type: 'CLIENT_HISTORY_LIST' }),
+    ])
+      .then(([opsRes, clientRes]) => {
+        if (!opsRes.ok) return setState('error');
+        setOps((opsRes.data as OperationRecord[]) ?? []);
+        setClientHistory(clientRes.ok ? (clientRes.data as ClientHistory) : { entries: [], cursor: 0 });
+        setState('ready');
       })
       .catch(() => setState('error'));
   }, []);
@@ -32,42 +41,75 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
     void load();
   }, [load]);
 
-  const undo = (id: string) => {
+  const after = (res: { ok: boolean; error?: string }) => {
+    if (!res.ok) toast(errorMessage(res.error ?? 'undo-failed', t), 'error');
+  };
+
+  const backendUndo = (id: string) => {
     void send({ type: 'OPERATION_UNDO', id })
-      .then((res) => {
-        if (!res.ok) toast(errorMessage(res.error, t), 'error');
-      })
-      .catch(() => {
-        toast(errorMessage('undo-failed', t), 'error');
-      })
+      .then(after)
+      .catch(() => toast(errorMessage('undo-failed', t), 'error'))
       .finally(() => {
         void load();
         onUndone?.();
       });
   };
 
-  const actionable = (op: OperationRecord) => op.kind !== 'undo' && !op.undone;
+  const step = (message: { type: 'CLIENT_UNDO' } | { type: 'CLIENT_HISTORY_STEP'; direction: 'redo' }) => {
+    void send(message)
+      .then(after)
+      .catch(() => toast(errorMessage('undo-failed', t), 'error'))
+      .finally(() => {
+        void load();
+        onUndone?.();
+      });
+  };
+
+  const rows: Row[] = [
+    ...ops.map((op): Row => ({ key: op.id, sort: Date.parse(op.createdAt), op })),
+    ...clientHistory.entries.map((entry, i): Row => ({
+      key: entry.id,
+      sort: entry.createdAt,
+      client: entry,
+      canUndo: i === clientHistory.cursor - 1,
+      canRedo: i === clientHistory.cursor,
+    })),
+  ].sort((a, b) => b.sort - a.sort);
 
   if (state === 'loading') return <p className="history-empty">{t('common.loading')}</p>;
   if (state === 'error') return <p className="history-empty">{t('history.loadFailed')}</p>;
-  if (operations.length === 0) return <p className="history-empty">{t('history.empty')}</p>;
+  if (rows.length === 0) return <p className="history-empty">{t('history.empty')}</p>;
+
+  const desc = (r: Row) =>
+    r.op ? describeOperation(r.op, t) : r.client.tabs[0]?.url ?? t(kindKey(r.client.kind));
 
   return (
     <ul className="history-list">
-      {operations.map((op) => {
-        const ms = Date.parse(op.createdAt);
+      {rows.map((r) => {
+        const ms = r.sort;
         const time = Number.isFinite(ms) ? relativeTime(ms, Date.now()) : null;
+        // A client row is "undone" while it is available to redo, so it renders dimmed and
+        // badged exactly like a backend row that was undone.
+        const undone = r.op ? r.op.undone : r.canRedo;
         return (
-          <li key={op.id} className={`history-row${op.undone ? ' history-row--undone' : ''}`}>
-            <span className="history-kind">{t(kindKey(op.kind))}</span>
-            <span className="history-desc">{describeOperation(op, t)}</span>
-            {time && (
-              <span className="history-time">{t(time.key, { count: time.count })}</span>
-            )}
-            {op.undone && <span className="history-badge">{t('history.undone')}</span>}
-            {actionable(op) && (
-              <button type="button" className="history-undo" onClick={() => undo(op.id)}>
+          <li key={r.key} className={`history-row${undone ? ' history-row--undone' : ''}`}>
+            <span className="history-kind">{t(kindKey(r.op ? r.op.kind : r.client.kind))}</span>
+            <span className="history-desc">{desc(r)}</span>
+            {time && <span className="history-time">{t(time.key, { count: time.count })}</span>}
+            {undone && <span className="history-badge">{t('history.undone')}</span>}
+            {r.op && r.op.kind !== 'undo' && !r.op.undone && (
+              <button type="button" className="history-undo" onClick={() => backendUndo(r.op.id)}>
                 {t('history.undo')}
+              </button>
+            )}
+            {!r.op && r.canUndo && (
+              <button type="button" className="history-undo" onClick={() => step({ type: 'CLIENT_UNDO' })}>
+                {t('history.undo')}
+              </button>
+            )}
+            {!r.op && r.canRedo && (
+              <button type="button" className="history-undo" onClick={() => step({ type: 'CLIENT_HISTORY_STEP', direction: 'redo' })}>
+                {t('history.redo')}
               </button>
             )}
           </li>

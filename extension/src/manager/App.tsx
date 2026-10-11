@@ -106,10 +106,17 @@ export function App() {
       if (changes.maintenanceReport) {
         setMaintenanceReport((changes.maintenanceReport.newValue as MaintenanceReport) ?? null);
       }
-      const undoChange = changes.clientUndo?.newValue as
-        | { kind?: string; tabIds?: number[] }
+      const nextHistory = changes.clientHistory?.newValue as
+        | { entries?: { id: string; kind?: string }[]; cursor?: number }
         | undefined;
-      if (undoChange?.kind === 'stale-archive' && undoChange.tabIds?.length) {
+      const prevHistory = changes.clientHistory?.oldValue as
+        | { entries?: { id: string }[] }
+        | undefined;
+      const last = nextHistory?.cursor && nextHistory.entries?.length
+        ? nextHistory.entries[nextHistory.cursor - 1]
+        : undefined;
+      const known = new Set((prevHistory?.entries ?? []).map((e) => e.id));
+      if (last?.kind === 'stale-archive' && !known.has(last.id)) {
         showClientUndoToast(t('undo.toast.archived'), () => send({ type: 'CLIENT_UNDO' }), t);
       }
     };

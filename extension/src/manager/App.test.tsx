@@ -686,13 +686,17 @@ test('the palette is deliberately unreachable with no sessions: that state owns 
 });
 
 describe('the client-side undo slot listener', () => {
-  test('a stale-archive clientUndo change shows an Undo toast', async () => {
+  test('a fresh stale-archive clientHistory entry shows an Undo toast', async () => {
     render(<App />);
     await screen.findByText('Dev Task');
     act(() => {
       emitChange('local', {
-        clientUndo: {
-          newValue: { kind: 'stale-archive', tabIds: [1], tabs: [], createdAt: 0 },
+        clientHistory: {
+          oldValue: { entries: [], cursor: 0 },
+          newValue: {
+            entries: [{ id: 'e1', kind: 'stale-archive', tabIds: [1], tabs: [], createdAt: 0 }],
+            cursor: 1,
+          },
         },
       });
     });
@@ -701,13 +705,34 @@ describe('the client-side undo slot listener', () => {
     ).toBeInTheDocument();
   });
 
-  test('another clientUndo kind does not toast (P5c-D3: manager actions toast on their own surface)', async () => {
+  test('a redo (an entry id already in oldValue) does not toast', async () => {
     render(<App />);
     await screen.findByText('Dev Task');
     act(() => {
       emitChange('local', {
-        clientUndo: {
-          newValue: { kind: 'dedupe-close', tabIds: [], tabs: [], createdAt: 0 },
+        clientHistory: {
+          oldValue: { entries: [{ id: 'e1' }] },
+          newValue: {
+            entries: [{ id: 'e1', kind: 'stale-archive', tabIds: [1], tabs: [], createdAt: 0 }],
+            cursor: 1,
+          },
+        },
+      });
+    });
+    expect(screen.queryByRole('button', { name: translate('vi', 'history.undo') })).toBeNull();
+  });
+
+  test('a fresh entry of another kind does not toast (P5c-D3: manager actions toast on their own surface)', async () => {
+    render(<App />);
+    await screen.findByText('Dev Task');
+    act(() => {
+      emitChange('local', {
+        clientHistory: {
+          oldValue: { entries: [], cursor: 0 },
+          newValue: {
+            entries: [{ id: 'e2', kind: 'dedupe-close', tabIds: [], tabs: [], createdAt: 0 }],
+            cursor: 1,
+          },
         },
       });
     });
