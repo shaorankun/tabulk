@@ -31,7 +31,11 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
       .then(([opsRes, clientRes]) => {
         if (!opsRes.ok) return setState('error');
         setOps((opsRes.data as OperationRecord[]) ?? []);
-        setClientHistory(clientRes.ok ? (clientRes.data as ClientHistory) : { entries: [], cursor: 0 });
+        setClientHistory(
+          clientRes.ok
+            ? ((clientRes.data as ClientHistory) ?? { entries: [], cursor: 0 })
+            : { entries: [], cursor: 0 },
+        );
         setState('ready');
       })
       .catch(() => setState('error'));

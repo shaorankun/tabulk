@@ -1,6 +1,6 @@
 jest.mock('./service', () => ({ send: jest.fn() }));
 jest.mock('../shared/toast', () => ({ toast: jest.fn() }));
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { send } from './service';
 import { toast } from '../shared/toast';
 import { HistoryPanel } from './HistoryPanel';
@@ -95,14 +95,30 @@ describe('HistoryPanel', () => {
   });
 
   it('merges client entries into the timeline, newest first', async () => {
-    route([], {
-      entries: [
-        { id: 'c1', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 2000 },
+    // Both sources carry rows, so this pins the sort across the merge (not a single-row list).
+    route(
+      [
+        {
+          id: 'opA',
+          kind: 'tab-delete',
+          payload: { title: 'OpA' },
+          undone: false,
+          undoneAt: null,
+          createdAt: new Date(3000).toISOString(),
+        },
       ],
-      cursor: 1,
-    });
+      {
+        entries: [
+          { id: 'c1', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://c1.com', windowId: 1 }], createdAt: 2000 },
+          { id: 'c2', kind: 'dedupe-close', tabIds: [2], tabs: [{ url: 'https://c2.com', windowId: 1 }], createdAt: 1000 },
+        ],
+        cursor: 2,
+      },
+    );
     render(<HistoryPanel />);
-    await waitFor(() => expect(screen.getByText(translate('vi', 'history.kind.restore'))).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('OpA')).toBeInTheDocument());
+    const descs = Array.from(document.querySelectorAll('.history-desc')).map((el) => el.textContent);
+    expect(descs).toEqual(['OpA', 'https://c1.com', 'https://c2.com']);
   });
 
   it('offers Undo at cursor-1 and Redo at cursor (Review Focus 5)', async () => {
@@ -115,9 +131,25 @@ describe('HistoryPanel', () => {
     });
     render(<HistoryPanel />);
     await waitFor(() => expect(screen.getByText('https://a.com')).toBeInTheDocument());
-    // 'a' sits at cursor-1 → Undo; 'b' sits at cursor → Redo; nothing else is actionable.
-    expect(screen.getAllByRole('button', { name: undoLabel })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: redoLabel })).toHaveLength(1);
+    // Scoped per row, so an off-by-one cannot hide behind a matching global button count.
+    const rowOf = (url: string) => screen.getByText(url).closest('li') as HTMLElement;
+    // 'a' sits at cursor-1 → Undo and no Redo; 'b' sits at cursor → Redo and no Undo.
+    expect(within(rowOf('https://a.com')).getByRole('button', { name: undoLabel })).toBeInTheDocument();
+    expect(within(rowOf('https://a.com')).queryByRole('button', { name: redoLabel })).toBeNull();
+    expect(within(rowOf('https://b.com')).getByRole('button', { name: redoLabel })).toBeInTheDocument();
+    expect(within(rowOf('https://b.com')).queryByRole('button', { name: undoLabel })).toBeNull();
+  });
+
+  it('client Undo sends CLIENT_UNDO and reloads', async () => {
+    route([], {
+      entries: [{ id: 'a', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 1000 }],
+      cursor: 1,
+    });
+    render(<HistoryPanel />);
+    await waitFor(() => expect(screen.getByText('https://a.com')).toBeInTheDocument());
+    (send as jest.Mock).mockClear();
+    fireEvent.click(screen.getByRole('button', { name: undoLabel }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'CLIENT_UNDO' }));
   });
 
   it('Redo sends CLIENT_HISTORY_STEP and reloads', async () => {
