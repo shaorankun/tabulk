@@ -429,3 +429,83 @@ test('redoes a server undo from the History panel', async () => {
     rmSync(profileDir, { recursive: true, force: true });
   }
 });
+
+test('client history survives a restart and a dedupe-close undoes by url', async () => {
+  test.setTimeout(300_000);
+  const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const dupUrl = 'https://example.com/round-f-restart-dup';
+  const { email, password } = await seed(`undo_restart_${uid}@test.com`, 'Undo restart', [
+    { title: 'Restart seed', url: dupUrl },
+  ]);
+  const dist = path.resolve(__dirname, '../dist');
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), 'tabmanager-undo-f-'));
+
+  const launch = async () => {
+    const context: BrowserContext = await chromium.launchPersistentContext(profileDir, {
+      channel: 'chromium',
+      headless: false,
+      reducedMotion: 'reduce',
+      args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
+      viewport: { width: 1280, height: 800 },
+    });
+    const [sw] = context.serviceWorkers();
+    const worker = sw ?? (await context.waitForEvent('serviceworker', { timeout: 30_000 }));
+    return { context, extId: new URL(worker.url()).host };
+  };
+
+  // First launch: sign in and create a real dedupe-close entry.
+  const first = await launch();
+  {
+    const popup = await first.context.newPage();
+    await popup.goto(`chrome-extension://${first.extId}/src/popup/index.html`);
+    const login = await popup.evaluate(
+      async ({ email, password }) =>
+        new Promise<any>((r) => chrome.runtime.sendMessage({ type: 'AUTH_LOGIN', email, password } as any, r)),
+      { email, password },
+    );
+    expect(login).toMatchObject({ ok: true });
+    const a = await first.context.newPage();
+    await a.goto(dupUrl);
+    const b = await first.context.newPage();
+    await b.goto(dupUrl);
+    const manager = await first.context.newPage();
+    await manager.goto(`chrome-extension://${first.extId}/src/manager/index.html`);
+    await manager.waitForSelector('.manager', { timeout: 20_000 });
+    await expect(manager.locator('h1')).toHaveText('Undo restart', { timeout: 15_000 });
+    await manager.getByRole('button', { name: MAINTENANCE }).click();
+    await expect(manager.locator('.maintenance-live .maintenance-cluster-url')).toHaveText(dupUrl, {
+      timeout: 30_000,
+    });
+    await manager.locator('.maintenance-live .maintenance-cluster button').click();
+    const count = () =>
+      manager.evaluate((url) => chrome.tabs.query({ url }).then((ts) => ts.length), dupUrl);
+    await expect.poll(count, { timeout: 20_000 }).toBe(1);
+  }
+  await first.context.close();
+
+  // Second launch, same profile: the entry must be listed and undo must reopen the copy by url.
+  const second = await launch();
+  try {
+    const manager = await second.context.newPage();
+    const pageErrors: string[] = [];
+    manager.on('pageerror', (e) => pageErrors.push(e.message));
+    await manager.goto(`chrome-extension://${second.extId}/src/manager/index.html`);
+    await manager.waitForSelector('.manager', { timeout: 20_000 });
+    const count = () =>
+      manager.evaluate((url) => chrome.tabs.query({ url }).then((ts) => ts.length), dupUrl);
+    const before = await count();
+    await manager.getByRole('button', { name: HISTORY_OPEN }).click();
+    const row = manager.locator('.history-row', {
+      has: manager.locator('.history-kind', { hasText: translate('vi', 'history.kind.dedupeClose') }),
+    });
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    await row.getByRole('button', { name: translate('vi', 'history.undo') }).click();
+    // A relative assertion: the exact count after a restart depends on Chrome's session restore.
+    await expect.poll(count, { timeout: 20_000 }).toBe(before + 1);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await second.context.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
