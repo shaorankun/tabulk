@@ -7,7 +7,7 @@ import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
 import { applyClientAction, ChromeUndoAdapter } from '../shared/engine/clientUndo';
-import { pushClientEntry, newClientEntryId, stepClientHistory, replaceClientEntry } from '../shared/engine/clientHistory';
+import { pushClientEntry, newClientEntryId, stepClientHistory, replaceClientEntry, resolveEntryTabs } from '../shared/engine/clientHistory';
 import {
   runMaintenance,
   toLiveTab,
@@ -20,7 +20,7 @@ import {
   type LiveDuplicateCluster,
   type ArchivePlan,
 } from '../shared/engine/maintenance';
-import type { BackendTab, Settings, ClientHistoryEntry } from '../shared/types';
+import type { BackendTab, Settings, ClientHistoryEntry, TabIdentity } from '../shared/types';
 import { syncBadge } from './badge';
 import { scheduleFlush } from './alarms';
 import {
@@ -80,6 +80,14 @@ const clientUndoAdapter: ChromeUndoAdapter = {
     await chrome.tabGroups.update(groupId, { title: ARCHIVED_GROUP_TITLE });
   },
 };
+
+/** The live tabs reduced to what resolution needs; a tab without a numeric id is skipped. */
+async function liveTabsSnapshot(): Promise<TabIdentity[]> {
+  const tabs = (await chrome.tabs.query({})) ?? [];
+  return tabs
+    .filter((t) => typeof t.id === 'number')
+    .map((t) => ({ id: t.id as number, url: t.url ?? '', windowId: t.windowId }));
+}
 
 async function cleanupSession(token: string, client: ApiClient, session: { groups: { tabs: { id: string; url: string }[] }[] }): Promise<number> {
   const open = await chrome.tabs.query({});
@@ -772,8 +780,26 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         return { ok: true, data: { kind: entry.kind } };
       }
       case 'CLIENT_HISTORY_LIST': {
-        const history = await getClientHistory();
-        return { ok: true, data: history ?? { entries: [], cursor: 0 } };
+        const history = (await getClientHistory()) ?? { entries: [], cursor: 0 };
+        let liveTabs: TabIdentity[] = [];
+        try {
+          liveTabs = await liveTabsSnapshot();
+        } catch {
+          liveTabs = [];
+        }
+        const found: Record<string, number> = {};
+        const entries = history.entries.map((entry) => {
+          try {
+            const resolved = resolveEntryTabs(entry, liveTabs);
+            found[entry.id] = resolved.found;
+            return resolved.entry;
+          } catch {
+            // A malformed stored entry must not take the whole list down (Review Focus 3).
+            found[entry.id] = 0;
+            return entry;
+          }
+        });
+        return { ok: true, data: { entries, cursor: history.cursor, found } };
       }
       default:
         return { ok: false, error: 'unknown message' };

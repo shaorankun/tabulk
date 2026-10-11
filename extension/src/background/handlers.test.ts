@@ -1243,10 +1243,47 @@ test('CLIENT_HISTORY_STEP redo applies forward and rewrites tabIds (Review Focus
   expect(h?.entries[0].tabIds).toEqual([77]);
 });
 
-test('CLIENT_HISTORY_LIST returns the stored history', async () => {
+test('CLIENT_HISTORY_LIST returns the stored history with an empty found map', async () => {
   await setClientHistory({ entries: [], cursor: 0 });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
   const res = await handleMessage({ type: 'CLIENT_HISTORY_LIST' });
-  expect(res).toEqual({ ok: true, data: { entries: [], cursor: 0 } });
+  expect(res).toEqual({ ok: true, data: { entries: [], cursor: 0, found: {} } });
+});
+
+test('CLIENT_HISTORY_LIST repairs ids by url after a restart (Review Focus 2, 3)', async () => {
+  await setClientHistory({
+    entries: [
+      { id: 'a', kind: 'close-to-save', tabIds: [7], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 },
+    ],
+    cursor: 1,
+  });
+  // The live tab has a different id; one entry in the query has no numeric id and must be ignored.
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    { url: 'https://ignored.com', windowId: 9 },
+    { id: 99, url: 'https://x.com', windowId: 4 },
+  ]);
+  const res = await handleMessage({ type: 'CLIENT_HISTORY_LIST' });
+  expect(res).toEqual({
+    ok: true,
+    data: {
+      entries: [
+        { id: 'a', kind: 'close-to-save', tabIds: [99], tabs: [{ url: 'https://x.com', windowId: 4 }], createdAt: 1 },
+      ],
+      cursor: 1,
+      found: { a: 1 },
+    },
+  });
+});
+
+test('CLIENT_HISTORY_LIST survives a malformed entry (Review Focus 3)', async () => {
+  await setClientHistory({
+    entries: [{ id: 'bad', kind: 'restore', tabIds: [1], createdAt: 1 } as any],
+    cursor: 1,
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  const res = await handleMessage({ type: 'CLIENT_HISTORY_LIST' });
+  expect(res.ok).toBe(true);
+  expect((res as any).data.found).toEqual({ bad: 0 });
 });
 
 /** The newest entry of the session client history, written at every Chrome-only write site. */
