@@ -7,6 +7,7 @@ import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
 import { applyClientUndo, ChromeUndoAdapter } from '../shared/engine/clientUndo';
+import { pushClientEntry, newClientEntryId } from '../shared/engine/clientHistory';
 import {
   runMaintenance,
   toLiveTab,
@@ -19,7 +20,7 @@ import {
   type LiveDuplicateCluster,
   type ArchivePlan,
 } from '../shared/engine/maintenance';
-import type { BackendTab, Settings } from '../shared/types';
+import type { BackendTab, Settings, ClientHistoryEntry } from '../shared/types';
 import { syncBadge } from './badge';
 import { scheduleFlush } from './alarms';
 import {
@@ -41,6 +42,8 @@ import {
   setSetting,
   getClientUndo,
   setClientUndo,
+  getClientHistory,
+  setClientHistory,
 } from '../shared/storage';
 
 const restorationAdapter: RestoreAdapter = {
@@ -108,6 +111,14 @@ async function cleanupSession(token: string, client: ApiClient, session: { group
   return toDelete.length;
 }
 
+/** Appends one reversible Chrome-only mutation to the session client history (P5d-D1). */
+async function appendClientAction(entry: Omit<ClientHistoryEntry, 'id' | 'createdAt'>): Promise<void> {
+  const history = (await getClientHistory()) ?? { entries: [], cursor: 0 };
+  await setClientHistory(
+    pushClientEntry(history, { ...entry, id: newClientEntryId(), createdAt: Date.now() }),
+  );
+}
+
 /**
  * Group every entry's copies into the per-window `Archived` group: one group per window
  * per run (the run-local Map is the cache), created through tabs.group - chrome.tabGroups
@@ -117,11 +128,12 @@ async function cleanupSession(token: string, client: ApiClient, session: { group
  */
 async function executeArchivePlan(
   entries: ArchivePlan['archive'],
-): Promise<{ failed: BackendTab[]; archivedIds: number[] }> {
+): Promise<{ failed: BackendTab[]; archived: { id: number; url: string; windowId: number }[] }> {
   const failed: BackendTab[] = [];
-  const archivedIds: number[] = [];
+  const archived: { id: number; url: string; windowId: number }[] = [];
   const windowArchivedId = new Map<number, number>();
   for (const entry of entries) {
+    const byId = new Map(entry.tabs.map((t) => [t.id, t]));
     const byWindow = new Map<number, number[]>();
     for (const t of entry.tabs) {
       const ids = byWindow.get(t.windowId);
@@ -130,11 +142,14 @@ async function executeArchivePlan(
     }
     let entryFailed = false;
     for (const [windowId, ids] of byWindow) {
+      const push = () => {
+        for (const id of ids) archived.push({ id, url: byId.get(id)!.url, windowId });
+      };
       try {
         const cached = windowArchivedId.get(windowId);
         if (cached !== undefined) {
           await chrome.tabs.group({ tabIds: ids, groupId: cached });
-          archivedIds.push(...ids);
+          push();
           continue;
         }
         const groupId = await chrome.tabs.group({ tabIds: ids, createProperties: { windowId } });
@@ -149,14 +164,14 @@ async function executeArchivePlan(
           throw titleError;
         }
         windowArchivedId.set(windowId, groupId);
-        archivedIds.push(...ids);
+        push();
       } catch {
         entryFailed = true;
       }
     }
     if (entryFailed) failed.push(entry.row);
   }
-  return { failed, archivedIds };
+  return { failed, archived };
 }
 
 /**
@@ -206,16 +221,15 @@ async function sweepAndStoreReport(
       const plan = planStaleArchive(
         rowReport.staleTabs, live, titles, settings.autoArchiveStale,
       );
-      const { failed: failedRows, archivedIds } = plan.archive.length
+      const { failed: failedRows, archived } = plan.archive.length
         ? await executeArchivePlan(plan.archive)
-        : { failed: [] as BackendTab[], archivedIds: [] as number[] };
+        : { failed: [] as BackendTab[], archived: [] as { id: number; url: string; windowId: number }[] };
       staleTabs = [...plan.listed, ...failedRows];
-      if (archivedIds.length) {
-        await setClientUndo({
+      if (archived.length) {
+        await appendClientAction({
           kind: 'stale-archive',
-          tabIds: archivedIds,
-          tabs: [],
-          createdAt: Date.now(),
+          tabIds: archived.map((a) => a.id),
+          tabs: archived.map((a) => ({ url: a.url, windowId: a.windowId })),
         });
       }
     }
@@ -391,12 +405,16 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
         const createdIds: number[] = [];
-        // Wrap the real adapter so every tab it creates is captured for the undo slot.
+        const createdTabs: { url: string; windowId: number }[] = [];
+        // Wrap the real adapter so every tab it creates is captured for the history entry.
         const restoreWithIds: RestoreAdapter = {
           ...restorationAdapter,
           createTab: async (opts) => {
             const id = await restorationAdapter.createTab(opts);
-            if (id >= 0) createdIds.push(id);
+            if (id >= 0) {
+              createdIds.push(id);
+              createdTabs.push({ url: opts.url, windowId: opts.windowId });
+            }
             return id;
           },
         };
@@ -417,7 +435,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           await setRestoreCursor(final);
           if (final.status === 'done') await setRestoreCursor(null);
           if (createdIds.length) {
-            await setClientUndo({ kind: 'restore', tabIds: createdIds, tabs: [], createdAt: Date.now() });
+            await appendClientAction({ kind: 'restore', tabIds: createdIds, tabs: createdTabs });
           }
           return {
             ok: true,
@@ -456,7 +474,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         await setRestoreCursor(final);
         if (final.status === 'done') await setRestoreCursor(null);
         if (createdIds.length) {
-          await setClientUndo({ kind: 'restore', tabIds: createdIds, tabs: [], createdAt: Date.now() });
+          await appendClientAction({ kind: 'restore', tabIds: createdIds, tabs: createdTabs });
         }
         return { ok: true, data: { created: final.tabCursor, status: final.status } };
       }
@@ -478,11 +496,10 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const toClose = open.filter((t) => t.url && targets.includes(t.url) && t.id != null);
         if (toClose.length) {
           await chrome.tabs.remove(toClose.map((t) => t.id!));
-          await setClientUndo({
+          await appendClientAction({
             kind: 'close-to-save',
-            tabIds: [],
+            tabIds: toClose.map((t) => t.id!),
             tabs: toClose.map((t) => ({ url: t.url as string, windowId: t.windowId })),
-            createdAt: Date.now(),
           });
         }
         return { ok: true, data: { closed: toClose.length } };
@@ -504,13 +521,17 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const openUrls = new Set(open.map((t) => t.url ?? ''));
         const targets = msg.urls.filter((u) => !openUrls.has(u));
         const win = open[0]?.windowId ?? (await chrome.windows.create({})).id;
-        const createdIds: number[] = [];
+        const created: { id: number; url: string; windowId: number }[] = [];
         for (const url of targets) {
-          const created = await chrome.tabs.create({ windowId: win, url });
-          if (typeof created.id === 'number') createdIds.push(created.id);
+          const createdTab = await chrome.tabs.create({ windowId: win, url });
+          if (typeof createdTab.id === 'number') created.push({ id: createdTab.id, url, windowId: win });
         }
-        if (createdIds.length) {
-          await setClientUndo({ kind: 'restore', tabIds: createdIds, tabs: [], createdAt: Date.now() });
+        if (created.length) {
+          await appendClientAction({
+            kind: 'restore',
+            tabIds: created.map((c) => c.id),
+            tabs: created.map((c) => ({ url: c.url, windowId: c.windowId })),
+          });
         }
         if (targets.length) await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: { opened: targets.length } };
@@ -649,11 +670,10 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           } catch {
             // a copy closed itself between query and remove - count what we tried, like TAB_CLOSE_KEEP
           }
-          await setClientUndo({
+          await appendClientAction({
             kind: 'dedupe-close',
-            tabIds: [],
+            tabIds: toRemove,
             tabs: extras.map((t) => ({ url: t.url, windowId: t.windowId })),
-            createdAt: Date.now(),
           });
         }
         // Same refresh chain TAB_DELETE uses: the App listener sees sessionTouchedAt and

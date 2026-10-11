@@ -1,5 +1,10 @@
 import { handleMessage } from './handlers';
-import { getClientUndo, setClientUndo } from '../shared/storage';
+import {
+  getClientUndo,
+  setClientUndo,
+  getClientHistory,
+  setClientHistory,
+} from '../shared/storage';
 import type { SplitResult } from '../shared/apiClient';
 
 jest.mock('../shared/chromeAdapter', () => ({
@@ -1225,7 +1230,10 @@ test('CLIENT_UNDO keeps the slot when the inverse throws (Review Focus 3)', asyn
   expect(await getClientUndo()).not.toBeNull();
 });
 
-test('RESTORE records the ids it created as a client undo slot', async () => {
+/** The newest entry of the session client history, written at every Chrome-only write site. */
+const lastEntry = async () => (await getClientHistory())?.entries.at(-1);
+
+test('RESTORE appends the created tabs to the client history', async () => {
   const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue({
     id: 's1',
@@ -1235,25 +1243,24 @@ test('RESTORE records the ids it created as a client undo slot', async () => {
   });
   (chrome.windows.getCurrent as jest.Mock).mockResolvedValue({ id: 5 });
   (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 100 });
-  await setClientUndo(null);
+  await setClientHistory(null);
 
   const res = await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
 
   expect(res.ok).toBe(true);
-  expect(await getClientUndo()).toEqual({
+  expect(await lastEntry()).toMatchObject({
     kind: 'restore',
     tabIds: [100],
-    tabs: [],
-    createdAt: expect.any(Number),
+    tabs: [{ url: 'https://r1.com', windowId: 5 }],
   });
 });
 
-test('RESTORE_TABS records the opened tab ids', async () => {
+test('RESTORE_TABS appends the opened tabs to the client history', async () => {
   (chrome.tabs.query as jest.Mock).mockResolvedValue([
     { id: 1, windowId: 5, url: 'https://a.com' },
   ]);
   (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 200 });
-  await setClientUndo(null);
+  await setClientHistory(null);
 
   const res = await handleMessage({
     type: 'RESTORE_TABS',
@@ -1261,15 +1268,14 @@ test('RESTORE_TABS records the opened tab ids', async () => {
   });
 
   expect(res).toEqual({ ok: true, data: { opened: 1 } });
-  expect(await getClientUndo()).toEqual({
+  expect(await lastEntry()).toMatchObject({
     kind: 'restore',
     tabIds: [200],
-    tabs: [],
-    createdAt: expect.any(Number),
+    tabs: [{ url: 'https://r1.com', windowId: 5 }],
   });
 });
 
-test('CLOSE_TO_SAVE records the closed tabs for undo (Review Focus 5)', async () => {
+test('CLOSE_TO_SAVE appends the closed tabs to the client history (Review Focus 5)', async () => {
   const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue({
     id: 's1',
@@ -1281,54 +1287,51 @@ test('CLOSE_TO_SAVE records the closed tabs for undo (Review Focus 5)', async ()
     { id: 10, windowId: 1, url: 'https://a.com' },
   ]);
   (chrome.tabs.remove as jest.Mock).mockClear().mockResolvedValue(undefined);
-  await setClientUndo(null);
+  await setClientHistory(null);
 
   const res = await handleMessage({ type: 'CLOSE_TO_SAVE', sessionId: 's1' });
 
   expect(res).toEqual({ ok: true, data: { closed: 1 } });
-  expect(await getClientUndo()).toEqual({
+  expect(await lastEntry()).toMatchObject({
     kind: 'close-to-save',
-    tabIds: [],
+    tabIds: [10],
     tabs: [{ url: 'https://a.com', windowId: 1 }],
-    createdAt: expect.any(Number),
   });
 });
 
-test('TAB_CLOSE_DUPES records the closed copies for undo', async () => {
+test('TAB_CLOSE_DUPES appends the closed copies to the client history', async () => {
   (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
     { id: 1, url: 'https://same.com', active: true, lastAccessed: 1, windowId: 1, groupId: -1 },
     { id: 2, url: 'https://same.com', active: false, lastAccessed: 2, windowId: 1, groupId: -1 },
   ]);
   (chrome.tabs.remove as jest.Mock).mockClear().mockResolvedValue(undefined);
-  await setClientUndo(null);
+  await setClientHistory(null);
 
   const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
 
   expect(res).toEqual({ ok: true, data: { closed: 1 } });
-  expect(await getClientUndo()).toEqual({
+  expect(await lastEntry()).toMatchObject({
     kind: 'dedupe-close',
-    tabIds: [],
+    tabIds: [2],
     tabs: [{ url: 'https://same.com', windowId: 1 }],
-    createdAt: expect.any(Number),
   });
 });
 
-test('auto-archive records the grouped ids as a client undo slot (P5c-D4, Review Focus 4)', async () => {
+test('auto-archive appends the grouped tabs to the client history (P5c-D4, Review Focus 4)', async () => {
   await chrome.storage.local.remove('maintenanceReport');
   stubTabGroups();
   stubTabsGroup();
   const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
   queueStaleSession(client, 'https://old.example.com');
   (chrome.tabs.query as jest.Mock).mockResolvedValue([liveTab(42, 'https://old.example.com')]);
-  await setClientUndo(null);
+  await setClientHistory(null);
 
   await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
 
-  expect(await getClientUndo()).toEqual({
+  expect(await lastEntry()).toMatchObject({
     kind: 'stale-archive',
     tabIds: [42],
-    tabs: [],
-    createdAt: expect.any(Number),
+    tabs: [{ url: 'https://old.example.com', windowId: 1 }],
   });
 });
 
