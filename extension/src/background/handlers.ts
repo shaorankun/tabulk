@@ -68,10 +68,15 @@ const clientUndoAdapter: ChromeUndoAdapter = {
     await chrome.tabs.remove(ids);
   },
   create: async ({ windowId, url }) => {
-    await chrome.tabs.create({ windowId, url });
+    const tab = await chrome.tabs.create({ windowId, url });
+    return typeof tab.id === 'number' ? tab.id : null;
   },
   ungroup: async (ids) => {
     await chrome.tabs.ungroup(ids);
+  },
+  group: async (ids, windowId) => {
+    const groupId = await chrome.tabs.group({ tabIds: ids, createProperties: { windowId } });
+    await chrome.tabGroups.update(groupId, { title: ARCHIVED_GROUP_TITLE });
   },
 };
 
