@@ -14,7 +14,18 @@ type LoadState = 'loading' | 'ready' | 'error';
 // the entry at cursor can be redone.
 type Row =
   | { key: string; sort: number; op: OperationRecord; client?: undefined }
-  | { key: string; sort: number; client: ClientHistoryEntry; op?: undefined; canUndo: boolean; canRedo: boolean };
+  | {
+      key: string;
+      sort: number;
+      client: ClientHistoryEntry;
+      op?: undefined;
+      /** The entry at `cursor - 1`; the only row that can be undone. */
+      canUndo: boolean;
+      /** The entry at `cursor`; the only row that can be redone. */
+      canRedo: boolean;
+      /** `entries[0..cursor)` are applied; every row at or past the cursor is undone. */
+      applied: boolean;
+    };
 
 export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
   const { t } = useI18n();
@@ -77,8 +88,14 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
       client: entry,
       canUndo: i === clientHistory.cursor - 1,
       canRedo: i === clientHistory.cursor,
+      applied: i < clientHistory.cursor,
     })),
-  ].sort((a, b) => b.sort - a.sort);
+  ].sort((a, b) => {
+    if (b.sort !== a.sort) return b.sort - a.sort;
+    // P5d-D5: equal timestamps put the client row first so a just-performed client action
+    // reads at the top (the backend `createdAt` strings share a millisecond often enough).
+    return (a.op ? 1 : 0) - (b.op ? 1 : 0);
+  });
 
   if (state === 'loading') return <p className="history-empty">{t('common.loading')}</p>;
   if (state === 'error') return <p className="history-empty">{t('history.loadFailed')}</p>;
@@ -92,9 +109,10 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
       {rows.map((r) => {
         const ms = r.sort;
         const time = Number.isFinite(ms) ? relativeTime(ms, Date.now()) : null;
-        // A client row is "undone" while it is available to redo, so it renders dimmed and
-        // badged exactly like a backend row that was undone.
-        const undone = r.op ? r.op.undone : r.canRedo;
+        // Every entry at or past the cursor is undone (P5d-D1), so the badge follows the
+        // index, not the pair of buttons: after two undos the older undone rows would
+        // otherwise render as applied. Backend rows still read their own `undone` flag.
+        const undone = r.op ? r.op.undone : !r.applied;
         return (
           <li key={r.key} className={`history-row${undone ? ' history-row--undone' : ''}`}>
             <span className="history-kind">{t(kindKey(r.op ? r.op.kind : r.client.kind))}</span>

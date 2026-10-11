@@ -690,7 +690,7 @@ describe('the client-side undo slot listener', () => {
     render(<App />);
     await screen.findByText('Dev Task');
     act(() => {
-      emitChange('local', {
+      emitChange('session', {
         clientHistory: {
           oldValue: { entries: [], cursor: 0 },
           newValue: {
@@ -709,7 +709,7 @@ describe('the client-side undo slot listener', () => {
     render(<App />);
     await screen.findByText('Dev Task');
     act(() => {
-      emitChange('local', {
+      emitChange('session', {
         clientHistory: {
           oldValue: { entries: [{ id: 'e1' }] },
           newValue: {
@@ -726,7 +726,7 @@ describe('the client-side undo slot listener', () => {
     render(<App />);
     await screen.findByText('Dev Task');
     act(() => {
-      emitChange('local', {
+      emitChange('session', {
         clientHistory: {
           oldValue: { entries: [], cursor: 0 },
           newValue: {

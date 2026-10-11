@@ -9,6 +9,7 @@ import type { ClientHistory } from '../shared/types';
 
 const undoLabel = translate('vi', 'history.undo');
 const redoLabel = translate('vi', 'history.redo');
+const undoneLabel = translate('vi', 'history.undone');
 const rows = [
   { id: 'op1', kind: 'tab-delete', payload: { title: 'Example' }, undone: false, undoneAt: null, createdAt: new Date().toISOString() },
   { id: 'op2', kind: 'tab-delete', payload: { title: 'Gone' }, undone: true, undoneAt: new Date().toISOString(), createdAt: new Date().toISOString() },
@@ -138,6 +139,57 @@ describe('HistoryPanel', () => {
     expect(within(rowOf('https://a.com')).queryByRole('button', { name: redoLabel })).toBeNull();
     expect(within(rowOf('https://b.com')).getByRole('button', { name: redoLabel })).toBeInTheDocument();
     expect(within(rowOf('https://b.com')).queryByRole('button', { name: undoLabel })).toBeNull();
+  });
+
+  it('badges every undone client row, not only the redo target', async () => {
+    // Three entries with the cursor at 1: indices 1 and 2 are at/after the cursor, so both
+    // are undone even though only index 1 is the redo target. Index 0 is applied.
+    route([], {
+      entries: [
+        { id: 'a', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 1000 },
+        { id: 'b', kind: 'dedupe-close', tabIds: [2], tabs: [{ url: 'https://b.com', windowId: 1 }], createdAt: 2000 },
+        { id: 'c', kind: 'restore', tabIds: [3], tabs: [{ url: 'https://c.com', windowId: 1 }], createdAt: 3000 },
+      ],
+      cursor: 1,
+    });
+    render(<HistoryPanel />);
+    await waitFor(() => expect(screen.getByText('https://c.com')).toBeInTheDocument());
+    const rowOf = (url: string) => screen.getByText(url).closest('li') as HTMLElement;
+    expect(within(rowOf('https://a.com')).queryByText(undoneLabel)).toBeNull();
+    expect(within(rowOf('https://b.com')).getByText(undoneLabel)).toBeInTheDocument();
+    expect(within(rowOf('https://c.com')).getByText(undoneLabel)).toBeInTheDocument();
+    expect(rowOf('https://a.com').className).not.toContain('history-row--undone');
+    expect(rowOf('https://b.com').className).toContain('history-row--undone');
+    expect(rowOf('https://c.com').className).toContain('history-row--undone');
+    // The buttons still follow the cursor edges only: Undo at cursor-1, Redo at cursor.
+    expect(within(rowOf('https://a.com')).getByRole('button', { name: undoLabel })).toBeInTheDocument();
+    expect(within(rowOf('https://b.com')).getByRole('button', { name: redoLabel })).toBeInTheDocument();
+    expect(within(rowOf('https://c.com')).queryByRole('button')).toBeNull();
+  });
+
+  it('renders a client row before a backend row at the same timestamp (P5d-D5)', async () => {
+    route(
+      [
+        {
+          id: 'opA',
+          kind: 'tab-delete',
+          payload: { title: 'OpA' },
+          undone: false,
+          undoneAt: null,
+          createdAt: new Date(1000).toISOString(),
+        },
+      ],
+      {
+        entries: [
+          { id: 'c1', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://c1.com', windowId: 1 }], createdAt: 1000 },
+        ],
+        cursor: 1,
+      },
+    );
+    render(<HistoryPanel />);
+    await waitFor(() => expect(screen.getByText('OpA')).toBeInTheDocument());
+    const descs = Array.from(document.querySelectorAll('.history-desc')).map((el) => el.textContent);
+    expect(descs).toEqual(['https://c1.com', 'OpA']);
   });
 
   it('client Undo sends CLIENT_UNDO and reloads', async () => {

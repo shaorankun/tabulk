@@ -1333,6 +1333,52 @@ test('TAB_CLOSE_DUPES appends the closed copies to the client history', async ()
   });
 });
 
+test('a new action after an undo truncates the redo tail (Review Focus 2, handler level)', async () => {
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
+    { id: 1, url: 'https://same.com', active: true, lastAccessed: 1, windowId: 1, groupId: -1 },
+    { id: 2, url: 'https://same.com', active: false, lastAccessed: 2, windowId: 1, groupId: -1 },
+  ]);
+  (chrome.tabs.remove as jest.Mock).mockClear().mockResolvedValue(undefined);
+  await setClientHistory({
+    entries: [
+      { id: 'A', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 1 },
+      { id: 'B', kind: 'dedupe-close', tabIds: [2], tabs: [{ url: 'https://b.com', windowId: 1 }], createdAt: 2 },
+    ],
+    cursor: 1,
+  });
+
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+
+  expect(res).toEqual({ ok: true, data: { closed: 1 } });
+  const h = await getClientHistory();
+  // The undone tail ('B') is discarded; the new dedupe-close lands at index 1 with the cursor
+  // advanced to 2, so the only entry left is the one just applied.
+  expect(h?.entries).toHaveLength(2);
+  expect(h?.entries[0].id).toBe('A');
+  expect(h?.entries[1].kind).toBe('dedupe-close');
+  expect(h?.entries[1].tabIds).toEqual([2]);
+  expect(h?.cursor).toBe(2);
+});
+
+test('TAB_CLOSE_DUPES that finds nothing to close does not append (Review Focus 2 negative)', async () => {
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
+    { id: 1, url: 'https://same.com', active: true, lastAccessed: 1, windowId: 1, groupId: -1 },
+  ]);
+  await setClientHistory({
+    entries: [
+      { id: 'A', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 1 },
+    ],
+    cursor: 1,
+  });
+
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+
+  expect(res).toEqual({ ok: true, data: { closed: 0 } });
+  const h = await getClientHistory();
+  expect(h?.entries.map((e) => e.id)).toEqual(['A']);
+  expect(h?.cursor).toBe(1);
+});
+
 test('auto-archive appends the grouped tabs to the client history (P5c-D4, Review Focus 4)', async () => {
   await chrome.storage.local.remove('maintenanceReport');
   stubTabGroups();
