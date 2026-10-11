@@ -322,3 +322,60 @@ test('auto-archiving a stale tab offers Undo and ungroups it', async () => {
     rmSync(profileDir, { recursive: true, force: true });
   }
 });
+
+test('redoes a reopened duplicate from the History panel', async () => {
+  test.setTimeout(240_000);
+  const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const dupUrl = 'https://example.com/round-c-redo-dup';
+  const { email, password } = await seed(`undo_redo_${uid}@test.com`, 'Undo redo', [
+    { title: 'Redo seed', url: dupUrl },
+  ]);
+
+  const { context, profileDir, manager, pageErrors } = await openWithTabs(email, password, [
+    dupUrl,
+    dupUrl,
+  ]);
+  try {
+    await expect(manager.locator('h1')).toHaveText('Undo redo', { timeout: 15_000 });
+    await manager.getByRole('button', { name: MAINTENANCE }).click();
+    await expect(manager.locator('.maintenance-live .maintenance-cluster-url')).toHaveText(dupUrl, {
+      timeout: 30_000,
+    });
+    await manager.locator('.maintenance-live .maintenance-cluster button').click();
+    const count = () =>
+      manager.evaluate((url) => chrome.tabs.query({ url }).then((ts) => ts.length), dupUrl);
+    await expect.poll(count, { timeout: 20_000 }).toBe(1);
+
+    // Undo reopens the closed copy from the toast.
+    await manager.locator('.toast-action').click();
+    await expect.poll(count, { timeout: 20_000 }).toBe(2);
+
+    // The maintenance modal is still open and its overlay covers the topbar, so it must be
+    // dismissed before the History button behind it can be clicked.
+    await manager.keyboard.press('Escape');
+    await expect(manager.locator('.modal-overlay')).toHaveCount(0);
+
+    // The history lists the dedupe-close entry as redoable; redo closes it again.
+    await manager.getByRole('button', { name: HISTORY_OPEN }).click();
+    const row = manager.locator('.history-row', {
+      has: manager.locator('.history-kind', { hasText: translate('vi', 'history.kind.dedupeClose') }),
+    });
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    await row.getByRole('button', { name: translate('vi', 'history.redo') }).click();
+    await expect.poll(count, { timeout: 20_000 }).toBe(1);
+
+    // Undo it once more, from the panel this time.
+    await expect
+      .poll(async () => row.getByRole('button', { name: translate('vi', 'history.undo') }).isVisible(), {
+        timeout: 10_000,
+      })
+      .toBe(true);
+    await row.getByRole('button', { name: translate('vi', 'history.undo') }).click();
+    await expect.poll(count, { timeout: 20_000 }).toBe(2);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await context.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
