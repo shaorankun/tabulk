@@ -6,8 +6,8 @@ import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
-import { applyClientUndo, ChromeUndoAdapter } from '../shared/engine/clientUndo';
-import { pushClientEntry, newClientEntryId } from '../shared/engine/clientHistory';
+import { applyClientAction, ChromeUndoAdapter } from '../shared/engine/clientUndo';
+import { pushClientEntry, newClientEntryId, stepClientHistory, replaceClientEntry } from '../shared/engine/clientHistory';
 import {
   runMaintenance,
   toLiveTab,
@@ -40,8 +40,6 @@ import {
   getClosedSince,
   setClosedSince,
   setSetting,
-  getClientUndo,
-  setClientUndo,
   getClientHistory,
   setClientHistory,
 } from '../shared/storage';
@@ -750,23 +748,32 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         }
         return { ok: true };
       }
-      case 'CLIENT_UNDO': {
-        const record = await getClientUndo();
-        if (!record) return { ok: false, error: 'undo-failed' };
+      case 'CLIENT_UNDO':
+      case 'CLIENT_HISTORY_STEP': {
+        const direction = msg.type === 'CLIENT_HISTORY_STEP' ? msg.direction : 'undo';
+        const history = (await getClientHistory()) ?? { entries: [], cursor: 0 };
+        const { entry, next: moved } = stepClientHistory(history, direction);
+        if (!entry) return { ok: false, error: 'undo-failed' };
+        let next = moved;
         try {
-          await applyClientUndo(clientUndoAdapter, record);
+          const { createdIds } = await applyClientAction(clientUndoAdapter, entry, direction);
+          if (createdIds.length) {
+            next = replaceClientEntry(next, { ...entry, tabIds: createdIds });
+          }
         } catch {
-          // Keep the slot: the user can retry, and clearing it would hide the failure.
           return { ok: false, error: 'undo-failed' };
         }
-        await setClientUndo(null);
+        await setClientHistory(next);
         // stale-archive only moved Chrome groups; writing sessionTouchedAt would make the
-        // manager refetch GET_SESSION, whose sweep would re-archive the tabs we just
-        // ungrouped (Spec correction 2).
-        if (record.kind !== 'stale-archive') {
+        // manager refetch GET_SESSION, whose sweep would reverse the step we just made.
+        if (entry.kind !== 'stale-archive') {
           await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         }
-        return { ok: true, data: { kind: record.kind } };
+        return { ok: true, data: { kind: entry.kind } };
+      }
+      case 'CLIENT_HISTORY_LIST': {
+        const history = await getClientHistory();
+        return { ok: true, data: history ?? { entries: [], cursor: 0 } };
       }
       default:
         return { ok: false, error: 'unknown message' };

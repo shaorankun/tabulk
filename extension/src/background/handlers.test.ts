@@ -1,7 +1,5 @@
 import { handleMessage } from './handlers';
 import {
-  getClientUndo,
-  setClientUndo,
   getClientHistory,
   setClientHistory,
 } from '../shared/storage';
@@ -1178,56 +1176,72 @@ describe('operations handlers', () => {
   });
 });
 
-test('CLIENT_UNDO applies the stored inverse, clears the slot and touches the session', async () => {
-  await setClientUndo({
-    kind: 'dedupe-close',
-    tabIds: [],
-    tabs: [{ url: 'https://x.com', windowId: 3 }],
-    createdAt: 1,
+test('CLIENT_UNDO steps the cursor back, applies the inverse, and keeps the entry for redo', async () => {
+  await setClientHistory({
+    entries: [{ id: 'a', kind: 'dedupe-close', tabIds: [], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 }],
+    cursor: 1,
   });
-  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 99 });
-  (chrome.storage.local.set as jest.Mock).mockClear();
-
   const res = await handleMessage({ type: 'CLIENT_UNDO' });
-
   expect(res).toEqual({ ok: true, data: { kind: 'dedupe-close' } });
-  expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 3, url: 'https://x.com' });
-  expect(await getClientUndo()).toBeNull();
+  expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 1, url: 'https://x.com' });
+  const h = await getClientHistory();
+  expect(h?.cursor).toBe(0);
+  expect(h?.entries).toHaveLength(1);
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
   );
 });
 
-test('CLIENT_UNDO for stale-archive ungroups and does NOT touch the session (Spec correction 2)', async () => {
-  await setClientUndo({ kind: 'stale-archive', tabIds: [42], tabs: [], createdAt: 1 });
-  if (!(chrome.tabs as any).ungroup) (chrome.tabs as any).ungroup = jest.fn();
+test('CLIENT_UNDO for stale-archive does NOT touch the session (Review Focus 4)', async () => {
+  await setClientHistory({
+    entries: [{ id: 'a', kind: 'stale-archive', tabIds: [42], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 }],
+    cursor: 1,
+  });
+  (chrome.tabs as any).ungroup = (chrome.tabs as any).ungroup ?? jest.fn();
   (chrome.tabs as any).ungroup.mockClear().mockResolvedValue(undefined);
   (chrome.storage.local.set as jest.Mock).mockClear();
-
   const res = await handleMessage({ type: 'CLIENT_UNDO' });
-
   expect(res).toEqual({ ok: true, data: { kind: 'stale-archive' } });
   expect((chrome.tabs as any).ungroup).toHaveBeenCalledWith([42]);
-  expect(await getClientUndo()).toBeNull();
   expect(chrome.storage.local.set).not.toHaveBeenCalledWith(
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
   );
 });
 
-test('CLIENT_UNDO with no slot answers { ok: false } and does not touch the session', async () => {
-  await setClientUndo(null);
-  (chrome.storage.local.set as jest.Mock).mockClear();
+test('CLIENT_UNDO at the start is a no-op failure', async () => {
+  await setClientHistory({ entries: [], cursor: 0 });
   const res = await handleMessage({ type: 'CLIENT_UNDO' });
-  expect(res.ok).toBe(false);
-  expect(chrome.storage.local.set).not.toHaveBeenCalled();
+  expect(res).toEqual({ ok: false, error: 'undo-failed' });
 });
 
-test('CLIENT_UNDO keeps the slot when the inverse throws (Review Focus 3)', async () => {
-  await setClientUndo({ kind: 'restore', tabIds: [5], tabs: [], createdAt: 1 });
+test('CLIENT_UNDO keeps the history when the inverse throws', async () => {
+  await setClientHistory({
+    entries: [{ id: 'a', kind: 'restore', tabIds: [5], tabs: [], createdAt: 1 }],
+    cursor: 1,
+  });
   (chrome.tabs.remove as jest.Mock).mockRejectedValueOnce(new Error('gone'));
   const res = await handleMessage({ type: 'CLIENT_UNDO' });
   expect(res).toEqual({ ok: false, error: 'undo-failed' });
-  expect(await getClientUndo()).not.toBeNull();
+  expect((await getClientHistory())?.cursor).toBe(1);
+});
+
+test('CLIENT_HISTORY_STEP redo applies forward and rewrites tabIds (Review Focus 1)', async () => {
+  await setClientHistory({
+    entries: [{ id: 'a', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://x.com', windowId: 2 }], createdAt: 1 }],
+    cursor: 0,
+  });
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 77 } as any);
+  const res = await handleMessage({ type: 'CLIENT_HISTORY_STEP', direction: 'redo' });
+  expect(res).toEqual({ ok: true, data: { kind: 'restore' } });
+  const h = await getClientHistory();
+  expect(h?.cursor).toBe(1);
+  expect(h?.entries[0].tabIds).toEqual([77]);
+});
+
+test('CLIENT_HISTORY_LIST returns the stored history', async () => {
+  await setClientHistory({ entries: [], cursor: 0 });
+  const res = await handleMessage({ type: 'CLIENT_HISTORY_LIST' });
+  expect(res).toEqual({ ok: true, data: { entries: [], cursor: 0 } });
 });
 
 /** The newest entry of the session client history, written at every Chrome-only write site. */
@@ -1332,25 +1346,5 @@ test('auto-archive appends the grouped tabs to the client history (P5c-D4, Revie
     kind: 'stale-archive',
     tabIds: [42],
     tabs: [{ url: 'https://old.example.com', windowId: 1 }],
-  });
-});
-
-test('an auto-archive that groups nothing leaves a pending slot alone (P5c-D4, Review Focus 2)', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
-  await setClientUndo({
-    kind: 'dedupe-close',
-    tabIds: [],
-    tabs: [{ url: 'https://pending.com', windowId: 1 }],
-    createdAt: 7,
-  });
-
-  // No stale rows: the factory getSession returns an empty group, so nothing is archived.
-  await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
-
-  expect(await getClientUndo()).toEqual({
-    kind: 'dedupe-close',
-    tabIds: [],
-    tabs: [{ url: 'https://pending.com', windowId: 1 }],
-    createdAt: 7,
   });
 });

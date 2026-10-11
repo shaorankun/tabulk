@@ -1,7 +1,6 @@
 import {
   DEFAULT_SETTINGS, getSettings, setSetting, getBuffer, pushBuffer, shiftBuffer,
   getKeepTabUrls, setKeepTabUrls, getClosedSince, setClosedSince,
-  getClientUndo, setClientUndo,
   getClientHistory, setClientHistory,
 } from './storage';
 
@@ -52,20 +51,6 @@ test('autoArchiveStale defaults to on (M4)', () => {
 test('a profile saved before this setting existed still gets the default on', async () => {
   await chrome.storage.sync.set({ settings: { theme: 'dark' } });
   expect((await getSettings()).autoArchiveStale).toBe(true);
-});
-
-test('clientUndo: absent → null, set round-trips, set(null) clears', async () => {
-  expect(await getClientUndo()).toBeNull();
-  const record = {
-    kind: 'dedupe-close' as const,
-    tabIds: [],
-    tabs: [{ url: 'https://x.com', windowId: 1 }],
-    createdAt: 5,
-  };
-  await setClientUndo(record);
-  expect(await getClientUndo()).toEqual(record);
-  await setClientUndo(null);
-  expect(await getClientUndo()).toBeNull();
 });
 
 test('clientHistory: absent → null, set round-trips, set(null) clears', async () => {

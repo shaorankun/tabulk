@@ -1,4 +1,4 @@
-import type { ClientHistoryEntry, ClientUndoRecord } from '../types';
+import type { ClientHistoryEntry } from '../types';
 
 /** The Chrome operations an entry needs, injected so the engine stays pure. */
 export interface ChromeUndoAdapter {
@@ -57,12 +57,4 @@ export async function applyClientAction(
     else await closeStored();
   }
   return { createdIds };
-}
-
-/** Round B entry point, kept until the round C handler replaces it (Task 6). */
-export async function applyClientUndo(
-  adapter: ChromeUndoAdapter,
-  record: ClientUndoRecord,
-): Promise<void> {
-  await applyClientAction(adapter, { id: '', ...record }, 'undo');
 }
