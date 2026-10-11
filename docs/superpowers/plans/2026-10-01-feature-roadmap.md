@@ -195,8 +195,15 @@ client-side undo for the four Chrome-only kinds (P5-D2) shipped as round B — s
 `docs/superpowers/specs/2026-10-08-undo-phase2-round-b-design.md`, decisions P5c-D1..P5c-D6 (one
 `storage.local.clientUndo` slot; `restore`/`close-to-save`/`dedupe-close`/`stale-archive`; a
 `tabs.ungroup` inverse for the auto-archive; a shared `clientUndoToast` helper; `CLIENT_UNDO`
-skips `sessionTouchedAt` for `stale-archive`). Deliberately out of scope: client-side redo/history
-for these four kinds and undo for `GROUP_DELETE`/`SESSION_DELETE`.
+skips `sessionTouchedAt` for `stale-archive`). **Round C (COMPLETED 2026-10-09)** added the redo +
+client-side history round B deferred — spec
+`docs/superpowers/specs/2026-10-09-client-side-redo-history-design.md`, decisions P5d-D1..P5d-D9
+(one `storage.session.clientHistory` list + cursor, max 20; an entry carrying both URLs and live
+ids; `CLIENT_UNDO` becomes "step the cursor back one" with new `CLIENT_HISTORY_LIST` /
+`CLIENT_HISTORY_STEP`; the client rows merged into the existing History panel with Undo at
+`cursor - 1` and Redo at `cursor`). The only P5 non-goals left are undo for
+`GROUP_DELETE`/`SESSION_DELETE` and durable client history across a browser restart (P5c-D6,
+P5b-D1, P5d-D9).
 
 **Amended when the design was written (2026-10-08)** rather than assumed from the roadmap — the
 same correction the P2 section records above: Phase 1 logs only the two database-mutating kinds,
