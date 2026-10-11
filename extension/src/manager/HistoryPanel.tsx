@@ -108,7 +108,7 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
   if (rows.length === 0) return <p className="history-empty">{t('history.empty')}</p>;
 
   const desc = (r: Row) =>
-    r.op ? describeOperation(r.op, t) : r.client.tabs[0]?.url ?? t(kindKey(r.client.kind));
+    r.op ? describeOperation(r.op, t) : r.client.tabs?.[0]?.url ?? t(kindKey(r.client.kind));
 
   return (
     <ul className="history-list">

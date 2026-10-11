@@ -260,6 +260,22 @@ describe('HistoryPanel', () => {
     expect(within(doneRow.closest('li') as HTMLElement).queryByRole('button')).toBeNull();
   });
 
+  it('renders a malformed client row instead of crashing (P5f-D4)', async () => {
+    // The handler deliberately returns a malformed entry unchanged, so `tabs` can be undefined.
+    // Reading `tabs[0]` threw during render and took the whole timeline down (P5f-D4); the row
+    // must render its kind label, and with `found = 0` offer no button (canStep refuses it).
+    route([], {
+      entries: [{ id: 'bad', kind: 'restore', tabIds: [1], tabs: undefined, createdAt: 1000 } as any],
+      cursor: 1,
+      found: { bad: 0 },
+    });
+    render(<HistoryPanel />);
+    const rows = await screen.findAllByRole('listitem');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].querySelector('.history-kind')?.textContent).toBe(translate('vi', 'history.kind.restore'));
+    expect(within(rows[0]).queryByRole('button')).toBeNull();
+  });
+
   it('server Redo sends OPERATION_UNDO with the undo row id and reloads', async () => {
     route([
       { id: 'u1', kind: 'undo', payload: { targetKind: 'tab-delete' }, undone: false, undoneAt: null, createdAt: new Date().toISOString() },
