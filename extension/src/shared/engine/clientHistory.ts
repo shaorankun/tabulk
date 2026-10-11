@@ -68,6 +68,8 @@ export function resolveEntryTabs(
       tabIds.push(match.id);
       return { url: t.url, windowId: match.windowId };
     }
+    // -1 is a placeholder for a missing stored id; an id direction never acts on such a tab
+    // (found stays below tabs.length), so the placeholder is never handed to Chrome.
     tabIds.push(storedId ?? -1);
     return { url: t.url, windowId: t.windowId };
   });
