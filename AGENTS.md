@@ -16,6 +16,10 @@ final test counts). Those two files are written to be self-sufficient: quote the
 the project or writing a CV, and do not claim anything they do not record.
 
 ## General rules for agents editing code
+- **Reply to the user in Vietnamese.** Chat replies (explanations, summaries, questions and
+  check-ins) are written in Vietnamese. This applies only to the conversation; everything committed
+  to the repo — code, comments, test names, docs, plans and commit messages — stays English (see
+  the "All project content is written in English" rule below). (user decision 2026-10-11)
 - Conventional Commits — **message in English** (user decision 2026-09-27, see `a7e6e8c`)
 - Never change the API contract between packages (extension ↔ backend, backend ↔ ai-service)
   without updating both sides at the same time
