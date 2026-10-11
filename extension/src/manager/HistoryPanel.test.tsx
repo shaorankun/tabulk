@@ -5,7 +5,7 @@ import { send } from './service';
 import { toast } from '../shared/toast';
 import { HistoryPanel } from './HistoryPanel';
 import { translate } from '../shared/i18n/translate';
-import type { ClientHistory } from '../shared/types';
+import type { ClientHistoryListResult } from '../shared/types';
 
 const undoLabel = translate('vi', 'history.undo');
 const redoLabel = translate('vi', 'history.redo');
@@ -16,12 +16,12 @@ const rows = [
   { id: 'op3', kind: 'undo', payload: { targetKind: 'split' }, undone: false, undoneAt: null, createdAt: new Date().toISOString() },
 ];
 
-const emptyClient: ClientHistory = { entries: [], cursor: 0 };
+const emptyClient: ClientHistoryListResult = { entries: [], cursor: 0, found: {} };
 
 // The panel fetches both timelines, so a single queued response cannot describe the mount.
 // Route by message type: backend rows for OPERATIONS_LIST, the client stack for
 // CLIENT_HISTORY_LIST.
-function route(ops: unknown[], client: ClientHistory = emptyClient) {
+function route(ops: unknown[], client: ClientHistoryListResult = emptyClient) {
   (send as jest.Mock).mockImplementation((msg: { type: string }) => {
     if (msg.type === 'OPERATIONS_LIST') return Promise.resolve({ ok: true, data: ops });
     if (msg.type === 'CLIENT_HISTORY_LIST') return Promise.resolve({ ok: true, data: client });
@@ -114,6 +114,7 @@ describe('HistoryPanel', () => {
           { id: 'c2', kind: 'dedupe-close', tabIds: [2], tabs: [{ url: 'https://c2.com', windowId: 1 }], createdAt: 1000 },
         ],
         cursor: 2,
+        found: {},
       },
     );
     render(<HistoryPanel />);
@@ -129,6 +130,7 @@ describe('HistoryPanel', () => {
         { id: 'b', kind: 'dedupe-close', tabIds: [2], tabs: [{ url: 'https://b.com', windowId: 1 }], createdAt: 2000 },
       ],
       cursor: 1,
+      found: { a: 1, b: 1 },
     });
     render(<HistoryPanel />);
     await waitFor(() => expect(screen.getByText('https://a.com')).toBeInTheDocument());
@@ -141,6 +143,24 @@ describe('HistoryPanel', () => {
     expect(within(rowOf('https://b.com')).queryByRole('button', { name: undoLabel })).toBeNull();
   });
 
+  it('hides Undo on an unresolved id-direction edge but allows the url direction', async () => {
+    route([], {
+      entries: [
+        { id: 'a', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 1000 },
+        { id: 'b', kind: 'restore', tabIds: [2], tabs: [{ url: 'https://b.com', windowId: 1 }], createdAt: 2000 },
+      ],
+      cursor: 1,
+      found: { a: 0, b: 0 },
+    });
+    render(<HistoryPanel />);
+    await waitFor(() => expect(screen.getByText('https://a.com')).toBeInTheDocument());
+    const rowOf = (url: string) => screen.getByText(url).closest('li') as HTMLElement;
+    // 'a' is the cursor-1 row (Undo edge) for a `restore` undo, an id direction: unresolved -> no button.
+    // 'b' is the cursor row (Redo edge) for a `restore` redo, a url direction: allowed -> Redo shows.
+    expect(within(rowOf('https://a.com')).queryByRole('button')).toBeNull();
+    expect(within(rowOf('https://b.com')).getByRole('button', { name: redoLabel })).toBeInTheDocument();
+  });
+
   it('badges every undone client row, not only the redo target', async () => {
     // Three entries with the cursor at 1: indices 1 and 2 are at/after the cursor, so both
     // are undone even though only index 1 is the redo target. Index 0 is applied.
@@ -151,6 +171,7 @@ describe('HistoryPanel', () => {
         { id: 'c', kind: 'restore', tabIds: [3], tabs: [{ url: 'https://c.com', windowId: 1 }], createdAt: 3000 },
       ],
       cursor: 1,
+      found: { a: 1, b: 1 },
     });
     render(<HistoryPanel />);
     await waitFor(() => expect(screen.getByText('https://c.com')).toBeInTheDocument());
@@ -184,6 +205,7 @@ describe('HistoryPanel', () => {
           { id: 'c1', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://c1.com', windowId: 1 }], createdAt: 1000 },
         ],
         cursor: 1,
+        found: {},
       },
     );
     render(<HistoryPanel />);
@@ -196,6 +218,7 @@ describe('HistoryPanel', () => {
     route([], {
       entries: [{ id: 'a', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 1000 }],
       cursor: 1,
+      found: { a: 1 },
     });
     render(<HistoryPanel />);
     await waitFor(() => expect(screen.getByText('https://a.com')).toBeInTheDocument());
@@ -208,6 +231,7 @@ describe('HistoryPanel', () => {
     route([], {
       entries: [{ id: 'a', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 1000 }],
       cursor: 0,
+      found: {},
     });
     render(<HistoryPanel />);
     await waitFor(() => expect(screen.getByText('https://a.com')).toBeInTheDocument());

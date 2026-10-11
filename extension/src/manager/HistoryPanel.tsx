@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ClientHistory, ClientHistoryEntry, OperationRecord } from '../shared/types';
+import type { ClientHistoryEntry, ClientHistoryListResult, OperationRecord } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { errorMessage } from '../shared/i18n/errors';
 import { relativeTime } from '../shared/relativeTime';
 import { describeOperation, kindKey } from '../shared/history';
+import { canStep } from '../shared/engine/clientHistory';
 import { toast } from '../shared/toast';
 import { send } from './service';
 
@@ -30,7 +31,11 @@ type Row =
 export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
   const { t } = useI18n();
   const [ops, setOps] = useState<OperationRecord[]>([]);
-  const [clientHistory, setClientHistory] = useState<ClientHistory>({ entries: [], cursor: 0 });
+  const [clientHistory, setClientHistory] = useState<ClientHistoryListResult>({
+    entries: [],
+    cursor: 0,
+    found: {},
+  });
   const [state, setState] = useState<LoadState>('loading');
 
   const load = useCallback(() => {
@@ -42,11 +47,12 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
       .then(([opsRes, clientRes]) => {
         if (!opsRes.ok) return setState('error');
         setOps((opsRes.data as OperationRecord[]) ?? []);
-        setClientHistory(
-          clientRes.ok
-            ? ((clientRes.data as ClientHistory) ?? { entries: [], cursor: 0 })
-            : { entries: [], cursor: 0 },
-        );
+        const view = clientRes.ok ? (clientRes.data as ClientHistoryListResult) : null;
+        setClientHistory({
+          entries: view?.entries ?? [],
+          cursor: view?.cursor ?? 0,
+          found: view?.found ?? {},
+        });
         setState('ready');
       })
       .catch(() => setState('error'));
@@ -129,12 +135,12 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
                 {t('history.redo')}
               </button>
             )}
-            {!r.op && r.canUndo && (
+            {!r.op && r.canUndo && canStep(r.client, 'undo', clientHistory.found[r.client.id] ?? 0) && (
               <button type="button" className="history-undo" onClick={() => step({ type: 'CLIENT_UNDO' })}>
                 {t('history.undo')}
               </button>
             )}
-            {!r.op && r.canRedo && (
+            {!r.op && r.canRedo && canStep(r.client, 'redo', clientHistory.found[r.client.id] ?? 0) && (
               <button type="button" className="history-undo" onClick={() => step({ type: 'CLIENT_HISTORY_STEP', direction: 'redo' })}>
                 {t('history.redo')}
               </button>
