@@ -78,15 +78,15 @@ export const setClosedSince = async (m: Record<string, number>) => {
 };
 
 export const getClientHistory = async (): Promise<ClientHistory | null> => {
-  const v = (await chrome.storage.session.get('clientHistory')).clientHistory as
+  const v = (await chrome.storage.local.get('clientHistory')).clientHistory as
     | ClientHistory
     | undefined;
   return v && Array.isArray(v.entries) ? v : null;
 };
 
 export const setClientHistory = async (history: ClientHistory | null) => {
-  if (history === null) await chrome.storage.session.remove('clientHistory');
-  else await chrome.storage.session.set({ clientHistory: history });
+  if (history === null) await chrome.storage.local.remove('clientHistory');
+  else await chrome.storage.local.set({ clientHistory: history });
 };
 
 export function onSettingsChanged(listener: () => void): () => void {

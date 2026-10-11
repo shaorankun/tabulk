@@ -1204,9 +1204,12 @@ test('CLIENT_UNDO for stale-archive does NOT touch the session (Review Focus 4)'
   const res = await handleMessage({ type: 'CLIENT_UNDO' });
   expect(res).toEqual({ ok: true, data: { kind: 'stale-archive' } });
   expect((chrome.tabs as any).ungroup).toHaveBeenCalledWith([42]);
-  // stale-archive is the only kind that skips sessionTouchedAt, and the path writes nothing
-  // else to storage.local - so no local.set call at all is the strongest possible pin.
-  expect(chrome.storage.local.set).not.toHaveBeenCalled();
+  // stale-archive is the only kind that skips sessionTouchedAt. The store itself now lives in
+  // storage.local (P5f-D1), so the pin is the absence of the session marker, not the absence of
+  // every local write.
+  expect(chrome.storage.local.set).not.toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
 });
 
 test('CLIENT_UNDO at the start is a no-op failure', async () => {

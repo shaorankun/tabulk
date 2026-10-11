@@ -64,3 +64,16 @@ test('clientHistory: absent → null, set round-trips, set(null) clears', async 
   await setClientHistory(null);
   expect(await getClientHistory()).toBeNull();
 });
+
+test('clientHistory persists in storage.local, never storage.session (P5f-D1)', async () => {
+  (chrome.storage.local.set as jest.Mock).mockClear();
+  (chrome.storage.session.set as jest.Mock).mockClear();
+  const history = {
+    entries: [{ id: 'a', kind: 'restore' as const, tabIds: [1], tabs: [], createdAt: 5 }],
+    cursor: 1,
+  };
+  await setClientHistory(history);
+  expect(chrome.storage.local.set).toHaveBeenCalledWith({ clientHistory: history });
+  expect(chrome.storage.session.set).not.toHaveBeenCalled();
+  expect(await getClientHistory()).toEqual(history);
+});
