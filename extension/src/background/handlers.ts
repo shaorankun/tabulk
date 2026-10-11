@@ -7,7 +7,7 @@ import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
 import { applyClientAction, ChromeUndoAdapter } from '../shared/engine/clientUndo';
-import { pushClientEntry, newClientEntryId, stepClientHistory, replaceClientEntry, resolveEntryTabs } from '../shared/engine/clientHistory';
+import { pushClientEntry, newClientEntryId, stepClientHistory, replaceClientEntry, resolveEntryTabs, canStep } from '../shared/engine/clientHistory';
 import {
   runMaintenance,
   toLiveTab,
@@ -762,9 +762,18 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const history = (await getClientHistory()) ?? { entries: [], cursor: 0 };
         const { entry, next: moved } = stepClientHistory(history, direction);
         if (!entry) return { ok: false, error: 'undo-failed' };
+        let resolved = { entry, found: 0 };
+        try {
+          resolved = resolveEntryTabs(entry, await liveTabsSnapshot());
+        } catch {
+          resolved = { entry, found: 0 };
+        }
+        if (!canStep(resolved.entry, direction, resolved.found)) {
+          return { ok: false, error: 'undo-failed' };
+        }
         let next = moved;
         try {
-          const { createdIds } = await applyClientAction(clientUndoAdapter, entry, direction);
+          const { createdIds } = await applyClientAction(clientUndoAdapter, resolved.entry, direction);
           if (createdIds.length) {
             next = replaceClientEntry(next, { ...entry, tabIds: createdIds });
           }

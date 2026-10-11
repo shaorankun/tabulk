@@ -1181,6 +1181,8 @@ test('CLIENT_UNDO steps the cursor back, applies the inverse, and keeps the entr
     entries: [{ id: 'a', kind: 'dedupe-close', tabIds: [], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 }],
     cursor: 1,
   });
+  // The just-closed tab is not open, so resolution leaves the recorded windowId untouched.
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
   (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 99 } as any);
   const res = await handleMessage({ type: 'CLIENT_UNDO' });
   expect(res).toEqual({ ok: true, data: { kind: 'dedupe-close' } });
@@ -1198,6 +1200,7 @@ test('CLIENT_UNDO for stale-archive does NOT touch the session (Review Focus 4)'
     entries: [{ id: 'a', kind: 'stale-archive', tabIds: [42], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 }],
     cursor: 1,
   });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 42, url: 'https://x.com', windowId: 1 }]);
   (chrome.tabs as any).ungroup = (chrome.tabs as any).ungroup ?? jest.fn();
   (chrome.tabs as any).ungroup.mockClear().mockResolvedValue(undefined);
   (chrome.storage.local.set as jest.Mock).mockClear();
@@ -1221,12 +1224,42 @@ test('CLIENT_UNDO at the start is a no-op failure', async () => {
 
 test('CLIENT_UNDO keeps the history when the inverse throws', async () => {
   await setClientHistory({
-    entries: [{ id: 'a', kind: 'restore', tabIds: [5], tabs: [], createdAt: 1 }],
+    entries: [{ id: 'a', kind: 'restore', tabIds: [42], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 }],
     cursor: 1,
   });
-  (chrome.tabs.remove as jest.Mock).mockRejectedValueOnce(new Error('gone'));
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 42, url: 'https://x.com', windowId: 1 }]);
+  (chrome.tabs.remove as jest.Mock).mockClear().mockRejectedValueOnce(new Error('boom'));
   const res = await handleMessage({ type: 'CLIENT_UNDO' });
   expect(res).toEqual({ ok: false, error: 'undo-failed' });
+  expect((await getClientHistory())?.cursor).toBe(1);
+});
+
+test('CLIENT_UNDO reopens a close-to-save by url after a restart (headline)', async () => {
+  await setClientHistory({
+    entries: [
+      { id: 'a', kind: 'close-to-save', tabIds: [7], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 },
+    ],
+    cursor: 1,
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]); // the recorded id is gone after restart
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 99 } as any);
+  const res = await handleMessage({ type: 'CLIENT_UNDO' });
+  expect(res).toEqual({ ok: true, data: { kind: 'close-to-save' } });
+  expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 1, url: 'https://x.com' });
+});
+
+test('CLIENT_UNDO of an id direction with unresolved tabs is read-only (Review Focus 4)', async () => {
+  await setClientHistory({
+    entries: [
+      { id: 'a', kind: 'restore', tabIds: [7], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 },
+    ],
+    cursor: 1,
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  (chrome.tabs.remove as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'CLIENT_UNDO' });
+  expect(res).toEqual({ ok: false, error: 'undo-failed' });
+  expect(chrome.tabs.remove).not.toHaveBeenCalled();
   expect((await getClientHistory())?.cursor).toBe(1);
 });
 
