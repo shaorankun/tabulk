@@ -96,6 +96,7 @@ async function openManager(email: string, password: string) {
 const REMOVE = translate('vi', 'tab.removeAria'); // "Remove tab" in both locales
 const HISTORY_OPEN = translate('vi', 'history.openAria'); // default-locale name of the topbar clock button
 const UNDO = translate('vi', 'history.undo'); // default-locale label of both Undo affordances
+const REDO = translate('vi', 'history.redo'); // default-locale label of the server redo affordance
 const MAINTENANCE = translate('vi', 'maintenance.title'); // accessible name of the topbar wrench button
 
 test('removing a tab offers Undo and restores it', async () => {
@@ -372,6 +373,55 @@ test('redoes a reopened duplicate from the History panel', async () => {
       .toBe(true);
     await row.getByRole('button', { name: translate('vi', 'history.undo') }).click();
     await expect.poll(count, { timeout: 20_000 }).toBe(2);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await context.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+test('redoes a server undo from the History panel', async () => {
+  test.setTimeout(180_000);
+
+  const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const { email, password } = await seed(`undo_server_redo_${uid}@test.com`, 'Server redo', [
+    { title: 'Redo probe', url: 'https://example.com/server-redo-probe' },
+    { title: 'Redo keeper', url: 'https://example.com/server-redo-keeper' },
+  ]);
+
+  const { context, profileDir, manager, pageErrors } = await openManager(email, password);
+  try {
+    await expect(manager.locator('h1')).toHaveText('Server redo', { timeout: 15_000 });
+
+    const probeRow = manager.locator('[data-tab-id]', { hasText: 'Redo probe' });
+    await expect(probeRow).toBeVisible({ timeout: 15_000 });
+    await probeRow.getByRole('button', { name: REMOVE }).click();
+    await expect(manager.locator('[data-tab-id]', { hasText: 'Redo probe' })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+
+    await manager.getByRole('button', { name: HISTORY_OPEN }).click();
+    const panel = manager.getByRole('dialog');
+    await expect(panel).toBeVisible({ timeout: 10_000 });
+
+    // Undo the tab-delete: the row returns and the panel gains an `undo` row above it.
+    const deleteRow = panel.locator('.history-row', { hasText: 'Redo probe' });
+    await expect(deleteRow.locator('.history-undo')).toHaveText(UNDO);
+    await deleteRow.locator('.history-undo').click();
+    await expect(manager.locator('[data-tab-id]', { hasText: 'Redo probe' })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // The `undo` row is the server redo target (P5e-D1): clicking Redo re-applies the delete.
+    const undoRow = panel.locator('.history-row', {
+      hasText: translate('vi', 'history.undoDesc', { kind: translate('vi', 'history.kind.tabDelete') }),
+    });
+    await expect(undoRow.locator('.history-undo')).toHaveText(REDO);
+    await undoRow.locator('.history-undo').click();
+    await expect(manager.locator('[data-tab-id]', { hasText: 'Redo probe' })).toHaveCount(0, {
+      timeout: 15_000,
+    });
 
     expect(pageErrors).toEqual([]);
   } finally {

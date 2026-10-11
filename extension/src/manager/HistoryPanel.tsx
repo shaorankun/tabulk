@@ -124,6 +124,11 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
                 {t('history.undo')}
               </button>
             )}
+            {r.op && r.op.kind === 'undo' && !r.op.undone && (
+              <button type="button" className="history-undo" onClick={() => backendUndo(r.op.id)}>
+                {t('history.redo')}
+              </button>
+            )}
             {!r.op && r.canUndo && (
               <button type="button" className="history-undo" onClick={() => step({ type: 'CLIENT_UNDO' })}>
                 {t('history.undo')}

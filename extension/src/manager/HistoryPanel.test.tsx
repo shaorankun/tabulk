@@ -217,4 +217,35 @@ describe('HistoryPanel', () => {
       expect(send).toHaveBeenCalledWith({ type: 'CLIENT_HISTORY_STEP', direction: 'redo' }),
     );
   });
+
+  it('offers Redo on a not-undone server undo row, not on a done one (P5e-D1)', async () => {
+    // An `undo` row is itself invertible at the backend (the toggle), so exposing redo means
+    // a Redo button here. A row already marked undone has nothing left to step.
+    route([
+      { id: 'u1', kind: 'undo', payload: { targetKind: 'tab-delete' }, undone: false, undoneAt: null, createdAt: new Date(2000).toISOString() },
+      { id: 'u2', kind: 'undo', payload: { targetKind: 'split' }, undone: true, undoneAt: new Date().toISOString(), createdAt: new Date(1000).toISOString() },
+    ]);
+    render(<HistoryPanel />);
+    const okRow = await screen.findByText(
+      translate('vi', 'history.undoDesc', { kind: translate('vi', 'history.kind.tabDelete') }),
+    );
+    const doneRow = screen.getByText(
+      translate('vi', 'history.undoDesc', { kind: translate('vi', 'history.kind.split') }),
+    );
+    expect(within(okRow.closest('li') as HTMLElement).getByRole('button', { name: redoLabel })).toBeInTheDocument();
+    expect(within(doneRow.closest('li') as HTMLElement).queryByRole('button')).toBeNull();
+  });
+
+  it('server Redo sends OPERATION_UNDO with the undo row id and reloads', async () => {
+    route([
+      { id: 'u1', kind: 'undo', payload: { targetKind: 'tab-delete' }, undone: false, undoneAt: null, createdAt: new Date().toISOString() },
+    ]);
+    render(<HistoryPanel />);
+    await waitFor(() => expect(screen.getByRole('button', { name: redoLabel })).toBeInTheDocument());
+    (send as jest.Mock).mockClear();
+    (send as jest.Mock).mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: true, data: [] });
+    fireEvent.click(screen.getByRole('button', { name: redoLabel }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'OPERATION_UNDO', id: 'u1' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'OPERATIONS_LIST', limit: 20 }));
+  });
 });
