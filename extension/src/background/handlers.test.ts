@@ -1181,6 +1181,7 @@ test('CLIENT_UNDO steps the cursor back, applies the inverse, and keeps the entr
     entries: [{ id: 'a', kind: 'dedupe-close', tabIds: [], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 }],
     cursor: 1,
   });
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 99 } as any);
   const res = await handleMessage({ type: 'CLIENT_UNDO' });
   expect(res).toEqual({ ok: true, data: { kind: 'dedupe-close' } });
   expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 1, url: 'https://x.com' });
@@ -1203,15 +1204,16 @@ test('CLIENT_UNDO for stale-archive does NOT touch the session (Review Focus 4)'
   const res = await handleMessage({ type: 'CLIENT_UNDO' });
   expect(res).toEqual({ ok: true, data: { kind: 'stale-archive' } });
   expect((chrome.tabs as any).ungroup).toHaveBeenCalledWith([42]);
-  expect(chrome.storage.local.set).not.toHaveBeenCalledWith(
-    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
-  );
+  // stale-archive is the only kind that skips sessionTouchedAt, and the path writes nothing
+  // else to storage.local - so no local.set call at all is the strongest possible pin.
+  expect(chrome.storage.local.set).not.toHaveBeenCalled();
 });
 
 test('CLIENT_UNDO at the start is a no-op failure', async () => {
   await setClientHistory({ entries: [], cursor: 0 });
   const res = await handleMessage({ type: 'CLIENT_UNDO' });
   expect(res).toEqual({ ok: false, error: 'undo-failed' });
+  expect(await getClientHistory()).toEqual({ entries: [], cursor: 0 });
 });
 
 test('CLIENT_UNDO keeps the history when the inverse throws', async () => {
