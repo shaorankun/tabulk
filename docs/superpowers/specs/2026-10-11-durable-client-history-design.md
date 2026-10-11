@@ -82,13 +82,17 @@ cap stays 20 so the durable store cannot grow without bound; no age-based prunin
 
 ### P5f-D2 — Reconciliation is verify-then-repair by `(id, url)`, then `url`; no boot marker
 
-A pure `resolveEntryTabs(entry, liveTabs)` (`LiveTab = { id: number; url: string; windowId: number }`):
+A pure `resolveEntryTabs(entry, liveTabs, fallbackWindowId)`
+(`LiveTab = { id: number; url: string; windowId: number }`) returns a repaired copy of the entry plus a
+`found` count:
 
-1. For each recorded tab `i`, keep `entry.tabIds[i]` **only if** some live tab has that exact `id` **and**
-   the same `url` (the pair check defeats id reuse).
-2. Otherwise match a live tab by `url === entry.tabs[i].url` (first unmatched match wins).
-3. Return `{ tabIds, windows, found }`, where `found` is how many of the entry's `tabs` were matched and
-   `windows` is the matched `windowId` per tab (used by D6).
+1. For each recorded tab `i`, use `entry.tabIds[i]` **only if** some (unused) live tab has that exact `id`
+   **and** the same `url` (the pair check defeats id reuse).
+2. Otherwise match a live tab by `url === entry.tabs[i].url` (first unused match wins).
+3. The repaired `tabIds` keeps index alignment with `tabs` (length always equals `tabs.length`); the
+   repaired `tabs` carry the matched live `windowId` (D6). `found` is how many of the entry's tabs were
+   matched. A tab matched by pair keeps its stored id; a tab matched by URL takes the matched id; an
+   unmatched tab keeps the stored id (harmless — an id direction never acts when `found < tabs.length`).
 
 There is **no** session/boot marker. Within a session the stored ids pass step 1 and are used as-is, so
 behaviour is identical to round C (no URL matching, no duplicate-URL risk). After a restart the ids fail
@@ -130,15 +134,17 @@ it is the single place the invariant "no stale id reaches the engine" is enforce
 
 ### P5f-D6 — `windowId` is repaired on reopen
 
-`resolveEntryTabs` also returns the live `windowId` for each matched tab. When a URL direction reopens a tab,
-the adapter uses a **live** window id (the matched tab's window, or the entry's recorded window if it still
-exists); if neither is live it **omits** `windowId` so `chrome.tabs.create` opens in the current window.
-`ChromeUndoAdapter.create`'s option becomes `{ windowId?: number; url: string }`.
+`resolveEntryTabs` also returns the live `windowId` for each recorded tab. For a matched tab it is the
+matched live tab's window. For an unmatched tab it is the recorded `windowId` when a live window still has
+that id, else `fallbackWindowId` — the id of the current (last-focused) window, read by the handler via
+`chrome.windows.getCurrent()` and falling back to the first live tab's window. `ChromeUndoAdapter.create`
+keeps its `{ windowId: number; url: string }` shape.
 
 **Reason:** window ids are session-scoped exactly like tab ids; `chrome.tabs.create({ windowId })` rejects a
-dead id, so a durable reopen would otherwise fail for a reason unrelated to the tabs themselves. Omitting the
-id is the documented way to let Chrome pick the current window, and avoids depending on the
-`WINDOW_ID_CURRENT` sentinel's `tabs.create` semantics.
+dead id, so a durable reopen would otherwise fail for a reason unrelated to the tabs themselves. Repairing to
+a live window id keeps the adapter signature unchanged and the engine pure; the current window is the natural
+home for a reopened tab. (`stale-archive` redo regroups by the repaired window, so it also never passes a
+dead id.)
 
 ### P5f-D7 — Repairs are never persisted
 
@@ -176,7 +182,8 @@ export function needsLiveIds(kind: ClientActionKind, direction: Direction): bool
 export function resolveEntryTabs(
   entry: ClientHistoryEntry,
   liveTabs: LiveTab[],
-): { tabIds: number[]; windows: number[]; found: number }
+  fallbackWindowId: number,
+): { entry: ClientHistoryEntry; found: number }
 export function canStep(entry: ClientHistoryEntry, direction: Direction, found: number): boolean
 ```
 
@@ -184,10 +191,11 @@ export function canStep(entry: ClientHistoryEntry, direction: Direction, found: 
 
 ## Data flow
 
-- **Read:** `CLIENT_HISTORY_LIST` → `getClientHistory()` → `chrome.tabs.query({})` → for each entry
-  `resolveEntryTabs` → return `{ entries (repaired), cursor, found }`.
+- **Read:** `CLIENT_HISTORY_LIST` → `getClientHistory()` → `chrome.tabs.query({})` →
+  `chrome.windows.getCurrent()` → for each entry `resolveEntryTabs` → return
+  `{ entries (repaired), cursor, found }`.
 - **Step:** `CLIENT_UNDO` / `CLIENT_HISTORY_STEP` → `stepClientHistory` picks the edge entry →
-  `resolveEntryTabs` → gate on `canStep` → `applyClientAction` (with repaired ids and windows) →
+  `resolveEntryTabs` → gate on `canStep` → `applyClientAction` (with the repaired entry) →
   `replaceClientEntry(tabIds = createdIds)` → `setClientHistory` → `sessionTouchedAt` for all kinds except
   `stale-archive` (P5c-C2 / P5d-D7).
 - **Write sites:** unchanged; `appendClientAction` now writes to `storage.local` via the moved helpers.
@@ -223,8 +231,8 @@ export function canStep(entry: ClientHistoryEntry, direction: Direction, found: 
 - `extension/src/shared/types.ts` — `LiveTab`, `ClientHistoryListResult`.
 - `extension/src/shared/storage.ts` — `session` → `local` for `clientHistory`.
 - `extension/src/shared/engine/clientHistory.ts` — `needsLiveIds`, `resolveEntryTabs`, `canStep`.
-- `extension/src/background/handlers.ts` — resolve in the three client handlers; the adapter's reopen
-  window repair.
+- `extension/src/background/handlers.ts` — resolve in the three client handlers; a `liveTabs` +
+  `fallbackWindowId` helper.
 - `extension/src/manager/HistoryPanel.tsx` — consume the view's `found`, gate the buttons.
 - Tests for each, plus the restart E2E.
 - `docs/decisions.md` (P5f-D* + P5f-S1) and the root `AGENTS.md` history block.
