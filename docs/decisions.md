@@ -308,3 +308,9 @@ Deferred from this round, recorded here because the round's rule was no locking 
 | P5d-D9 | **The client history is session-scoped and dies with the browser; it is not merged with the durable backend log** | A direct consequence of P5d-D1, recorded so the empty client section after a restart is not read as a bug |
 | P5d-S1 | **Supersedes P5c-D1 (one slot) and P5c-D6 (no redo, no history) for the client actions**; every other round-B decision (the toast helper, the `stale-archive` no-`sessionTouchedAt` rule, each surface's own toast) stands | Round C is exactly the two deferrals round B named; nothing else about the client actions changed |
 
+## P5 Phase 2 - Server-side redo in the panel (2026-10-11)
+
+| ID | Decision | Reason |
+|---|---|---|
+| P5e-D1 | **The History panel offers Redo on a backend `undo` row that is not itself undone** (a redo sends the same `OPERATION_UNDO` with that undo row's id); a forward `tab-delete`/`split` row keeps its one-way Undo and stays read-only once undone; supersedes P5b-D3's "all `undo` rows are read-only" | The backend toggle (P5-D6) already redoes when an `undo` row is undone, so exposing it needs no backend change — the row the user redoes IS the `undo` row the backend logged. Redo goes through that undo row, never back through the owner, because undoing an already-undone forward row is the 409 path |
+
