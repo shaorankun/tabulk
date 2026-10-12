@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConflictException } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bull';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { OperationsService } from './operations.service.js';
@@ -10,7 +11,8 @@ describe('OperationsService', () => {
   const mockTx = {
     operationLog: { create: vi.fn(), updateMany: vi.fn() },
     tab: { create: vi.fn(), updateMany: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
-    group: { create: vi.fn(), delete: vi.fn(), findUnique: vi.fn() },
+    group: { create: vi.fn(), delete: vi.fn(), findUnique: vi.fn(), deleteMany: vi.fn() },
+    session: { create: vi.fn(), deleteMany: vi.fn() },
   };
 
   const mockPrisma = {
@@ -29,7 +31,7 @@ describe('OperationsService', () => {
     ),
   };
 
-  const embedQueue = { add: vi.fn() };
+  const embedQueue = { add: vi.fn(), addBulk: vi.fn() };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -505,6 +507,182 @@ describe('OperationsService', () => {
         },
       });
       expect(result).toMatchObject({ ok: true, kind: 'split' });
+    });
+  });
+
+  describe('undo group-delete & redo', () => {
+    const groupPayload = {
+      groupId: 'g1',
+      sessionId: 's1',
+      groupName: 'G1',
+      groupCreatedAt: '2026-10-01T00:00:00.000Z',
+      tabs: [
+        {
+          id: 't1',
+          title: 'A',
+          url: 'https://a.example.com',
+          favIconUrl: null,
+          lastAccessedAt: null,
+          accessCount: 0,
+          createdAt: '2026-10-01T00:00:00.000Z',
+        },
+      ],
+    };
+    const groupDeleteOp = {
+      id: 'op1',
+      userId: 'u1',
+      kind: 'group-delete',
+      undone: false,
+      undoneAt: null as Date | null,
+      createdAt: new Date(),
+      payload: groupPayload,
+    };
+
+    beforeEach(() => {
+      mockPrisma.operationLog.findUnique.mockResolvedValue(groupDeleteOp as any);
+      mockPrisma.session.findUnique.mockResolvedValue({ id: 's1' });
+      mockTx.operationLog.updateMany.mockResolvedValue({ count: 1 });
+      mockTx.operationLog.create.mockResolvedValue({ id: 'undo1', kind: 'undo' });
+      mockTx.group.create.mockResolvedValue({ id: 'g1', name: 'G1' });
+      mockTx.tab.create.mockResolvedValue({ id: 't1' });
+      mockTx.group.deleteMany.mockResolvedValue({ count: 1 });
+    });
+
+    it('recreates the group and its tabs and re-enqueues embeds', async () => {
+      const res = await service.undo('op1', 'u1');
+
+      expect(res).toMatchObject({ ok: true, kind: 'group-delete', undoneOperationId: 'op1' });
+      expect(mockPrisma.session.findUnique).toHaveBeenCalledWith({ where: { id: 's1' } });
+      expect(mockTx.group.deleteMany).not.toHaveBeenCalled();
+      expect(mockTx.group.create).toHaveBeenCalledWith({
+        data: {
+          id: 'g1',
+          name: 'G1',
+          sessionId: 's1',
+          createdAt: new Date('2026-10-01T00:00:00.000Z'),
+        },
+      });
+      expect(mockTx.tab.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ id: 't1', groupId: 'g1', url: 'https://a.example.com' }),
+      });
+      expect(embedQueue.addBulk).toHaveBeenCalledWith([
+        { name: 'embed', data: { tabId: 't1', title: 'A', url: 'https://a.example.com' } },
+      ]);
+    });
+
+    it('409s when the parent session is gone and writes nothing', async () => {
+      mockPrisma.session.findUnique.mockResolvedValue(null);
+
+      await expect(service.undo('op1', 'u1')).rejects.toBeInstanceOf(ConflictException);
+      expect(mockTx.operationLog.updateMany).not.toHaveBeenCalled();
+      expect(mockTx.group.create).not.toHaveBeenCalled();
+      expect(embedQueue.addBulk).not.toHaveBeenCalled();
+    });
+
+    it('redo cascade-deletes the restored group again', async () => {
+      mockPrisma.operationLog.findUnique.mockResolvedValue({
+        ...groupDeleteOp,
+        id: 'undo1',
+        kind: 'undo',
+        payload: {
+          targetOperationId: 'op1',
+          targetKind: 'group-delete',
+          redoPayload: groupPayload,
+          direction: 'inverse',
+        },
+      } as any);
+
+      const res = await service.undo('undo1', 'u1');
+
+      expect(mockTx.group.deleteMany).toHaveBeenCalledTimes(1);
+      expect(mockTx.group.deleteMany).toHaveBeenCalledWith({ where: { id: 'g1' } });
+      expect(mockTx.group.create).not.toHaveBeenCalled();
+      expect(res).toMatchObject({ ok: true, kind: 'group-delete' });
+    });
+  });
+
+  describe('undo session-delete & redo', () => {
+    const tab = {
+      id: 't1',
+      title: 'A',
+      url: 'https://a.example.com',
+      favIconUrl: null,
+      lastAccessedAt: null,
+      accessCount: 0,
+      createdAt: '2026-10-01T00:00:00.000Z',
+    };
+    const sessionPayload = {
+      sessionId: 's1',
+      sessionName: 'S1',
+      sessionCreatedAt: '2026-10-01T00:00:00.000Z',
+      groups: [{ id: 'g1', name: 'G1', createdAt: '2026-10-01T00:00:00.000Z', tabs: [tab] }],
+    };
+    const sessionDeleteOp = {
+      id: 'op1',
+      userId: 'u1',
+      kind: 'session-delete',
+      undone: false,
+      undoneAt: null as Date | null,
+      createdAt: new Date(),
+      payload: sessionPayload,
+    };
+
+    beforeEach(() => {
+      mockPrisma.operationLog.findUnique.mockResolvedValue(sessionDeleteOp as any);
+      mockTx.operationLog.updateMany.mockResolvedValue({ count: 1 });
+      mockTx.operationLog.create.mockResolvedValue({ id: 'undo1', kind: 'undo' });
+      mockTx.session.create.mockResolvedValue({ id: 's1', name: 'S1' });
+      mockTx.group.create.mockResolvedValue({ id: 'g1', name: 'G1' });
+      mockTx.tab.create.mockResolvedValue({ id: 't1' });
+      mockTx.session.deleteMany.mockResolvedValue({ count: 1 });
+    });
+
+    it('recreates the session, groups and tabs and re-enqueues embeds', async () => {
+      const res = await service.undo('op1', 'u1');
+
+      expect(res).toMatchObject({ ok: true, kind: 'session-delete', undoneOperationId: 'op1' });
+      expect(mockTx.session.create).toHaveBeenCalledWith({
+        data: {
+          id: 's1',
+          name: 'S1',
+          userId: 'u1',
+          createdAt: new Date('2026-10-01T00:00:00.000Z'),
+        },
+      });
+      expect(mockTx.group.create).toHaveBeenCalledWith({
+        data: {
+          id: 'g1',
+          name: 'G1',
+          sessionId: 's1',
+          createdAt: new Date('2026-10-01T00:00:00.000Z'),
+        },
+      });
+      expect(mockTx.tab.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ id: 't1', groupId: 'g1', url: 'https://a.example.com' }),
+      });
+      expect(embedQueue.addBulk).toHaveBeenCalledWith([
+        { name: 'embed', data: { tabId: 't1', title: 'A', url: 'https://a.example.com' } },
+      ]);
+    });
+
+    it('redo cascade-deletes the restored session', async () => {
+      mockPrisma.operationLog.findUnique.mockResolvedValue({
+        ...sessionDeleteOp,
+        id: 'undo1',
+        kind: 'undo',
+        payload: {
+          targetOperationId: 'op1',
+          targetKind: 'session-delete',
+          redoPayload: sessionPayload,
+          direction: 'inverse',
+        },
+      } as any);
+
+      const res = await service.undo('undo1', 'u1');
+
+      expect(mockTx.session.deleteMany).toHaveBeenCalledWith({ where: { id: 's1' } });
+      expect(mockTx.session.create).not.toHaveBeenCalled();
+      expect(res).toMatchObject({ ok: true, kind: 'session-delete' });
     });
   });
 });

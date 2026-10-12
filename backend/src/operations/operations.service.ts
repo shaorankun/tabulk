@@ -50,8 +50,8 @@ type SplitPayload = {
 
 type UndoPayload = {
   targetOperationId: string;
-  targetKind: 'tab-delete' | 'split';
-  redoPayload: TabDeletePayload | SplitPayload;
+  targetKind: 'tab-delete' | 'split' | 'group-delete' | 'session-delete';
+  redoPayload: TabDeletePayload | SplitPayload | GroupDeletePayload | SessionDeletePayload;
   direction: 'forward' | 'inverse';
 };
 
@@ -98,7 +98,12 @@ export class OperationsService {
     if (!op) throw new NotFoundException('Operation not found');
     if (op.userId !== userId) throw new ForbiddenException();
 
-    if (op.kind === 'tab-delete' || op.kind === 'split') {
+    if (
+      op.kind === 'tab-delete' ||
+      op.kind === 'split' ||
+      op.kind === 'group-delete' ||
+      op.kind === 'session-delete'
+    ) {
       // A forward row is undone by applying the inverse of the mutation it owns.
       return this.applyInverse(op.id, op.kind, op.payload, userId);
     }
@@ -119,7 +124,7 @@ export class OperationsService {
   // Logs the undo row with direction 'inverse' (P5-D6).
   private async applyInverse(
     id: string,
-    kind: 'tab-delete' | 'split',
+    kind: 'tab-delete' | 'split' | 'group-delete' | 'session-delete',
     payload: Prisma.JsonValue,
     userId: string,
   ) {
@@ -178,6 +183,98 @@ export class OperationsService {
       return { ok: true, undoneOperationId: id, undoOperationId: result.undoOp.id, kind: 'tab-delete' };
     }
 
+    if (kind === 'group-delete') {
+      const p = payload as GroupDeletePayload;
+      // Pre-transaction parent check (P5g-D4): restoring into a deleted session
+      // would violate the FK, so refuse before any write happens. Mirrors the
+      // tab-delete "parent session was deleted" 409 (P5-D8).
+      const session = await this.prisma.session.findUnique({ where: { id: p.sessionId } });
+      if (!session) {
+        throw new ConflictException('Cannot restore group: its session no longer exists');
+      }
+
+      const { undoOp } = await this.prisma.$transaction(async (tx) => {
+        const guard = await tx.operationLog.updateMany({
+          where: { id, undone: false },
+          data: { undone: true, undoneAt: new Date() },
+        });
+        if (guard.count === 0) {
+          throw new ConflictException('Operation has already been undone');
+        }
+
+        await tx.group.create({
+          data: {
+            id: p.groupId,
+            name: p.groupName,
+            sessionId: p.sessionId,
+            createdAt: new Date(p.groupCreatedAt),
+          },
+        });
+        for (const t of p.tabs) {
+          await tx.tab.create({ data: this.tabCreateData(t, p.groupId) });
+        }
+
+        return {
+          undoOp: await tx.operationLog.create({
+            data: { userId, kind: 'undo', payload: this.undoPayload(id, kind, payload, 'inverse') },
+          }),
+        };
+      });
+
+      // Fire and forget, after commit — one embed job per restored tab (P5g-D5).
+      await this.enqueueEmbeds(p.tabs);
+
+      return { ok: true, undoneOperationId: id, undoOperationId: undoOp.id, kind: 'group-delete' };
+    }
+
+    if (kind === 'session-delete') {
+      const p = payload as SessionDeletePayload;
+      // No parent check (P5g-D4): a session's parent is the User, and the log row
+      // cascades away with a deleted user, so the owner always exists here.
+      const { undoOp } = await this.prisma.$transaction(async (tx) => {
+        const guard = await tx.operationLog.updateMany({
+          where: { id, undone: false },
+          data: { undone: true, undoneAt: new Date() },
+        });
+        if (guard.count === 0) {
+          throw new ConflictException('Operation has already been undone');
+        }
+
+        // Insertion order matters: session, then each group, then each group's tabs.
+        await tx.session.create({
+          data: {
+            id: p.sessionId,
+            name: p.sessionName,
+            userId,
+            createdAt: new Date(p.sessionCreatedAt),
+          },
+        });
+        for (const g of p.groups) {
+          await tx.group.create({
+            data: {
+              id: g.id,
+              name: g.name,
+              sessionId: p.sessionId,
+              createdAt: new Date(g.createdAt),
+            },
+          });
+          for (const t of g.tabs) {
+            await tx.tab.create({ data: this.tabCreateData(t, g.id) });
+          }
+        }
+
+        return {
+          undoOp: await tx.operationLog.create({
+            data: { userId, kind: 'undo', payload: this.undoPayload(id, kind, payload, 'inverse') },
+          }),
+        };
+      });
+
+      await this.enqueueEmbeds(p.groups.flatMap((g) => g.tabs));
+
+      return { ok: true, undoneOperationId: id, undoOperationId: undoOp.id, kind: 'session-delete' };
+    }
+
     const p = payload as SplitPayload;
     const result = await this.prisma.$transaction(async (tx) => {
       const guard = await tx.operationLog.updateMany({
@@ -223,7 +320,7 @@ export class OperationsService {
   // Logs the undo row with direction 'forward'.
   private async applyForward(
     id: string,
-    kind: 'tab-delete' | 'split',
+    kind: 'tab-delete' | 'split' | 'group-delete' | 'session-delete',
     payload: Prisma.JsonValue,
     userId: string,
   ) {
@@ -239,6 +336,14 @@ export class OperationsService {
       if (kind === 'tab-delete') {
         const p = payload as TabDeletePayload;
         await tx.tab.deleteMany({ where: { id: p.tabId } }); // best-effort: the tab may be gone
+      } else if (kind === 'group-delete') {
+        // Best-effort cascade re-delete (P5g-D6): the group may already be gone.
+        const p = payload as GroupDeletePayload;
+        await tx.group.deleteMany({ where: { id: p.groupId } });
+      } else if (kind === 'session-delete') {
+        // Best-effort cascade re-delete (P5g-D6): the session may already be gone.
+        const p = payload as SessionDeletePayload;
+        await tx.session.deleteMany({ where: { id: p.sessionId } });
       } else {
         const p = payload as SplitPayload;
         const originalGroup = await tx.group.findUnique({ where: { id: p.originalGroupId } });
@@ -268,6 +373,31 @@ export class OperationsService {
     // The response kind reports the owner kind (tab-delete/split), not 'undo',
     // so the client sees what mutation actually re-ran.
     return { ok: true, undoneOperationId: id, undoOperationId: result.undoOp.id, kind };
+  }
+
+  // Maps a snapshot tab to the create data used by the group/session restore
+  // branches. The id and createdAt are preserved (P5g-D3/D7).
+  private tabCreateData(t: TabSnapshot, groupId: string) {
+    return {
+      id: t.id,
+      title: t.title,
+      url: t.url,
+      favIconUrl: t.favIconUrl,
+      groupId,
+      lastAccessedAt: t.lastAccessedAt ? new Date(t.lastAccessedAt) : null,
+      accessCount: t.accessCount,
+      createdAt: new Date(t.createdAt),
+    };
+  }
+
+  // Re-enqueues embedding for restored tabs after commit, since the vectors were
+  // lost with the cascade. Bulk because a restored group/session can carry many
+  // tabs (P5g-D5).
+  private async enqueueEmbeds(tabs: TabSnapshot[]) {
+    if (tabs.length === 0) return;
+    await this.embedQueue.addBulk(
+      tabs.map((t) => ({ name: 'embed', data: { tabId: t.id, title: t.title, url: t.url } })),
+    );
   }
 
   private async resolveTabRestoreTarget(
