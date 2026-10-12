@@ -34,6 +34,13 @@ export type GroupDeletePayload = {
   tabs: TabSnapshot[];
 };
 
+export type SessionDeletePayload = {
+  sessionId: string;
+  sessionName: string;
+  sessionCreatedAt: string;
+  groups: { id: string; name: string; createdAt: string; tabs: TabSnapshot[] }[];
+};
+
 type SplitPayload = {
   originalGroupId: string;
   sessionId: string;

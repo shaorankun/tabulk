@@ -4,10 +4,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  OperationsService,
+  SessionDeletePayload,
+} from '../operations/operations.service.js';
 
 @Injectable()
 export class SessionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly operations: OperationsService,
+  ) {}
 
   async findAll(userId: string) {
     const rows = await this.prisma.session.findMany({
@@ -44,8 +51,39 @@ export class SessionsService {
   }
 
   async remove(id: string, userId: string) {
-    await this.findOne(id, userId); // ownership check, throws 403/404 if it does not match
-    await this.prisma.session.delete({ where: { id } });
+    await this.prisma.$transaction(async (tx) => {
+      const session = await tx.session.findUnique({
+        where: { id },
+        include: { groups: { include: { tabs: true } } },
+      });
+      if (!session) throw new NotFoundException('Session not found');
+      if (session.userId !== userId) throw new ForbiddenException();
+
+      await tx.session.delete({ where: { id } });
+      await this.operations.log(tx, {
+        userId,
+        kind: 'session-delete',
+        payload: {
+          sessionId: session.id,
+          sessionName: session.name,
+          sessionCreatedAt: session.createdAt.toISOString(),
+          groups: session.groups.map((g) => ({
+            id: g.id,
+            name: g.name,
+            createdAt: g.createdAt.toISOString(),
+            tabs: g.tabs.map((t) => ({
+              id: t.id,
+              title: t.title,
+              url: t.url,
+              favIconUrl: t.favIconUrl,
+              lastAccessedAt: t.lastAccessedAt ? t.lastAccessedAt.toISOString() : null,
+              accessCount: t.accessCount,
+              createdAt: t.createdAt.toISOString(),
+            })),
+          })),
+        } satisfies SessionDeletePayload,
+      });
+    });
   }
 
   async update(id: string, userId: string, name: string) {
