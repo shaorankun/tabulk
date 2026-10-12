@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { of, throwError } from 'rxjs';
@@ -31,7 +32,7 @@ describe('GroupsService.split', () => {
   // created through `this.prisma` instead of `tx` is exactly the regression
   // the transaction test exists to catch, and a collapsed mock cannot see it.
   const tx = {
-    group: { findUnique: vi.fn(), create: vi.fn(), count: vi.fn() },
+    group: { findUnique: vi.fn(), create: vi.fn(), count: vi.fn(), delete: vi.fn() },
     tab: { update: vi.fn(), findMany: vi.fn() },
   };
 
@@ -345,5 +346,79 @@ describe('GroupsService.split', () => {
         }),
       }),
     );
+  });
+
+  describe('GroupsService.remove', () => {
+    it('logs group-delete with the full tab snapshot inside the transaction', async () => {
+      const group = {
+        id: 'g1',
+        name: 'G1',
+        sessionId: 's1',
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
+        session: { id: 's1', userId: 'u1' },
+        tabs: [
+          {
+            id: 't1',
+            title: 'A',
+            url: 'https://a.example.com',
+            favIconUrl: null,
+            lastAccessedAt: null,
+            accessCount: 0,
+            createdAt: new Date('2026-10-01T00:00:00.000Z'),
+          },
+        ],
+      };
+      tx.group.findUnique.mockResolvedValue(group);
+      tx.group.delete.mockResolvedValue({});
+
+      await service.remove('g1', 'u1');
+
+      expect(tx.group.delete).toHaveBeenCalledWith({ where: { id: 'g1' } });
+      expect(operations.log).toHaveBeenCalledWith(
+        tx,
+        expect.objectContaining({
+          userId: 'u1',
+          kind: 'group-delete',
+          payload: {
+            groupId: 'g1',
+            sessionId: 's1',
+            groupName: 'G1',
+            groupCreatedAt: '2026-10-01T00:00:00.000Z',
+            tabs: [
+              {
+                id: 't1',
+                title: 'A',
+                url: 'https://a.example.com',
+                favIconUrl: null,
+                lastAccessedAt: null,
+                accessCount: 0,
+                createdAt: '2026-10-01T00:00:00.000Z',
+              },
+            ],
+          },
+        }),
+      );
+    });
+
+    it('throws 404 when the group does not exist', async () => {
+      tx.group.findUnique.mockResolvedValue(null);
+      await expect(service.remove('g1', 'u1')).rejects.toThrow(NotFoundException);
+      expect(tx.group.delete).not.toHaveBeenCalled();
+    });
+
+    it('throws 403 when the caller does not own the session', async () => {
+      tx.group.findUnique.mockResolvedValue({
+        id: 'g1',
+        name: 'G1',
+        sessionId: 's1',
+        createdAt: new Date(),
+        session: { id: 's1', userId: 'someone-else' },
+        tabs: [],
+      });
+
+      await expect(service.remove('g1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
+      expect(tx.group.delete).not.toHaveBeenCalled();
+      expect(operations.log).not.toHaveBeenCalled();
+    });
   });
 });

@@ -6,10 +6,15 @@ import {
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
+import { Tab } from '@prisma/client';
 import { firstValueFrom } from 'rxjs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SessionsService } from '../sessions/sessions.service.js';
-import { OperationsService } from '../operations/operations.service.js';
+import {
+  GroupDeletePayload,
+  OperationsService,
+  TabSnapshot,
+} from '../operations/operations.service.js';
 
 @Injectable()
 export class GroupsService {
@@ -37,13 +42,39 @@ export class GroupsService {
   }
 
   async remove(id: string, userId: string) {
-    const group = await this.prisma.group.findUnique({
-      where: { id },
-      include: { session: true },
+    await this.prisma.$transaction(async (tx) => {
+      const group = await tx.group.findUnique({
+        where: { id },
+        include: { session: true, tabs: true },
+      });
+      if (!group) throw new NotFoundException('Group not found');
+      if (group.session.userId !== userId) throw new ForbiddenException();
+
+      await tx.group.delete({ where: { id } });
+      await this.operations.log(tx, {
+        userId,
+        kind: 'group-delete',
+        payload: {
+          groupId: group.id,
+          sessionId: group.sessionId,
+          groupName: group.name,
+          groupCreatedAt: group.createdAt.toISOString(),
+          tabs: group.tabs.map((t) => this.snapshotTab(t)),
+        } satisfies GroupDeletePayload,
+      });
     });
-    if (!group) throw new NotFoundException('Group not found');
-    if (group.session.userId !== userId) throw new ForbiddenException();
-    await this.prisma.group.delete({ where: { id } });
+  }
+
+  private snapshotTab(t: Tab): TabSnapshot {
+    return {
+      id: t.id,
+      title: t.title,
+      url: t.url,
+      favIconUrl: t.favIconUrl,
+      lastAccessedAt: t.lastAccessedAt ? t.lastAccessedAt.toISOString() : null,
+      accessCount: t.accessCount,
+      createdAt: t.createdAt.toISOString(),
+    };
   }
 
   async split(groupId: string, userId: string) {

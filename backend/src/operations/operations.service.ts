@@ -16,6 +16,24 @@ type TabDeletePayload = {
   accessCount: number | null;
 };
 
+export type TabSnapshot = {
+  id: string;
+  title: string;
+  url: string;
+  favIconUrl: string | null;
+  lastAccessedAt: string | null;
+  accessCount: number;
+  createdAt: string;
+};
+
+export type GroupDeletePayload = {
+  groupId: string;
+  sessionId: string;
+  groupName: string;
+  groupCreatedAt: string;
+  tabs: TabSnapshot[];
+};
+
 type SplitPayload = {
   originalGroupId: string;
   sessionId: string;
