@@ -262,7 +262,7 @@ async function sweepAndStoreReport(
 async function borrowOperationId(
   client: ApiClient,
   token: string,
-  kind: 'tab-delete' | 'split',
+  kind: 'tab-delete' | 'split' | 'group-delete' | 'session-delete',
 ): Promise<string | undefined> {
   try {
     const rows = await client.getOperations(token, 1);
@@ -581,7 +581,9 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         await client.deleteSession(token, msg.id);
-        return { ok: true };
+        const operationId = await borrowOperationId(client, token, 'session-delete');
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        return { ok: true, data: operationId ? { operationId } : {} };
       }
       case 'SESSION_RENAME': {
         const token = await getToken();
@@ -616,8 +618,9 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         await client.deleteGroup(token, msg.id);
+        const operationId = await borrowOperationId(client, token, 'group-delete');
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
-        return { ok: true };
+        return { ok: true, data: operationId ? { operationId } : {} };
       }
       case 'TAB_DELETE': {
         const token = await getToken();

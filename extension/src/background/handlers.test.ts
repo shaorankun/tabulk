@@ -47,6 +47,7 @@ jest.mock('../shared/apiClient', () => ({
     createGroup: jest.fn().mockResolvedValue({ id: 'gx' }),
     renameGroup: jest.fn().mockResolvedValue(undefined),
     deleteGroup: jest.fn().mockResolvedValue(undefined),
+    deleteSession: jest.fn().mockResolvedValue(undefined),
   }),
 }));
 jest.mock('../shared/storage', () => ({
@@ -1138,6 +1139,26 @@ describe('operations handlers', () => {
     const res = await handleMessage({ type: 'GROUP_SPLIT', sessionId: 's1', groupId: 'g1' });
     expect(res.ok).toBe(true);
     expect((res as any).data).toEqual({ session: { id: 's1' }, mode: 'ai', groupsCreated: 2, operationId: 'opSplit' });
+  });
+
+  it('GROUP_DELETE returns the borrowed operation id', async () => {
+    const { handleMessage } = await import('./handlers');
+    const client = (await import('../shared/apiClient')).apiClientFor('') as any;
+    client.getOperations.mockResolvedValueOnce([{ id: 'opG', kind: 'group-delete' }]);
+    const res = await handleMessage({ type: 'GROUP_DELETE', id: 'g1' });
+    expect(res).toMatchObject({ ok: true, data: { operationId: 'opG' } });
+  });
+
+  it('SESSION_DELETE returns the borrowed operation id and touches the session', async () => {
+    const { handleMessage } = await import('./handlers');
+    const client = (await import('../shared/apiClient')).apiClientFor('') as any;
+    client.getOperations.mockResolvedValueOnce([{ id: 'opS', kind: 'session-delete' }]);
+    (chrome.storage.local.set as jest.Mock).mockClear();
+    const res = await handleMessage({ type: 'SESSION_DELETE', id: 's1' });
+    expect(res).toMatchObject({ ok: true, data: { operationId: 'opS' } });
+    expect(chrome.storage.local.set).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+    );
   });
 
   it('OPERATIONS_LIST returns the rows', async () => {
