@@ -45,6 +45,27 @@ test('the two modes are explained on their own lines, not run together', () => {
   expect(restoreLines[1]).toMatch(/^Flat /);
 });
 
+// The two capture-mode names, the two restore-style names, one phrase in the grace
+// paragraph and the close-and-keep button were bold/italic before the copy moved into the
+// catalog and flattened to plain text (H13). The catalog carries the tags again and
+// HelpPanel renders that markup; jsdom cannot check the cascade, so this pins the elements
+// and their exact text.
+test('the emphasised terms keep their emphasis', () => {
+  const { container } = render(<HelpPanel />);
+  const all = [...container.querySelectorAll('.help-list dd')];
+  const capture = all[1];
+  const restore = all[2];
+  const grace = all[3];
+
+  const bold = (el: Element) => [...el.querySelectorAll('b')].map((b) => b.textContent);
+  const italic = (el: Element) => [...el.querySelectorAll('em')].map((e) => e.textContent);
+
+  expect(bold(capture)).toEqual(['Auto', 'Manual']);
+  expect(bold(restore)).toEqual(['Native', 'Flat']);
+  expect(italic(grace)).toEqual(['chưa bị xóa ngay']);
+  expect(bold(grace)).toEqual(['Đóng & giữ']);
+});
+
 /**
  * These four used to be hardcoded English literals while the sentences under them were
  * localised, so the panel rendered half-translated. They now come from the catalog.

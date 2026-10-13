@@ -17,11 +17,11 @@ export function HelpPanel() {
       <dt>{t('help.syncTitle')}</dt>
       <dd>{t('help.syncBody')}</dd>
       <dt>{t('help.captureTitle')}</dt>
-      <dd>{t('help.captureBody')}</dd>
+      <dd {...richBody(t('help.captureBody'))} />
       <dt>{t('help.restoreTitle')}</dt>
-      <dd>{t('help.restoreBody')}</dd>
+      <dd {...richBody(t('help.restoreBody'))} />
       <dt>{t('help.graceTitle')}</dt>
-      <dd>{t('help.graceBody')}</dd>
+      <dd {...richBody(t('help.graceBody'))} />
       <dt>{t('help.keepTitle')}</dt>
       <dd>{t('help.keepBody')}</dd>
       <dt>{t('help.bindTitle')}</dt>
@@ -34,3 +34,11 @@ export function HelpPanel() {
     </dl>
   );
 }
+
+// Three catalog bodies carry inline emphasis: the two capture-mode names, the two
+// restore-style names, one phrase in the grace paragraph and the close-and-keep button were
+// bold/italic in the original panel and were flattened when the copy moved into the catalog
+// (H13). The values are static, authored in-repo and take no interpolation parameters, so
+// rendering them as markup has no injection surface; `dangerouslySetInnerHTML` is only the
+// way to keep the emphasis through the catalog round-trip.
+const richBody = (html: string) => ({ dangerouslySetInnerHTML: { __html: html } });

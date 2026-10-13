@@ -168,13 +168,13 @@ export const en = {
     'Captures every open tab in the window into the bound session. A solid dot next to a tab means it is open; a faded dot means it is closed but still saved.',
   'help.captureTitle': 'Capture mode: Auto / Manual',
   'help.captureBody':
-    'Auto — captures on a snapshot interval (set in Settings).\nManual — captures only when you press Sync now.\nManual uses less memory.',
+    '<b>Auto</b> — captures on a snapshot interval (set in Settings).\n<b>Manual</b> — captures only when you press Sync now.\nManual uses less memory.',
   'help.restoreTitle': 'Restore style: Native / Flat',
   'help.restoreBody':
-    'Native — reopened tabs land back in the same groups they were saved in.\nFlat — tabs open without groups.',
+    '<b>Native</b> — reopened tabs land back in the same groups they were saved in.\n<b>Flat</b> — tabs open without groups.',
   'help.graceTitle': '120-second grace period',
   'help.graceBody':
-    'A tab you just closed is not deleted immediately. For the first 120 seconds it still belongs to the session and Restore still works — protection against closing a tab by accident. After 120 seconds it is cleaned out of the session. Use Close & keep to keep one tab permanently.',
+    'A tab you just closed <em>is not deleted immediately</em>. For the first 120 seconds it still belongs to the session and Restore still works — protection against closing a tab by accident. After 120 seconds it is cleaned out of the session. Use <b>Close & keep</b> to keep one tab permanently.',
   'help.keepTitle': 'Keep tab',
   'help.keepBody':
     'Press the bookmark icon to keep a tab when it closes — it stays in the session and cleanup never removes it, no matter how long it has been closed.',
@@ -404,13 +404,13 @@ export const vi: Record<MessageKey, MessageValue> = {
     'Chụp tất cả tab đang mở của window vào session đang bind. Dấu chấm xanh cạnh tab nghĩa là tab đang mở; chấm mờ là tab đã đóng nhưng vẫn được lưu.',
   'help.captureTitle': 'Capture mode: Auto / Manual',
   'help.captureBody':
-    'Auto — tự chụp theo chu kỳ snapshot (đặt trong Cài đặt).\nManual — chỉ chụp khi bạn bấm Sync now.\nĐể tiết kiệm RAM, nên dùng Manual.',
+    '<b>Auto</b> — tự chụp theo chu kỳ snapshot (đặt trong Cài đặt).\n<b>Manual</b> — chỉ chụp khi bạn bấm Sync now.\nĐể tiết kiệm RAM, nên dùng Manual.',
   'help.restoreTitle': 'Restore style: Native / Flat',
   'help.restoreBody':
-    'Native — khi restore, tab được mở gom đúng vào group như lúc lưu.\nFlat — mở trần, không gom group.',
+    '<b>Native</b> — khi restore, tab được mở gom đúng vào group như lúc lưu.\n<b>Flat</b> — mở trần, không gom group.',
   'help.graceTitle': 'Grace period 120 giây',
   'help.graceBody':
-    'Tab vừa đóng chưa bị xóa ngay. Trong 120 giây đầu, tab vẫn thuộc về session và nút restore còn hoạt động — đề phòng bạn đóng nhầm. Qua 120 giây, tab bị dọn khỏi session. Bấm Đóng & giữ để "giữ" một tab vĩnh viễn, không bị dọn.',
+    'Tab vừa đóng <em>chưa bị xóa ngay</em>. Trong 120 giây đầu, tab vẫn thuộc về session và nút restore còn hoạt động — đề phòng bạn đóng nhầm. Qua 120 giây, tab bị dọn khỏi session. Bấm <b>Đóng & giữ</b> để "giữ" một tab vĩnh viễn, không bị dọn.',
   'help.keepTitle': 'Giữ tab',
   'help.keepBody':
     'Bấm biểu tượng bookmark để giữ tab khi đóng — tab vẫn nằm trong session, không bị cleanup dọn đi dù đã đóng lâu.',
