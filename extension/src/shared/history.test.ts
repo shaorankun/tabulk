@@ -37,6 +37,38 @@ describe('history helpers', () => {
   });
 });
 
+const groupDelete: OperationRecord = {
+  id: 'op4', kind: 'group-delete', payload: { groupName: 'Backend' }, undone: false, undoneAt: null, createdAt: '',
+};
+const sessionDelete: OperationRecord = {
+  id: 'op5', kind: 'session-delete', payload: { sessionName: 'Work' }, undone: false, undoneAt: null, createdAt: '',
+};
+
+describe('operation labels for group and session deletes', () => {
+  it('describes a forward group-delete by its group name', () => {
+    expect(describeOperation(groupDelete, t)).toBe('Backend');
+  });
+  it('falls back to the kind label when a group-delete payload has no name', () => {
+    expect(describeOperation({ ...groupDelete, payload: {} }, t)).toBe(translate('en', 'history.kind.groupDelete'));
+  });
+  it('describes a forward session-delete by its session name', () => {
+    expect(describeOperation(sessionDelete, t)).toBe('Work');
+  });
+  it('falls back to the kind label when a session-delete payload has no name', () => {
+    expect(describeOperation({ ...sessionDelete, payload: {} }, t)).toBe(translate('en', 'history.kind.sessionDelete'));
+  });
+  it('describes an undo of a group-delete with the group-delete label, not the split label', () => {
+    const tv = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) => translate('vi', key, params);
+    const undoGroupDelete: OperationRecord = { ...undo, payload: { targetKind: 'group-delete' } };
+    expect(describeOperation(undoGroupDelete, tv)).toBe(
+      translate('vi', 'history.undoDesc', { kind: translate('vi', 'history.kind.groupDelete') }),
+    );
+    expect(describeOperation(undoGroupDelete, tv)).not.toBe(
+      translate('vi', 'history.undoDesc', { kind: translate('vi', 'history.kind.split') }),
+    );
+  });
+});
+
 describe('kindKey for client kinds', () => {
   it('maps the four client kinds to their catalog keys', () => {
     expect(kindKey('restore')).toBe('history.kind.restore');

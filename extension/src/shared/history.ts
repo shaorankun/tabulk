@@ -40,7 +40,20 @@ export function describeOperation(op: OperationRecord, t: Translator): string {
     const p = op.payload as { createdGroups?: unknown[] };
     return t('history.splitDesc', { count: p.createdGroups?.length ?? 0 });
   }
-  const p = op.payload as { targetKind?: 'tab-delete' | 'split' };
-  const target = p.targetKind === 'tab-delete' ? t('history.kind.tabDelete') : t('history.kind.split');
-  return t('history.undoDesc', { kind: target });
+  if (op.kind === 'group-delete') {
+    const p = op.payload as { groupName?: string };
+    return p.groupName ? p.groupName : t('history.kind.groupDelete');
+  }
+  if (op.kind === 'session-delete') {
+    const p = op.payload as { sessionName?: string };
+    return p.sessionName ? p.sessionName : t('history.kind.sessionDelete');
+  }
+  const kindLabel: Record<'tab-delete' | 'split' | 'group-delete' | 'session-delete', MessageKey> = {
+    'tab-delete': 'history.kind.tabDelete',
+    split: 'history.kind.split',
+    'group-delete': 'history.kind.groupDelete',
+    'session-delete': 'history.kind.sessionDelete',
+  };
+  const p = op.payload as { targetKind?: keyof typeof kindLabel };
+  return t('history.undoDesc', { kind: t(kindLabel[p.targetKind ?? 'split']) });
 }
