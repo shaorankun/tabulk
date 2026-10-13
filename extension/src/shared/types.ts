@@ -89,7 +89,7 @@ export interface RestoreCursor {
 /** One row of `GET /operations` (Phase 1 undo log). */
 export interface OperationRecord {
   id: string;
-  kind: 'tab-delete' | 'split' | 'undo';
+  kind: 'tab-delete' | 'split' | 'group-delete' | 'session-delete' | 'undo';
   payload: unknown;
   undone: boolean;
   undoneAt: string | null;

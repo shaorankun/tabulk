@@ -56,3 +56,10 @@ describe('kindKey for client kinds', () => {
     }
   });
 });
+
+it('labels a group delete', () => {
+  expect(kindKey('group-delete')).toBe('history.kind.groupDelete');
+});
+it('labels a session delete', () => {
+  expect(kindKey('session-delete')).toBe('history.kind.sessionDelete');
+});

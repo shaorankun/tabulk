@@ -9,6 +9,14 @@ export function kindKey(kind: OperationRecord['kind'] | ClientActionKind): Messa
   switch (kind) {
     case 'tab-delete':
       return 'history.kind.tabDelete';
+    case 'group-delete':
+      return 'history.kind.groupDelete';
+    case 'session-delete':
+      return 'history.kind.sessionDelete';
+    case 'split':
+      return 'history.kind.split';
+    case 'undo':
+      return 'history.kind.undo';
     case 'restore':
       return 'history.kind.restore';
     case 'close-to-save':
@@ -18,7 +26,7 @@ export function kindKey(kind: OperationRecord['kind'] | ClientActionKind): Messa
     case 'stale-archive':
       return 'history.kind.staleArchive';
     default:
-      return `history.kind.${kind}` as MessageKey; // split, undo
+      return `history.kind.${kind}` as MessageKey;
   }
 }
 
