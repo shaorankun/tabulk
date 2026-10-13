@@ -330,3 +330,16 @@ Deferred from this round, recorded here because the round's rule was no locking 
 | P5f-C1 | **Spec correction: the resolution input type is `TabIdentity`, not the spec's `LiveTab`** — `handlers.ts` already imports an unrelated `LiveTab` from `shared/engine/maintenance`, so a second `LiveTab` would be a duplicate identifier | Caught in the controller pre-flight (ruling F1); the spec's name was written before the collision was known |
 | P5f-C2 | **Spec correction: `canStep` requires `n > 0`, and `HistoryPanel` renders a malformed row as read-only** — `found === (tabs?.length ?? 0)` made a malformed entry (no `tabs`) compute `0 === 0` and pass an id-direction gate, which would then `remove()` stale ids; the panel's description now reads `tabs?.[0]?.url ?? kindLabel` | Found by the whole-branch review; the spec's intent (a malformed entry is `found === 0`, so URL directions survive and id directions do not) was right, but the first implementation fixed only the throw, not the safe default |
 
+## P5 - Undo for group and session deletes (P5 item 3) (2026-10-11)
+
+| ID | Decision | Reason |
+|---|---|---|
+| P5g-D1 | **The two new kinds are `group-delete` and `session-delete`** (kebab, matching `tab-delete`); no migration, because `OperationLog.kind` is a plain `String` | Consistency with the existing kinds is what lets `HistoryPanel` and the undo toggle treat them uniformly; a Prisma enum would have forced a migration for no benefit |
+| P5g-D2 | **Each delete and its `log` happen in one `$transaction`, and the subtree is read through the tx client** | The payload must be exactly what the delete removes; a snapshot taken outside the tx (or a log written after it) could capture a stale or partial subtree and undo would restore the wrong thing - the P5-D4 pattern carried forward |
+| P5g-D3 | **Restore preserves the original ids (session/group/tab)** | Window bindings, the in-flight client history and any already-open references stay valid; the whole point of logging is that a later op referencing those ids remains undoable |
+| P5g-D4 | **The `group-delete` inverse returns 409 when its parent session is gone; the `session-delete` inverse needs no such check** | A group cannot exist without a session, so restoring one into a deleted session is impossible; a session's parent is the user, who owns the log row, so there is nothing to check. Same shape as the split's P5-D7 |
+| P5g-D5 | **Restored tabs are re-enqueued with `embedQueue.addBulk` after commit** | The 384-float vectors are deliberately excluded from the Json snapshot; without a re-enqueue a restored tab would have no embedding and split/search would silently miss it. Same as `TabsService.create` |
+| P5g-D6 | **Redo re-deletes the live entity by cascade (`deleteMany`), including content added after an undo** | The user-approved meaning of "delete it again"; recorded because it is intentional data loss, not a bug |
+| P5g-D7 | **Restore preserves `createdAt` for the session/group/tab; `updatedAt` is Prisma's `@updatedAt` and is therefore "now"** | A restored session floats to the top of the rail, which is what a recreated session should do |
+| P5g-D8 | **`SESSION_DELETE` starts writing `sessionTouchedAt`** (`GROUP_DELETE` already did) | Every manager surface then refreshes through the one storage listener instead of only the tab that issued the delete |
+
