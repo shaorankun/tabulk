@@ -87,6 +87,8 @@ export const en = {
   'undo.toast.closedToSave': 'Closed & kept',
   'undo.toast.dupesClosed': 'Closed duplicate tabs',
   'undo.toast.archived': 'Archived stale tabs',
+  'undo.toast.groupDeleted': 'Group deleted',
+  'undo.toast.sessionDeleted': 'Session {name} deleted',
 
   'group.closeConfirmTitle': 'Close group?',
   'group.closeConfirmMessage': 'Close the modified tabs in "{name}" to save?',
@@ -315,6 +317,8 @@ export const vi: Record<MessageKey, MessageValue> = {
   'undo.toast.closedToSave': 'Đã đóng & giữ',
   'undo.toast.dupesClosed': 'Đã đóng tab trùng',
   'undo.toast.archived': 'Đã lưu trữ tab cũ',
+  'undo.toast.groupDeleted': 'Đã xóa nhóm',
+  'undo.toast.sessionDeleted': 'Đã xóa phiên {name}',
 
   'group.closeConfirmTitle': 'Đóng group?',
   'group.closeConfirmMessage': 'Đóng tab đã sửa của group "{name}" để lưu?',

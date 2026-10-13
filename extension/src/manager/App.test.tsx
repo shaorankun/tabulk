@@ -345,6 +345,28 @@ test('deleting a session → the custom dialog appears → Delete → dispatches
   expect(calls.some((m) => (m as any)?.type === 'SESSION_DELETE' && (m as any)?.id === 's2')).toBe(true);
 });
 
+test('a session delete offers Undo on the toast', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'SESSION_DELETE') cb?.({ ok: true, data: { operationId: 'opS' } });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.click(screen.getByRole('button', { name: /delete session.*research/i }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^xóa$/i }));
+  });
+  const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
+  fireEvent.click(undo);
+  expect(gChrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'OPERATION_UNDO', id: 'opS' },
+    expect.any(Function),
+  );
+});
+
 test('deleting a session → Cancel → sends no SESSION_DELETE', async () => {
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });

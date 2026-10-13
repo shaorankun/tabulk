@@ -198,6 +198,25 @@ test('Delete group → dialog → confirming → GROUP_DELETE', () => {
   );
 });
 
+test('offers Undo on the group-delete toast', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    if ((m as { type: string }).type === 'GROUP_DELETE') cb?.({ ok: true, data: { operationId: 'opG' } });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'group.deleteAria') }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: translate('vi', 'group.deleteConfirmLabel') }));
+  });
+  const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
+  fireEvent.click(undo);
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'OPERATION_UNDO', id: 'opG' },
+    expect.any(Function),
+  );
+});
+
 test('clicking the group name → inline input, Enter → GROUP_RENAME', () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
   fireEvent.click(screen.getByText('Backend'));

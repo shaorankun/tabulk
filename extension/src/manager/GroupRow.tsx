@@ -111,7 +111,17 @@ export function GroupRow({
       message: t('group.deleteConfirmMessage', { name: group.name, count: group.tabs.length }),
       confirmLabel: t('group.deleteConfirmLabel'),
       danger: true,
-      onConfirm: () => void send({ type: 'GROUP_DELETE', id: group.id }),
+      onConfirm: () =>
+        void send({ type: 'GROUP_DELETE', id: group.id })
+          .then((res) => {
+            if (!res.ok) {
+              toast(errorMessage(res.error, t), 'error');
+              return;
+            }
+            const operationId = (res.data as { operationId?: string } | undefined)?.operationId;
+            showUndoToast(t('undo.toast.groupDeleted'), operationId, t);
+          })
+          .catch((e) => toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error')),
     };
   }
 

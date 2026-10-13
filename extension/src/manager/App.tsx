@@ -22,6 +22,8 @@ import { ErrorState } from './states/ErrorState';
 import { LoggedOut } from './states/LoggedOut';
 import { toast } from '../shared/toast';
 import { showClientUndoToast } from '../shared/clientUndoToast';
+import { showUndoToast } from './undoToast';
+import { errorMessage } from '../shared/i18n/errors';
 import { modifierKeyLabel } from '../shared/platform';
 
 export function App() {
@@ -251,14 +253,28 @@ export function App() {
         danger: true,
         onConfirm: () => {
           setDeleteConfirmId(null);
-          void send({ type: 'SESSION_DELETE', id: deleteConfirmId }).then(() => {
-            void refreshState();
-            setActiveId((cur) => {
-              if (cur !== deleteConfirmId) return cur;
-              const rest = state.sessions.filter((s) => s.id !== deleteConfirmId);
-              return rest[0]?.id ?? null;
-            });
-          });
+          void send({ type: 'SESSION_DELETE', id: deleteConfirmId })
+            .then((res) => {
+              if (!res.ok) {
+                toast(errorMessage(res.error, t), 'error');
+                return;
+              }
+              const operationId = (res.data as { operationId?: string } | undefined)?.operationId;
+              showUndoToast(
+                t('undo.toast.sessionDeleted', { name: deleteTarget?.name ?? '' }),
+                operationId,
+                t,
+              );
+              void refreshState();
+              setActiveId((cur) => {
+                if (cur !== deleteConfirmId) return cur;
+                const rest = state.sessions.filter((s) => s.id !== deleteConfirmId);
+                return rest[0]?.id ?? null;
+              });
+            })
+            .catch((e) =>
+              toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error'),
+            );
         },
       }
     : null;
