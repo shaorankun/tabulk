@@ -101,5 +101,6 @@ describe('SessionsService.remove', () => {
 
     await expect(service.remove('s1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
     expect(tx.session.delete).not.toHaveBeenCalled();
+    expect(operations.log).not.toHaveBeenCalled();
   });
 });

@@ -67,6 +67,13 @@ describe('operation labels for group and session deletes', () => {
       translate('vi', 'history.undoDesc', { kind: translate('vi', 'history.kind.split') }),
     );
   });
+  it('falls back to the split label when an undo payload has an unknown targetKind', () => {
+    const bogus: OperationRecord = { ...undo, payload: { targetKind: 'bogus' } };
+    const expected = translate('en', 'history.undoDesc', { kind: translate('en', 'history.kind.split') });
+    expect(describeOperation(bogus, t)).toBe(expected);
+    // A missing/garbage kind must never reach `t(undefined)`.
+    expect(describeOperation(bogus, t)).not.toContain('undefined');
+  });
 });
 
 describe('kindKey for client kinds', () => {

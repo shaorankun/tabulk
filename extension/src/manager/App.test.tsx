@@ -367,6 +367,25 @@ test('a session delete offers Undo on the toast', async () => {
   );
 });
 
+test('a failed session delete with no error code falls back to a real message, not undefined', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'SESSION_DELETE') cb?.({ ok: false });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.click(screen.getByRole('button', { name: /delete session.*research/i }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^xóa$/i }));
+  });
+  const t = document.body.querySelector('[data-toast-root] .toast') as HTMLElement;
+  expect(t).toHaveTextContent(translate('vi', 'error.unknownMessage'));
+  expect(t).not.toHaveTextContent('undefined');
+});
+
 test('deleting a session → Cancel → sends no SESSION_DELETE', async () => {
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });

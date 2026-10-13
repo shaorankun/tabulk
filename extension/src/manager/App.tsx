@@ -256,7 +256,9 @@ export function App() {
           void send({ type: 'SESSION_DELETE', id: deleteConfirmId })
             .then((res) => {
               if (!res.ok) {
-                toast(errorMessage(res.error, t), 'error');
+                // No session-delete-specific failure key exists, so a response with no `error`
+                // code falls back to the generic message rather than `t(undefined)`.
+                toast(res.error ? errorMessage(res.error, t) : t('error.unknownMessage'), 'error');
                 return;
               }
               const operationId = (res.data as { operationId?: string } | undefined)?.operationId;

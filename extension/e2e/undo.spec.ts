@@ -542,12 +542,18 @@ test('deleting a group offers Undo and restores the group and its tabs', async (
       timeout: 15_000,
     });
 
-    await manager.locator('.group-row').first().locator('.actions').getByRole('button', { name: GROUP_DELETE }).click();
-    await manager.getByRole('button', { name: GROUP_DELETE_CONFIRM }).click();
+    await manager.locator('.group-row').first().locator('.actions').getByRole('button', { name: GROUP_DELETE, exact: true }).click();
+    await manager.getByRole('button', { name: GROUP_DELETE_CONFIRM, exact: true }).click();
 
     // Let the delete land (the group leaves) before undoing, so the final visibility poll cannot
     // be satisfied by the pre-delete DOM and pass while undo does nothing.
     await expect(manager.locator('.group-title', { hasText: 'Synced' })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+    await expect(manager.locator('[data-tab-id]', { hasText: 'Group probe one' })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+    await expect(manager.locator('[data-tab-id]', { hasText: 'Group probe two' })).toHaveCount(0, {
       timeout: 15_000,
     });
 
@@ -593,9 +599,9 @@ test('deleting a session offers Undo and restores it', async () => {
     const railRow = manager.locator('.session-rail li').filter({ hasText: sessionName });
     await railRow.hover();
     await railRow
-      .getByRole('button', { name: translate('vi', 'manager.deleteSessionAria', { name: sessionName }) })
+      .getByRole('button', { name: translate('vi', 'manager.deleteSessionAria', { name: sessionName }), exact: true })
       .click();
-    await manager.getByRole('button', { name: SESSION_DELETE_CONFIRM }).click();
+    await manager.getByRole('button', { name: SESSION_DELETE_CONFIRM, exact: true }).click();
 
     // The only session leaves the rail, so the rail itself drops out and the empty state shows;
     // the toast is appended to the body, so the Undo action is still reachable.

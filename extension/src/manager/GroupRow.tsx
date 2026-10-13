@@ -115,7 +115,9 @@ export function GroupRow({
         void send({ type: 'GROUP_DELETE', id: group.id })
           .then((res) => {
             if (!res.ok) {
-              toast(errorMessage(res.error, t), 'error');
+              // Same guard as the split branch: a response with no `error` code must render a
+              // real message, not `undefined` from `t(undefined)`.
+              toast(res.error ? errorMessage(res.error, t) : t('error.splitFailed'), 'error');
               return;
             }
             const operationId = (res.data as { operationId?: string } | undefined)?.operationId;

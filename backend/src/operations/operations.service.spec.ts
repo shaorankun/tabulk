@@ -599,6 +599,50 @@ describe('OperationsService', () => {
       expect(mockTx.group.create).not.toHaveBeenCalled();
       expect(res).toMatchObject({ ok: true, kind: 'group-delete' });
     });
+
+    it('depth-3 toggle on group-delete: a forward undo row re-creates the group and its tabs again', async () => {
+      mockPrisma.operationLog.findUnique.mockResolvedValue({
+        ...groupDeleteOp,
+        id: 'op-undo-3',
+        kind: 'undo',
+        payload: {
+          targetOperationId: 'op-undo-2',
+          targetKind: 'group-delete',
+          redoPayload: groupPayload,
+          direction: 'forward',
+        },
+      } as any);
+
+      const res = await service.undo('op-undo-3', 'u1');
+
+      // Depth 3: a 'forward' undo row must INVERT - re-create the group and its tabs -
+      // never re-run the forward delete again (the toggle must hold at any chain depth).
+      expect(mockTx.group.create).toHaveBeenCalledWith({
+        data: {
+          id: 'g1',
+          name: 'G1',
+          sessionId: 's1',
+          createdAt: new Date('2026-10-01T00:00:00.000Z'),
+        },
+      });
+      expect(mockTx.tab.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ id: 't1', groupId: 'g1' }),
+      });
+      expect(mockTx.group.deleteMany).not.toHaveBeenCalled();
+      expect(mockTx.operationLog.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'u1',
+          kind: 'undo',
+          payload: {
+            targetOperationId: 'op-undo-3',
+            targetKind: 'group-delete',
+            redoPayload: groupPayload,
+            direction: 'inverse',
+          },
+        },
+      });
+      expect(res).toMatchObject({ ok: true, kind: 'group-delete' });
+    });
   });
 
   describe('undo session-delete & redo', () => {

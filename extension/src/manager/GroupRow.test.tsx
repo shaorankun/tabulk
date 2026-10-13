@@ -334,3 +334,19 @@ test('expanding the group does not change its swatch', () => {
   expect(screen.getByText('MDN')).toBeInTheDocument();
   expect(swatchBackgrounds()[0]).toBe(collapsed);
 });
+
+test('a failed group delete with no error code falls back to a real message, not undefined', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    if ((m as { type: string }).type === 'GROUP_DELETE') cb?.({ ok: false });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'group.deleteAria') }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: translate('vi', 'group.deleteConfirmLabel') }));
+  });
+  const t = document.body.querySelector('[data-toast-root] .toast') as HTMLElement;
+  expect(t).toHaveTextContent(translate('vi', 'error.splitFailed'));
+  expect(t).not.toHaveTextContent('undefined');
+});

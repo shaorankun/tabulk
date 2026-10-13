@@ -26,6 +26,8 @@ export function kindKey(kind: OperationRecord['kind'] | ClientActionKind): Messa
     case 'stale-archive':
       return 'history.kind.staleArchive';
     default:
+      // Unreachable today: every member of the kind union is handled above, so this is a
+      // safety net for a future kind rather than a live branch.
       return `history.kind.${kind}` as MessageKey;
   }
 }
@@ -54,6 +56,13 @@ export function describeOperation(op: OperationRecord, t: Translator): string {
     'group-delete': 'history.kind.groupDelete',
     'session-delete': 'history.kind.sessionDelete',
   };
-  const p = op.payload as { targetKind?: keyof typeof kindLabel };
-  return t('history.undoDesc', { kind: t(kindLabel[p.targetKind ?? 'split']) });
+  const p = op.payload as { targetKind?: string };
+  // A truthy targetKind outside the closed union (malformed or future data) must not reach
+  // `t(undefined)`; an unknown kind degrades to the split label. Own-property check because the
+  // payload comes from the backend and `in` would also match Object.prototype members.
+  const targetKind =
+    p.targetKind && Object.prototype.hasOwnProperty.call(kindLabel, p.targetKind)
+      ? (p.targetKind as keyof typeof kindLabel)
+      : 'split';
+  return t('history.undoDesc', { kind: t(kindLabel[targetKind]) });
 }

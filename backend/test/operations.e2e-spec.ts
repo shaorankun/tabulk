@@ -33,7 +33,7 @@ describe('Operations (e2e)', () => {
       .overrideProvider(HttpService)
       .useValue(mockHttp)
       .overrideProvider(getQueueToken('embed-jobs'))
-      .useValue({ add: async () => ({}) })
+      .useValue({ add: async () => ({}), addBulk: async () => ({}) })
       .compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
@@ -64,6 +64,18 @@ describe('Operations (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ name: `${name} grp` });
     return grp.body.id;
+  }
+
+  async function newSessionAndGroup(name: string) {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name });
+    const grp = await request(app.getHttpServer())
+      .post(`/sessions/${sess.body.id}/groups`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: `${name} grp` });
+    return { sessionId: sess.body.id as string, groupId: grp.body.id as string };
   }
 
   async function createTab(url: string, title = 'Ops tab', auth = token) {
@@ -397,5 +409,129 @@ describe('Operations (e2e)', () => {
       .expect(403);
 
     expect(await prisma.tab.findUnique({ where: { id: tabId } })).not.toBeNull();
+  });
+
+  it('group delete → undo restores the group and its tabs with original ids; redo deletes again', async () => {
+    const { sessionId, groupId: gid } = await newSessionAndGroup('group undo');
+    const [tab1, tab2] = await seedTabs(gid, [
+      { title: 'Group undo one', url: 'https://example.com/group-undo-1' },
+      { title: 'Group undo two', url: 'https://example.com/group-undo-2' },
+    ]);
+
+    await request(app.getHttpServer())
+      .delete(`/groups/${gid}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+
+    const op = await findOp((o: any) => o.kind === 'group-delete' && o.payload.groupId === gid);
+    expect(op).toBeDefined();
+    expect(await prisma.group.findUnique({ where: { id: gid } })).toBeNull();
+    expect(await prisma.tab.count({ where: { groupId: gid } })).toBe(0);
+
+    await request(app.getHttpServer())
+      .post(`/operations/${op.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    expect(await prisma.group.findUnique({ where: { id: gid } })).toMatchObject({ id: gid, sessionId });
+    expect(await prisma.tab.findUnique({ where: { id: tab1 } })).toMatchObject({ id: tab1, groupId: gid });
+    expect(await prisma.tab.findUnique({ where: { id: tab2 } })).toMatchObject({ id: tab2, groupId: gid });
+
+    const undoRow = await findOp(
+      (o: any) => o.kind === 'undo' && o.payload.targetOperationId === op.id,
+    );
+    await request(app.getHttpServer())
+      .post(`/operations/${undoRow.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    expect(await prisma.group.findUnique({ where: { id: gid } })).toBeNull();
+    expect(await prisma.tab.count({ where: { groupId: gid } })).toBe(0);
+  });
+
+  it('session delete → undo restores the session, groups and tabs with original ids; redo deletes again', async () => {
+    const { sessionId, groupId: gid } = await newSessionAndGroup('session undo');
+    const [tab1, tab2] = await seedTabs(gid, [
+      { title: 'Session undo one', url: 'https://example.com/session-undo-1' },
+      { title: 'Session undo two', url: 'https://example.com/session-undo-2' },
+    ]);
+
+    await request(app.getHttpServer())
+      .delete(`/sessions/${sessionId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+
+    const op = await findOp(
+      (o: any) => o.kind === 'session-delete' && o.payload.sessionId === sessionId,
+    );
+    expect(op).toBeDefined();
+    expect(await prisma.session.findUnique({ where: { id: sessionId } })).toBeNull();
+    expect(await prisma.group.findUnique({ where: { id: gid } })).toBeNull();
+    expect(await prisma.tab.count({ where: { groupId: gid } })).toBe(0);
+
+    await request(app.getHttpServer())
+      .post(`/operations/${op.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    expect(await prisma.session.findUnique({ where: { id: sessionId } })).toMatchObject({ id: sessionId });
+    expect(await prisma.group.findUnique({ where: { id: gid } })).toMatchObject({ id: gid, sessionId });
+    expect(await prisma.tab.findUnique({ where: { id: tab1 } })).toMatchObject({ id: tab1, groupId: gid });
+    expect(await prisma.tab.findUnique({ where: { id: tab2 } })).toMatchObject({ id: tab2, groupId: gid });
+
+    const undoRow = await findOp(
+      (o: any) => o.kind === 'undo' && o.payload.targetOperationId === op.id,
+    );
+    await request(app.getHttpServer())
+      .post(`/operations/${undoRow.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    expect(await prisma.session.findUnique({ where: { id: sessionId } })).toBeNull();
+    expect(await prisma.group.findUnique({ where: { id: gid } })).toBeNull();
+    expect(await prisma.tab.count({ where: { groupId: gid } })).toBe(0);
+  });
+
+  it('undoing a group-delete whose parent session was deleted → 409 and restores nothing', async () => {
+    const { sessionId, groupId: gid } = await newSessionAndGroup('orphan group');
+
+    await request(app.getHttpServer())
+      .delete(`/groups/${gid}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+
+    const op = await findOp((o: any) => o.kind === 'group-delete' && o.payload.groupId === gid);
+    expect(op).toBeDefined();
+
+    await request(app.getHttpServer())
+      .delete(`/sessions/${sessionId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+
+    const res = await request(app.getHttpServer())
+      .post(`/operations/${op.id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(409);
+    expect(res.body.message).toBe('Cannot restore group: its session no longer exists');
+    expect(await prisma.group.findUnique({ where: { id: gid } })).toBeNull();
+  });
+
+  it('another user cannot undo this user\'s group-delete (403)', async () => {
+    const { groupId: gid } = await newSessionAndGroup('cross-user group');
+    await seedTabs(gid, [{ title: 'Cross user', url: 'https://example.com/cross-user' }]);
+
+    await request(app.getHttpServer())
+      .delete(`/groups/${gid}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+
+    const op = await findOp((o: any) => o.kind === 'group-delete' && o.payload.groupId === gid);
+    expect(op).toBeDefined();
+
+    await request(app.getHttpServer())
+      .post(`/operations/${op.id}/undo`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .expect(403);
+    expect(await prisma.group.findUnique({ where: { id: gid } })).toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import { SessionsService } from '../sessions/sessions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OperationsService } from '../operations/operations.service.js';
 
-describe('GroupsService.split', () => {
+describe('GroupsService', () => {
   let service: GroupsService;
   let http: { post: ReturnType<typeof vi.fn> };
   let operations: { log: ReturnType<typeof vi.fn> };
@@ -66,6 +66,7 @@ describe('GroupsService.split', () => {
     (http.post as ReturnType<typeof vi.fn>).mockReturnValue(of({ data: { labels: [0, 0, 1, 1], names: ['schema', 'hooks'] } }));
   });
 
+  describe('split', () => {
   it('creates a new group + moves tab label=1, returns session', async () => {
     prisma.group.findUnique.mockResolvedValue(group);
     tx.group.create.mockResolvedValue({ id: 'g2', name: 'hooks', sessionId: 's1' });
@@ -348,7 +349,9 @@ describe('GroupsService.split', () => {
     );
   });
 
-  describe('GroupsService.remove', () => {
+  });
+
+  describe('remove', () => {
     it('logs group-delete with the full tab snapshot inside the transaction', async () => {
       const group = {
         id: 'g1',
