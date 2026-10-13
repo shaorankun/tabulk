@@ -98,6 +98,9 @@ const HISTORY_OPEN = translate('vi', 'history.openAria'); // default-locale name
 const UNDO = translate('vi', 'history.undo'); // default-locale label of both Undo affordances
 const REDO = translate('vi', 'history.redo'); // default-locale label of the server redo affordance
 const MAINTENANCE = translate('vi', 'maintenance.title'); // accessible name of the topbar wrench button
+const GROUP_DELETE = translate('vi', 'group.deleteAria'); // "Delete group" in both locales
+const GROUP_DELETE_CONFIRM = translate('vi', 'group.deleteConfirmLabel'); // default-locale confirm label
+const SESSION_DELETE_CONFIRM = translate('vi', 'common.delete'); // default-locale confirm label
 
 test('removing a tab offers Undo and restores it', async () => {
   test.setTimeout(180_000);
@@ -506,6 +509,114 @@ test('client history survives a restart and a dedupe-close undoes by url', async
     expect(pageErrors).toEqual([]);
   } finally {
     await second.context.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * The P5g round's two server-side deletes: GROUP_DELETE and SESSION_DELETE log an operation the
+ * same way a tab-delete does, and the borrowed operation id turns the success toast into an
+ * actionable Undo that calls the existing `POST /operations/:id/undo`. Every label is read from
+ * the catalog at runtime and each test owns a fresh user, so the log only ever holds that test's
+ * own delete.
+ */
+test('deleting a group offers Undo and restores the group and its tabs', async () => {
+  test.setTimeout(180_000);
+
+  const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const { email, password } = await seed(`undo_group_delete_${uid}@test.com`, 'Undo group delete', [
+    { title: 'Group probe one', url: 'https://example.com/undo-group-probe-one' },
+    { title: 'Group probe two', url: 'https://example.com/undo-group-probe-two' },
+  ]);
+
+  const { context, profileDir, manager, pageErrors } = await openManager(email, password);
+  try {
+    await expect(manager.locator('h1')).toHaveText('Undo group delete', { timeout: 15_000 });
+
+    // Seeded tabs carry no groupTitle, so the backend files both into its default 'Synced'
+    // group - the one `openManager` expands. The delete button lives in the row's `.actions`;
+    // scoping to it avoids matching the group-title, which is itself a role="button".
+    const groupTitle = manager.locator('.group-title', { hasText: 'Synced' });
+    await expect(groupTitle).toBeVisible({ timeout: 15_000 });
+    await expect(manager.locator('[data-tab-id]', { hasText: 'Group probe one' })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await manager.locator('.group-row').first().locator('.actions').getByRole('button', { name: GROUP_DELETE }).click();
+    await manager.getByRole('button', { name: GROUP_DELETE_CONFIRM }).click();
+
+    // Let the delete land (the group leaves) before undoing, so the final visibility poll cannot
+    // be satisfied by the pre-delete DOM and pass while undo does nothing.
+    await expect(manager.locator('.group-title', { hasText: 'Synced' })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+
+    const toastAction = manager.locator('.toast-action');
+    await expect(toastAction).toBeVisible({ timeout: 15_000 });
+    await expect(toastAction).toHaveText(UNDO);
+    await toastAction.click();
+
+    // The undo writes sessionTouchedAt, the manager refetches, and the group returns. A restored
+    // group mounts collapsed, so expand it before polling for its rows.
+    const restored = manager.locator('.group-title', { hasText: 'Synced' });
+    await expect(restored).toBeVisible({ timeout: 15_000 });
+    if ((await restored.getAttribute('aria-expanded')) !== 'true') await restored.click();
+    await expect(manager.locator('[data-tab-id]', { hasText: 'Group probe one' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(manager.locator('[data-tab-id]', { hasText: 'Group probe two' })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await context.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+test('deleting a session offers Undo and restores it', async () => {
+  test.setTimeout(180_000);
+
+  const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const sessionName = 'Undo session delete';
+  const { email, password } = await seed(`undo_session_delete_${uid}@test.com`, sessionName, [
+    { title: 'Session probe', url: 'https://example.com/undo-session-probe' },
+  ]);
+
+  const { context, profileDir, manager, pageErrors } = await openManager(email, password);
+  try {
+    await expect(manager.locator('h1')).toHaveText(sessionName, { timeout: 15_000 });
+
+    // The rail row actions are display:none until the row is hovered, so the delete button is
+    // not in the accessibility tree (and getByRole cannot see it) before the hover.
+    const railRow = manager.locator('.session-rail li').filter({ hasText: sessionName });
+    await railRow.hover();
+    await railRow
+      .getByRole('button', { name: translate('vi', 'manager.deleteSessionAria', { name: sessionName }) })
+      .click();
+    await manager.getByRole('button', { name: SESSION_DELETE_CONFIRM }).click();
+
+    // The only session leaves the rail, so the rail itself drops out and the empty state shows;
+    // the toast is appended to the body, so the Undo action is still reachable.
+    await expect(manager.locator('.rail-name-label', { hasText: sessionName })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+
+    const toastAction = manager.locator('.toast-action');
+    await expect(toastAction).toBeVisible({ timeout: 15_000 });
+    await expect(toastAction).toHaveText(UNDO);
+    await toastAction.click();
+
+    // sessionTouchedAt brings the session back to the rail (and the refetch re-derives the
+    // active session), so the same name returns to the rail.
+    await expect(manager.locator('.rail-name-label', { hasText: sessionName })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await context.close();
     rmSync(profileDir, { recursive: true, force: true });
   }
 });
