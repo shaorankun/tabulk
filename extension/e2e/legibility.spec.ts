@@ -248,6 +248,31 @@ test('the popup fits 320px, and every text colour clears WCAG AA', async () => {
       `the group name (${sizes.group}px) must be larger than the tab title (${sizes.tab}px)`,
     ).toBeGreaterThan(sizes.tab);
 
+    // --- 2b. the kept-tab dot -------------------------------------------------------------
+    // The dot is a 6px graphical object with no text, so neither sweep above looks at it and
+    // jsdom resolves no colour at all. Mark tab b as kept (it is closed here - no Chrome tab has
+    // that url), reload so GET_STATE hands the manager its keepUrls, and read the two dots: the
+    // kept one must be the --keep blue, the plain closed one the muted grey. Literal rgb values,
+    // not the token read back, so a token that stops being applied fails this.
+    await popup.evaluate(() => chrome.storage.local.set({ keepTabUrls: ['https://example.com/b'] }));
+    await manager.reload();
+    await manager.waitForSelector('.group-title', { timeout: 20_000 });
+    await manager.locator('.group-title').first().click();
+    await manager.waitForSelector('.tab-row', { timeout: 10_000 });
+    const dots = await manager.evaluate(() => {
+      const rowFor = (needle: string) =>
+        [...document.querySelectorAll<HTMLElement>('.tab-row')].find((r) => r.textContent?.includes(needle))!;
+      const dot = (needle: string) => rowFor(needle).querySelector('.dot')!;
+      return {
+        keptClass: dot('Prisma').className,
+        kept: getComputedStyle(dot('Prisma')).backgroundColor,
+        plain: getComputedStyle(dot('NestJS')).backgroundColor,
+      };
+    });
+    expect(dots.keptClass, `the kept dot must carry its own state, not the live/plain one`).toContain('keep');
+    expect(dots.kept, `a kept-closed dot must be --keep blue, not the live orange`).toBe('rgb(47, 107, 176)');
+    expect(dots.plain, `a plain closed dot must stay muted`).toBe('rgb(114, 107, 103)');
+
     // --- 3. hit targets ------------------------------------------------------------------
     const tiny = await manager.evaluate(() =>
       [...document.querySelectorAll('button, select, a, input')]
@@ -265,6 +290,15 @@ test('the popup fits 320px, and every text colour clears WCAG AA', async () => {
     await manager.waitForSelector('.tab-row', { timeout: 10_000 });
     await manager.waitForTimeout(500);
     await report(manager, 'manager, dark theme');
+    // Two token sets, so the kept dot needs the dark value too - a light-only pin would pass while
+    // the dark theme kept painting the light blue.
+    const keptDark = await manager.evaluate(() => {
+      const row = [...document.querySelectorAll<HTMLElement>('.tab-row')].find((r) =>
+        r.textContent?.includes('Prisma'),
+      )!;
+      return getComputedStyle(row.querySelector('.dot')!).backgroundColor;
+    });
+    expect(keptDark, `the kept dot must take the dark --keep, not reuse the light one`).toBe('rgb(124, 176, 234)');
     // The popup is a second document with its own copy of the tokens.
     await popup.reload();
     await popup.waitForSelector('.popup .quick-actions', { timeout: 10_000 });
