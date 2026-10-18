@@ -1,5 +1,3 @@
-# TODO: this is a template — edit it once backend/package.json exists
-# (after scaffolding the real NestJS project, `nest new .` or equivalent)
 FROM node:22-alpine
 WORKDIR /app
 COPY package*.json ./
