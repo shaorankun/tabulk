@@ -343,3 +343,11 @@ Deferred from this round, recorded here because the round's rule was no locking 
 | P5g-D7 | **Restore preserves `createdAt` for the session/group/tab; `updatedAt` is Prisma's `@updatedAt` and is therefore "now"** | A restored session floats to the top of the rail, which is what a recreated session should do |
 | P5g-D8 | **`SESSION_DELETE` starts writing `sessionTouchedAt`** (`GROUP_DELETE` already did) | Every manager surface then refreshes through the one storage listener instead of only the tab that issued the delete |
 
+## N - Kept-tab dot gets its own colour (2026-10-18)
+
+| ID | Decision | Reason |
+|---|---|---|
+| N1 | **The tab status dot has three explicit states** - `open` (live), `closed + keep` (the `keep` state) and `closed` (muted) - and the state lives on the dot itself, never on the row | The old `.tab-row.keep .dot { color: var(--accent) }` rule also matched an open tab (it overrode `.dot.live`), so a tab closed by "Close & keep" was the same orange as a live one and the feature had no visible state |
+| N2 | **A dedicated `--keep` token** (light `#2f6bb0`, dark `#7cb0ea`), deliberately not a reuse of `--swatch-blue` | The two happen to share a value, but the swatch palette is the nine `chrome.tabGroups` stand-ins and may be retinted; a status colour should not move with it. A 6px dot is a graphical object, so 3:1 applies (measured 5.22:1 and 8.28:1 on `--bg`) |
+| N3 | **`open` outranks `keep`** - the `keep` colour is applied only once the tab is closed | The dot's job is "is this tab open right now"; the keep flag is already shown by the keep button's pressed state, so an open kept tab keeps the live colour |
+
