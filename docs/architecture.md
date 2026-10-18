@@ -11,7 +11,7 @@ flowchart TB
     end
 
     subgraph BE["Backend - NestJS"]
-        API[REST API: Auth / Sessions / Groups / Sync]
+        API[REST API: Auth / Sessions / Groups / Sync / Search / Operations]
         DB[(Postgres + pgvector - Supabase)]
     end
 
@@ -48,7 +48,7 @@ flowchart LR
   not `chrome.i18n`. The `chrome.i18n` API surface is exactly `getMessage`,
   `getAcceptLanguages`, `getUILanguage` — **there is no setter**. The resolved locale
   is the browser's UI language, so it cannot express "the user picked English on a
-  Vietnamese browser". A library is also unjustified for 118 strings.
+  Vietnamese browser". A library is also unjustified for a few hundred UI strings.
 - **The catalog is the single source of user-facing text.** It is the only project file
   that is allowed to contain Vietnamese; `scripts/check-english.mjs` enforces that.
 - **`en` is the source of truth and is declared `as const`**, while `vi` is typed
@@ -57,9 +57,9 @@ flowchart LR
 - **A missing key at runtime falls back to `en`, then to the key string itself.** A
   visible `group.splitDone` beats an empty label when a bug ships.
 - **Minimal pluralisation**: a `{ one, other }` object selected by `count === 1`, applied to
-  the three of four count-carrying keys that need it (`popup.tabsCount`, `group.splitDone`,
-  `group.moveSubmit`; the fourth, `group.deleteConfirmMessage`, interpolates the number but
-  does not inflect). No ICU engine.
+  each count-carrying key that needs it (`popup.tabsCount`, `group.splitDone`, `group.moveSubmit`,
+  `history.splitDesc`, the `history.time.*` keys, `undo.toast.bulkDeleted` and the
+  `maintenance.*Count` keys). No ICU engine.
 - **Machine error codes are mapped to `error.*` keys**, with an unknown-code fallback to
   the raw code. This removes a real defect the migration fixed: icon buttons had English
   `aria-label`/`title` next to Vietnamese visible text, so a screen-reader user heard a

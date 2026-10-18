@@ -58,9 +58,13 @@ npm run start:prod      # node dist/main
 
 - `auth/` — registration, login, JWT guard
 - `sessions/` — session CRUD (large tab groups)
-- `groups/` — CRUD for the small groups inside a session
+- `groups/` — CRUD for the small groups inside a session, plus AI/keyword split (`POST /groups/:id/split`)
+- `tabs/` — tab CRUD (delete, move between groups)
 - `sync/` — session sync across multiple devices (`POST /sessions/:id/sync`)
+- `search/` — cross-session search (`GET /search`, `GET /sessions/:id/search`)
+- `operations/` — undo/redo log: `DELETE /tabs/:id` and the delete/split actions log an `OperationLog` row; `GET /operations` + `POST /operations/:id/undo`
 - `ai-client/` — receives the REST callback from the AI service after embedding, stores the vector in pgvector
+- `backfill/` — one-off CLI (`backfill.cli.ts`) to enqueue embeddings for tabs that are still missing one
 
 ## Run tests
 
@@ -86,7 +90,7 @@ npm run lint            # oxlint
 
 ## API Docs
 
-The OpenAPI spec is generated automatically at `http://localhost:3000/docs` (Swagger UI).
+The OpenAPI spec is generated automatically at `http://localhost:3000/api` (Swagger UI); `http://localhost:3000/api-json` serves the raw document.
 
 ## License
 

@@ -10,8 +10,11 @@
 ## Module structure by domain (not by layer)
 - `auth/` — registration, login, JWT guard
 - `sessions/` — session CRUD (large tab groups)
-- `groups/` — CRUD for the small groups inside a session, grouped by domain or custom
+- `groups/` — CRUD for the small groups inside a session, grouped by domain or custom, plus `POST /groups/:id/split` (AI, or keyword fallback)
+- `tabs/` — tab CRUD: create, `PATCH /tabs/:id` (move), `DELETE /tabs/:id` (optional `?source=cleanup`)
 - `sync/` — session sync across multiple devices
+- `search/` — cross-session search (`GET /search`, `GET /sessions/:id/search`), pgvector + keyword fallback
+- `operations/` — the undo/redo log (`OperationLog`): destructive delete/split actions log a row; `GET /operations`, `POST /operations/:id/undo`
 - `ai-client/` — receives the REST callback from the AI service once embedding is done, stores the vector in pgvector.
   Expose the internal endpoint `POST /internal/vectors/:jobId`. Never import Python code.
 

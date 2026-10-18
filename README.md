@@ -2,6 +2,18 @@
 
 Tabulk is a Chrome extension for intelligent tab and group management, powered by AI.
 
+## Features
+
+- **Snapshot & restore** — capture every open tab in a window into the bound session; restore all tabs, or only the missing ones, back into place.
+- **Sessions & groups** — multiple named sessions per account, tabs grouped by topic. AI auto-split (`POST /groups/:id/split`) clusters one large group into named subgroups, with a keyword fallback when the AI service is unavailable.
+- **Chrome tab-group integration** — a tab's Chrome group is recorded on capture, and the same groups (name + colour) are recreated on restore; the manager previews the same colour rule.
+- **Command palette** (`Ctrl/Cmd+P`) — run any action or jump to a session from the keyboard.
+- **Cross-session search** — search tabs across the current session or **all** sessions, with an optional time filter.
+- **Tab-age tools** — duplicate detection (for open and already-stored tabs) and stale-tab archiving on a sweep, with an optional auto-archive into a Chrome group titled `Archived`.
+- **Undo / redo history** — a manager History panel for the backend-logged actions (`tab-delete`, `split`, `group-delete`, `session-delete`) and the client-side Chrome-only actions (restore, close-to-save, duplicate close, stale archive).
+- **Keep & grace period** — a closed tab stays restorable for 120 s, and "Keep" pins one permanently.
+- **Bilingual UI** — Vietnamese (default) and English, switchable at runtime in Settings → Language.
+
 ## Architecture
 
 The project follows a polyglot microservices architecture with three distinct components:
@@ -22,7 +34,9 @@ The monorepo is organized into three main directories:
 ├── docker-compose.yml # Orchestration for Postgres, Redis, Backend, AI Service, Worker
 ├── AGENTS.md          # AI Agent Configuration Guide
 └── docs/             # Documentation
-    └── architecture.md
+    ├── architecture.md   # system design + the reasoning behind each choice
+    ├── decisions.md      # one row per deliberate ruling, with its reason
+    └── benchmarks.md     # measured numbers (queue, pgvector, i18n bundle size)
 ```
 
 ## Prerequisites

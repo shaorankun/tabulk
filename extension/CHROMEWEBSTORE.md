@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Tabulk · Tab Session Manager
 
-> Last Updated: 2026-09-27
+> Last Updated: 2026-10-13
 
 ## Store Listing
 
@@ -14,7 +14,8 @@ Snapshot, save and restore browser sessions to free up RAM without losing your t
 Tabulk saves your working sessions as restorable sessions, letting you close tabs to free up RAM without losing your work context.
 Click the toolbar tab button to quickly save the current session as one bundle, or enable auto-snapshot to record automatically every N minutes.
 When needed, open the manager page to see all sessions, the tab groups by topic, search quickly by title/URL, and restore everything or only the tabs that are missing.
-Restored tabs go back into their own group, preserving the working context.
+Restored tabs go back into their own group, preserving the working context. Chrome tab-group names and colours are captured and recreated on restore, and an AI auto-split can break one large group into topic-named subgroups.
+Beyond saving sessions, Tabulk offers a command palette (Ctrl/Cmd+P), cross-session search with a time filter, duplicate and stale-tab cleanup, and an undo/redo history for the actions that close or regroup tabs.
 The app only sends the titles and URLs of the tabs you saved to your own server when syncing — it is never shared with a third party.
 
 **Category** [REQUIRED]
@@ -101,6 +102,7 @@ Vietnamese (bilingual interface, English supported) — Vietnamese is the defaul
 |---------|------|---------|--------|
 | 0.1.0 | 2026-09-23 | First release: snapshot/merge/restore, popup, manager, search, settings | Draft |
 | 0.2.0 | 2026-09-27 | Bilingual UI (Vietnamese default, English switchable in Settings); AI group split; tab move between groups | Draft |
+| 0.3.0 | 2026-10-13 | Chrome tab-group names/colours captured and recreated on restore; command palette (Ctrl/Cmd+P); cross-session search with a time filter; duplicate detection + stale auto-archive (maintenance panel); undo/redo history for destructive actions | Draft |
 
 <!-- Status options: Draft | Submitted | In Review | Published | Rejected -->
 

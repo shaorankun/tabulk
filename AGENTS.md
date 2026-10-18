@@ -1,12 +1,13 @@
 # Agents.md
 
-This file is for AI coding tools other than Claude Code (Cursor, Codex CLI...) — they have no
-per-directory hierarchical loading mechanism like Claude Code's `CLAUDE.md`, so the essentials are
-briefly summarised here. If you only use Claude Code you can skip this file — `CLAUDE.md` (root + each package) already covers it.
+This file is for AI coding tools other than Claude Code (Cursor, Codex CLI...) — unlike Claude Code
+they have no automatic per-directory context loading, so the essentials are briefly summarised here.
+Each package also carries its own `AGENTS.md` (`extension/`, `backend/`, `ai-service/`) with the
+package-specific conventions.
 
 ## Summary
 Monorepo with 3 packages: `extension/` (TS, Manifest V3), `backend/` (NestJS), `ai-service/`
-(Python/FastAPI). Full details: see `CLAUDE.md` at the root and in each package, plus
+(Python/FastAPI). Full details: see this file, each package's `AGENTS.md`, and
 `docs/architecture.md`.
 
 When you need to know **what was built, why, and how it was verified** — not just how the code is
