@@ -16,7 +16,8 @@
 - `search/` — cross-session search (`GET /search`, `GET /sessions/:id/search`), pgvector + keyword fallback
 - `operations/` — the undo/redo log (`OperationLog`): destructive delete/split actions log a row; `GET /operations`, `POST /operations/:id/undo`
 - `ai-client/` — receives the REST callback from the AI service once embedding is done, stores the vector in pgvector.
-  Expose the internal endpoint `POST /internal/vectors/:jobId`. Never import Python code.
+  Expose the internal endpoint `POST /internal/vectors/:tabId`. Never import Python code.
+- `backfill/` — one-off CLI (`backfill.cli.ts` / `backfill.service.ts`) to enqueue embeddings for tabs still missing one
 
 Spring Boot equivalent: each module here is like a domain package (`@Module` ~ package,
 `@Injectable()` ~ `@Service`, `@Controller()` ~ `@RestController`).
@@ -32,7 +33,7 @@ Spring Boot equivalent: each module here is like a domain package (`@Module` ~ p
 - API E2E tests: **Vitest** (`vitest.config.e2e.ts`) + `supertest` + `@nestjs/testing`
   (same style as `@SpringBootTest` + `MockMvc` on the Java side) — run `npm run test:e2e`
 - Concurrency load test: **k6** — simulate ~1000 req/s against the queue endpoint to
-  validate BullMQ + Redis throughput. Run once the embed feature is complete.
+  validate BullMQ + Redis throughput. Already run; see `docs/benchmarks.md`.
 - Benchmark results (p95 latency, throughput, pgvector query time) are recorded in
   `docs/benchmarks.md` — used as concrete numbers for a CV.
 
@@ -43,9 +44,9 @@ Spring Boot equivalent: each module here is like a domain package (`@Module` ~ p
 ## Talking to ai-service
 Flow: **Backend pushes job → Redis → Python reads Redis (`redis-py`) → embed → REST callback back to the backend**
 
-1. The backend uses BullMQ to push a job `{jobId, tabs[]}` into the Redis queue
+1. The backend uses BullMQ to push a job (`name: 'embed'`, queue `embed-jobs`, data `{tabId, title, url}`) into Redis
 2. The AI service (Python, `redis-py`) consumes the job — it does not need to understand the BullMQ protocol
-3. Once embedding is done, the AI service calls `POST /internal/vectors/{jobId}` to return the vector to the backend
+3. Once embedding is done, the AI service calls `POST /internal/vectors/{tabId}` to return the vector to the backend
 4. The backend receives the callback and stores the vector in pgvector
 
 ### Internal auth (/internal/*)
