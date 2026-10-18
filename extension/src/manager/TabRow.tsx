@@ -76,10 +76,13 @@ export function TabRow({
           {tab.title.charAt(0)}
         </span>
       )}
+      {/* Three states on one 6px dot: live (open), keep (closed by "Close & keep", so restorable)
+          and muted (plain closed). The keep colour lives on `.dot.keep`, not on the row, because a
+          `.tab-row.keep .dot` rule also matched an open tab and repainted it the same orange. */}
       <span className={`status${open ? '' : ' closed'}`}>
         <span
-          className={`dot${open ? ' live' : keep ? '' : ' muted'}`}
-          aria-label={open ? t('tab.statusOpen') : t('tab.statusClosedSaved')}
+          className={`dot${open ? ' live' : keep ? ' keep' : ' muted'}`}
+          aria-label={open ? t('tab.statusOpen') : keep ? t('tab.statusClosedKept') : t('tab.statusClosedSaved')}
         />
       </span>
       <span className="title-grow">

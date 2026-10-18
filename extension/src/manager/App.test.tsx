@@ -225,11 +225,13 @@ test('a tab with favIconUrl → the img renders; without one → fallback letter
   expect(screen.getByText('C')).toBeInTheDocument();
 });
 
-test('an open tab → ●, a closed-but-saved tab → ○ + aria-label', async () => {
+test('an open tab → ●, a kept-closed tab → its own aria-label', async () => {
+  // The fixture's closed tab is in keepUrls, so it is the kept state, not a plain closed one -
+  // a plain closed tab still says "closed, saved" (pinned in TabRow.test.tsx).
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /backend/i, expanded: false }));
   expect(await screen.findByLabelText(/đang mở/i)).toBeInTheDocument();
-  expect(screen.getByLabelText(/đã đóng.*đã lưu/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/đã đóng.*vẫn giữ/i)).toBeInTheDocument();
 });
 
 test('logged-out → the LoggedOut screen', async () => {
@@ -257,7 +259,9 @@ test('closing a tab → storage.onChanged fires → the manager sends GET_STATE 
   );
   expect(getStateCalls.length).toBeGreaterThanOrEqual(2);
   expect(screen.queryByLabelText(/đang mở/i)).not.toBeInTheDocument();
-  expect((await screen.findAllByLabelText(/đã đóng.*đã lưu/i)).length).toBe(2);
+  // MDN is closed and not kept, so it says "closed, saved"; the kept fixture tab keeps its label.
+  expect((await screen.findAllByLabelText(/đã đóng.*đã lưu/i)).length).toBe(1);
+  expect((await screen.findAllByLabelText(/đã đóng.*vẫn giữ/i)).length).toBe(1);
 });
 
 test('a sessionTouchedAt storage change → re-fetches GET_SESSION (refresh after split/tab edit/delete)', async () => {

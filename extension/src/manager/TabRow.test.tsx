@@ -86,17 +86,28 @@ test('open=false → has NO close-and-keep button but still shows Restore tab', 
   expect(screen.getByRole('button', { name: /restore tab/i })).toBeInTheDocument();
 });
 
-test('keep + closed → the dot is neither muted nor inline-styled (CSS .tab-row.keep .dot supplies the accent)', () => {
-  render(<TabRow tab={tab} open={false} keep groupId="g1" groups={groups} />);
-  const dot = screen.getByLabelText('đã đóng, đã lưu');
+test('closed + keep → the dot carries the keep class, so it is not mistakable for an open or a plain-closed tab', () => {
+  // The close-and-keep dot used to be coloured with --accent, the same orange as a live tab, so
+  // the two states were indistinguishable. The state now lives on the dot itself (`.dot.keep`),
+  // not on the row, because a row-level rule also matched an open tab and overrode `.dot.live`.
+  const { container } = render(<TabRow tab={tab} open={false} keep groupId="g1" groups={groups} />);
+  const dot = container.querySelector('.dot')!;
+  expect(dot).toHaveClass('keep');
   expect(dot).not.toHaveClass('muted');
-  expect(dot).not.toHaveAttribute('style');
+  expect(dot).not.toHaveClass('live');
+  expect(dot).toHaveAttribute('aria-label', 'đã đóng, vẫn giữ');
+});
+
+test('open + keep → the dot still reads live: an open tab outranks its keep flag', () => {
+  const { container } = render(<TabRow tab={tab} open={true} keep groupId="g1" groups={groups} />);
+  const dot = container.querySelector('.dot')!;
+  expect(dot).toHaveClass('live');
+  expect(dot).not.toHaveClass('keep');
 });
 
 test('closed without keep → the dot is muted', () => {
-  render(<TabRow tab={tab} open={false} keep={false} groupId="g1" groups={groups} />);
-  const dot = screen.getByLabelText('đã đóng, đã lưu');
-  expect(dot).toHaveClass('muted');
+  const { container } = render(<TabRow tab={tab} open={false} keep={false} groupId="g1" groups={groups} />);
+  expect(container.querySelector('.dot')).toHaveClass('muted');
 });
 
 /**

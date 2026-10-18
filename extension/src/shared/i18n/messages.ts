@@ -112,6 +112,7 @@ export const en = {
 
   'tab.statusOpen': 'open',
   'tab.statusClosedSaved': 'closed, saved',
+  'tab.statusClosedKept': 'closed, kept',
   'tab.moveAria': 'Move tab to group',
   'tab.restoreAria': 'Restore tab',
   'tab.activateAria': 'Switch to tab {title}',
@@ -343,6 +344,7 @@ export const vi: Record<MessageKey, MessageValue> = {
 
   'tab.statusOpen': 'đang mở',
   'tab.statusClosedSaved': 'đã đóng, đã lưu',
+  'tab.statusClosedKept': 'đã đóng, vẫn giữ',
   'tab.moveAria': 'Move tab to group',
   'tab.restoreAria': 'Restore tab',
   'tab.activateAria': 'Chuyển tới tab {title}',

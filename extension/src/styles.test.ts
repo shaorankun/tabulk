@@ -179,3 +179,27 @@ test('every group swatch clears 3:1 on both its resting and hover surfaces', () 
   });
   expect(tooLow).toEqual([]);
 });
+
+/* The kept-tab dot, same family as the guards above.
+ *
+ * A tab closed by "Close & keep" is restorable, and its 6px dot has to say so with a colour that
+ * is neither the live orange nor the plain-closed grey. The dot is a graphical object, so the
+ * threshold is 3:1, and it needs both themes for the same reason every other token does. Reading
+ * the rule by selector (not just the token) is what keeps a future edit from deleting the
+ * `.dot.keep` rule while leaving the token behind - a green-looking no-op.
+ */
+test('the kept-tab dot uses a --keep token that clears 3:1 in both themes', () => {
+  const rule = all.find((r) => r.selector === '.dot.keep');
+  expect(rule).toBeDefined();
+  expect(rule!.body).toMatch(/color\s*:\s*var\(--keep\)/);
+  const tooLow = THEMES.flatMap((theme) => {
+    const tokens = customProps(theme.tokens);
+    const value = tokens['--keep'];
+    if (!value) return [`--keep has no value in ${theme.tokens}, so nothing is measured`];
+    const bg = tokens['--bg'];
+    return contrast(value, bg) < MIN_GRAPHICAL_CONTRAST
+      ? [`--keep is ${contrast(value, bg).toFixed(2)}:1 on ${bg} in the ${theme.name} theme`]
+      : [];
+  });
+  expect(tooLow).toEqual([]);
+});

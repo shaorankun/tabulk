@@ -14,6 +14,10 @@
   /* 4.5:1 on --bg, --bg-2 and the group hover. #78716c measured 4.40/4.40/4.17, i.e. it failed AA
      on two of the three surfaces it is actually used on. */
   --muted: #726b67;
+  /* The kept-tab dot: a tab closed by "Close & keep" is restorable, so it gets a colour of its own
+     instead of borrowing --accent (which reads as "live"). Same value as --swatch-blue, deliberately
+     a separate token: the swatch palette may be retinted without moving a status colour. */
+  --keep: #2f6bb0;
   /* The nine group swatches, standing in for the nine chrome.tabGroups colours. These are NOT
      Chrome's sRGB values: Chrome resolves those through its own ColorProvider and they move with
      the theme, so no hex here could honestly be called the Chrome colour. They are the manager's
@@ -49,6 +53,7 @@ html[data-theme="dark"] {
   --accent-ink: #f0763a;
   --on-accent: #141110;
   --muted: #a8a29e;
+  --keep: #7cb0ea;
   /* Same nine swatches, lightened for the dark surface rather than reused: on --bg #141110 the
      light-theme values sit between 1.6:1 and 2.2:1, i.e. invisible. Dark set spans 6.58 to 9.04 on
      --bg and 5.13 to 8.45 on the dark hover surface (#2b2826). */
@@ -242,6 +247,10 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   background: currentColor;
 }
 .dot.live { color: var(--accent); }
+/* A tab closed by "Close & keep" is restorable, so its dot needs a state of its own: borrowing
+   --accent read as "open" and the two were indistinguishable. A 6px dot is a graphical object,
+   so the 3:1 threshold applies; measured 5.22:1 on --bg in the light theme, 8.28:1 in the dark. */
+.dot.keep { color: var(--keep); }
 .closed { color: var(--muted); }
 
 .empty-list { padding: calc(var(--grid) * 2); color: var(--muted); font-size: 12px; }
@@ -756,9 +765,6 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 .dialog-actions button.danger:hover { background: #991b1b; border-color: #991b1b; }
 
 .tab-row .icon-btn.active {
-  color: var(--accent);
-}
-.tab-row.keep .dot {
   color: var(--accent);
 }
 
