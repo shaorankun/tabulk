@@ -1,3 +1,4 @@
+import type { MaintenanceReport } from './engine/maintenance';
 import {
   Settings,
   SyncBufferItem,
@@ -38,6 +39,18 @@ export const getBindings = async (): Promise<WindowBinding[]> =>
 export const setBindings = async (b: WindowBinding[]) =>
   chrome.storage.local.set({ windowBindings: b });
 
+export const getBindingForWindow = async (windowId: number): Promise<WindowBinding | null> =>
+  (await getBindings()).find((b) => b.windowId === windowId) ?? null;
+
+export const getBindingForSession = async (sessionId: string): Promise<WindowBinding | null> =>
+  (await getBindings()).find((b) => b.sessionId === sessionId) ?? null;
+
+export const removeBindingForWindow = async (windowId: number) => {
+  await setBindings((await getBindings()).filter((b) => b.windowId !== windowId));
+};
+
+export const clearAllBindings = async () => chrome.storage.local.set({ windowBindings: [] });
+
 export const getBuffer = async (): Promise<SyncBufferItem[]> =>
   ((await chrome.storage.local.get('syncBuffer')).syncBuffer as SyncBufferItem[]) ?? [];
 export const pushBuffer = async (item: SyncBufferItem) =>
@@ -75,6 +88,62 @@ export const getClosedSince = async (): Promise<Record<string, number>> => {
 
 export const setClosedSince = async (m: Record<string, number>) => {
   await chrome.storage.local.set({ closedSince: m });
+};
+
+async function objectRecord<T>(key: string): Promise<Record<string, T>> {
+  const value = (await chrome.storage.local.get(key))[key];
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, T>)
+    : {};
+}
+
+export const getKeepBySession = () => objectRecord<string[]>('keepBySession');
+
+export const getSessionKeep = async (sessionId: string): Promise<string[]> =>
+  (await getKeepBySession())[sessionId] ?? [];
+
+export const setSessionKeep = async (sessionId: string, urls: string[]) => {
+  const map = await getKeepBySession();
+  await chrome.storage.local.set({
+    keepBySession: { ...map, [sessionId]: [...new Set(urls)].sort() },
+  });
+};
+
+/** Seeds a session's keep set from the legacy global set exactly once (W6). */
+export const seedSessionKeep = async (
+  sessionId: string,
+  sessionUrls: string[],
+): Promise<string[]> => {
+  const map = await getKeepBySession();
+  if (sessionId in map) return map[sessionId];
+  const legacy = await getKeepTabUrls();
+  const seeded = legacy.filter((u) => sessionUrls.includes(u));
+  await setSessionKeep(sessionId, seeded);
+  return seeded;
+};
+
+export const getSessionClosedSince = async (sessionId: string): Promise<Record<string, number>> =>
+  (await objectRecord<Record<string, number>>('closedSinceBySession'))[sessionId] ?? {};
+
+export const setSessionClosedSince = async (
+  sessionId: string,
+  value: Record<string, number>,
+) => {
+  const map = await objectRecord<Record<string, number>>('closedSinceBySession');
+  await chrome.storage.local.set({
+    closedSinceBySession: { ...map, [sessionId]: value },
+  });
+};
+
+export const getMaintenanceBySession = () =>
+  objectRecord<MaintenanceReport>('maintenanceBySession');
+
+export const setSessionReport = async (sessionId: string, report: MaintenanceReport) => {
+  const map = await getMaintenanceBySession();
+  const next = Object.entries({ ...map, [sessionId]: report })
+    .sort((a, b) => (b[1].generatedAt ?? 0) - (a[1].generatedAt ?? 0))
+    .slice(0, 10);
+  await chrome.storage.local.set({ maintenanceBySession: Object.fromEntries(next) });
 };
 
 export const getClientHistory = async (): Promise<ClientHistory | null> => {

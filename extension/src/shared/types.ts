@@ -60,6 +60,8 @@ export interface WindowBinding {
   sessionId: string | null;
   dirty: boolean;
   lastSyncAt: number | null;
+  /** http(s) urls observed open in this bound window since the load (W1/W5). */
+  observedUrls?: string[];
 }
 
 export interface SyncBufferItem {
@@ -110,6 +112,8 @@ export interface ClientHistoryEntry {
   /** The tabs involved, always populated so a redo can recreate them. */
   tabs: { url: string; windowId: number }[];
   createdAt: number;
+  /** The loaded session this mutation belongs to; absent on pre-workspace entries (W11). */
+  sessionId?: string;
 }
 
 /** The client-side redo stack (P5 Phase 2 round C). */

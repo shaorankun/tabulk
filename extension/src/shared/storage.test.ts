@@ -2,9 +2,16 @@ import {
   DEFAULT_SETTINGS, getSettings, setSetting, getBuffer, pushBuffer, shiftBuffer,
   getKeepTabUrls, setKeepTabUrls, getClosedSince, setClosedSince,
   getClientHistory, setClientHistory,
+  getBindingForWindow, getBindingForSession, clearAllBindings, getSessionKeep,
+  setSessionKeep, seedSessionKeep, getSessionClosedSince, setSessionClosedSince,
+  getMaintenanceBySession, setSessionReport,
 } from './storage';
 
-beforeEach(() => chrome.storage.sync.clear());
+beforeEach(async () => {
+  await chrome.storage.sync.clear();
+  await chrome.storage.local.clear();
+  await chrome.storage.session.clear();
+});
 
 test('getSettings merges defaults when storage is empty', async () => {
   expect(await getSettings()).toEqual(DEFAULT_SETTINGS);
@@ -63,6 +70,57 @@ test('clientHistory: absent → null, set round-trips, set(null) clears', async 
   expect(await getClientHistory()).toEqual(history);
   await setClientHistory(null);
   expect(await getClientHistory()).toBeNull();
+});
+
+test('session keep round-trips and leaves other sessions alone', async () => {
+  await setSessionKeep('s1', ['https://b.com', 'https://a.com', 'https://b.com']);
+  await setSessionKeep('s2', ['https://c.com']);
+  expect(await getSessionKeep('s1')).toEqual(['https://a.com', 'https://b.com']);
+  expect(await getSessionKeep('s2')).toEqual(['https://c.com']);
+});
+
+test('seedSessionKeep intersects the legacy keep set once, then stops seeding', async () => {
+  await setKeepTabUrls(['https://a.com', 'https://other.com']);
+  await seedSessionKeep('s1', ['https://a.com', 'https://b.com']);
+  expect(await getSessionKeep('s1')).toEqual(['https://a.com']);
+  await setKeepTabUrls(['https://a.com', 'https://b.com']);
+  await seedSessionKeep('s1', ['https://a.com', 'https://b.com']);
+  expect(await getSessionKeep('s1')).toEqual(['https://a.com']);
+});
+
+test('closedSinceBySession round-trips per session', async () => {
+  await setSessionClosedSince('s1', { 'https://a.com': 1 });
+  await setSessionClosedSince('s2', { 'https://b.com': 2 });
+  expect(await getSessionClosedSince('s1')).toEqual({ 'https://a.com': 1 });
+  expect(await getSessionClosedSince('s2')).toEqual({ 'https://b.com': 2 });
+  expect(await getSessionClosedSince('s3')).toEqual({});
+});
+
+test('maintenanceBySession caps at the ten most recent reports', async () => {
+  for (let i = 0; i < 12; i++) {
+    await setSessionReport(`s${i}`, {
+      duplicates: [], staleTabs: [], staleThresholdDays: 30, generatedAt: i, liveDuplicates: [],
+    });
+  }
+  const map = await getMaintenanceBySession();
+  expect(Object.keys(map)).toHaveLength(10);
+  expect(map.s0).toBeUndefined();
+  expect(map.s1).toBeUndefined();
+  expect(map.s11).toBeDefined();
+});
+
+test('binding lookups ignore a null sessionId and clearAllBindings empties the store', async () => {
+  await chrome.storage.local.set({
+    windowBindings: [
+      { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+      { windowId: 2, sessionId: null, dirty: false, lastSyncAt: null },
+    ],
+  });
+  expect(await getBindingForWindow(1)).toMatchObject({ sessionId: 's1' });
+  expect(await getBindingForSession('s1')).toMatchObject({ windowId: 1 });
+  expect(await getBindingForSession('nope')).toBeNull();
+  await clearAllBindings();
+  expect((await chrome.storage.local.get('windowBindings')).windowBindings).toEqual([]);
 });
 
 test('clientHistory persists in storage.local, never storage.session (P5f-D1)', async () => {
