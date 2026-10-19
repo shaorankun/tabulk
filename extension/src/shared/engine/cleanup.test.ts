@@ -16,6 +16,7 @@ const base = (over?: Partial<Parameters<typeof planCleanup>[0]>) =>
       'https://old-closed.com': 1700000000000, // closed a long time ago
       'https://dead.com': 1699999999000, // stale — the URL is no longer in existing
     },
+    observedUrls: existing.map((t) => t.url),
     now: 1700000009000, // exactly 9000ms after old-closed, but graceMs=5000 is in use
     graceMs: 5000,
     ...over,
@@ -70,11 +71,26 @@ test('the same URL open and closed deletes nothing (open wins)', () => {
     openUrls: ['https://same.com'],
     keepUrls: [],
     closedSince: { 'https://same.com': 1600000000000 },
+    observedUrls: ['https://same.com'],
     now: 1700000000000,
     graceMs: 0,
   });
   expect(r.toDelete).toEqual([]);
   expect('https://same.com' in r.closedSinceNext).toBe(false);
+});
+
+test('a row that was never observed in this window is never deleted', () => {
+  const r = planCleanup({
+    existing: [{ id: 't-remote', url: 'https://remote.com' }],
+    openUrls: [],
+    keepUrls: [],
+    closedSince: { 'https://remote.com': 1 },
+    observedUrls: [], // a row another device added, never opened here
+    now: 1700000009000,
+    graceMs: 5000,
+  });
+  expect(r.toDelete).toEqual([]);
+  expect(r.closedSinceNext).toEqual({});
 });
 
 test('grace 0 deletes as soon as a timestamp exists (test override)', () => {

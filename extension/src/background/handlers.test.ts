@@ -56,6 +56,9 @@ jest.mock('../shared/storage', () => ({
   getBindings: jest.fn().mockResolvedValue([
     { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
   ]),
+  getBindingForSession: jest.fn().mockResolvedValue({
+    windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: [],
+  }),
   clearToken: jest.fn(),
 }));
 
@@ -454,9 +457,13 @@ test('CAPTURE_NOW: after sync, a tab closed past the grace period is deleted + s
     { id: 1, url: 'https://open.com' },
   ]);
   await chrome.storage.local.set({
-    keepTabUrls: [],
-    closedSince: { 'https://old.com': Date.now() - 121_000 },
+    keepBySession: { s1: [] },
+    closedSinceBySession: { s1: { 'https://old.com': Date.now() - 121_000 } },
   });
+  const { getBindings } = jest.requireMock('../shared/storage');
+  (getBindings as jest.Mock).mockResolvedValueOnce([
+    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: ['https://old.com'] },
+  ]);
   (client.deleteTab as jest.Mock).mockClear();
   (chrome.storage.local.set as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
@@ -474,13 +481,20 @@ test('CAPTURE_NOW: a newly closed tab (< grace) is not deleted, only closedSince
   const client = m('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['open', 'new']));
   (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, url: 'https://open.com' }]);
-  await chrome.storage.local.set({ keepTabUrls: [], closedSince: {} });
+  await chrome.storage.local.set({ keepBySession: { s1: [] }, closedSinceBySession: { s1: {} } });
+  const { getBindings } = jest.requireMock('../shared/storage');
+  (getBindings as jest.Mock).mockResolvedValueOnce([
+    {
+      windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null,
+      observedUrls: ['https://open.com', 'https://new.com'],
+    },
+  ]);
   (client.deleteTab as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
   expect(res.ok).toBe(true);
   expect(client.deleteTab).not.toHaveBeenCalled();
-  const cs = (await chrome.storage.local.get('closedSince')).closedSince;
-  expect(cs['https://new.com']).toEqual(expect.any(Number));
+  const cs = (await chrome.storage.local.get('closedSinceBySession')).closedSinceBySession;
+  expect(cs.s1['https://new.com']).toEqual(expect.any(Number));
 });
 
 test('CAPTURE_NOW: sync adds new tabs but deletes none → sessionTouchedAt is still written so the manager refreshes', async () => {
@@ -488,7 +502,7 @@ test('CAPTURE_NOW: sync adds new tabs but deletes none → sessionTouchedAt is s
   const client = m('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['open']));
   (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, url: 'https://open.com' }]);
-  await chrome.storage.local.set({ keepTabUrls: [], closedSince: {} });
+  await chrome.storage.local.set({ keepBySession: { s1: [] }, closedSinceBySession: { s1: {} } });
   (client.deleteTab as jest.Mock).mockClear();
   (chrome.storage.local.set as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
@@ -505,8 +519,12 @@ test('GET_SESSION: a tab closed past the grace period is deleted as soon as the 
   (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['old']));
   (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
   await chrome.storage.local.set({
-    keepTabUrls: [],
-    closedSince: { 'https://old.com': Date.now() - 121_000 },
+    keepBySession: { s1: [] },
+    closedSinceBySession: { s1: { 'https://old.com': Date.now() - 121_000 } },
+  });
+  const { getBindingForSession } = jest.requireMock('../shared/storage');
+  (getBindingForSession as jest.Mock).mockResolvedValueOnce({
+    windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: ['https://old.com'],
   });
   (client.deleteTab as jest.Mock).mockClear();
   (chrome.storage.local.set as jest.Mock).mockClear();
@@ -524,9 +542,29 @@ test('getSession with a kept tab returns keep: the tab is NOT deleted even past 
   (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['keep']));
   (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
   await chrome.storage.local.set({
-    keepTabUrls: ['https://keep.com'],
-    closedSince: { 'https://keep.com': Date.now() - 500_000 },
+    keepBySession: { s1: ['https://keep.com'] },
+    closedSinceBySession: { s1: { 'https://keep.com': Date.now() - 500_000 } },
   });
+  const { getBindingForSession } = jest.requireMock('../shared/storage');
+  (getBindingForSession as jest.Mock).mockResolvedValueOnce({
+    windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: ['https://keep.com'],
+  });
+  (client.deleteTab as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
+  expect(res.ok).toBe(true);
+  expect(client.deleteTab).not.toHaveBeenCalled();
+});
+
+test('GET_SESSION does not clean a dormant session', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['old']));
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  await chrome.storage.local.set({
+    closedSinceBySession: { s1: { 'https://old.com': Date.now() - 121_000 } },
+  });
+  const { getBindingForSession } = jest.requireMock('../shared/storage');
+  (getBindingForSession as jest.Mock).mockResolvedValueOnce(null);
   (client.deleteTab as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
   expect(res.ok).toBe(true);
@@ -541,9 +579,13 @@ test('deleteTab rejects → CAPTURE_NOW is still ok (sync does not fail), it ret
     .mockRejectedValueOnce({ kind: 'network' });
   (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
   await chrome.storage.local.set({
-    keepTabUrls: [],
-    closedSince: { 'https://old.com': Date.now() - 121_000 },
+    keepBySession: { s1: [] },
+    closedSinceBySession: { s1: { 'https://old.com': Date.now() - 121_000 } },
   });
+  const { getBindings } = jest.requireMock('../shared/storage');
+  (getBindings as jest.Mock).mockResolvedValueOnce([
+    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: ['https://old.com'] },
+  ]);
   const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
   expect(res.ok).toBe(true);
 });

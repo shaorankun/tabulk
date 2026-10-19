@@ -6,6 +6,7 @@ import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
+import { observeWindow, isHttpUrl } from '../shared/engine/load';
 import { applyClientAction, ChromeUndoAdapter } from '../shared/engine/clientUndo';
 import { pushClientEntry, newClientEntryId, stepClientHistory, replaceClientEntry, resolveEntryTabs, canStep } from '../shared/engine/clientHistory';
 import {
@@ -20,7 +21,13 @@ import {
   type LiveDuplicateCluster,
   type ArchivePlan,
 } from '../shared/engine/maintenance';
-import type { BackendTab, Settings, ClientHistoryEntry, TabIdentity } from '../shared/types';
+import type {
+  BackendTab,
+  Settings,
+  ClientHistoryEntry,
+  TabIdentity,
+  WindowBinding,
+} from '../shared/types';
 import { syncBadge } from './badge';
 import { scheduleFlush } from './alarms';
 import {
@@ -30,6 +37,7 @@ import {
   clearToken,
   getBindings,
   setBindings,
+  getBindingForSession,
   getBuffer,
   pushBuffer,
   replaceBuffer,
@@ -37,8 +45,9 @@ import {
   setRestoreCursor,
   getKeepTabUrls,
   setKeepTabUrls,
-  getClosedSince,
-  setClosedSince,
+  seedSessionKeep,
+  getSessionClosedSince,
+  setSessionClosedSince,
   setSetting,
   getClientHistory,
   setClientHistory,
@@ -95,21 +104,46 @@ async function liveTabsSnapshot(): Promise<TabIdentity[]> {
     .map((t) => ({ id: t.id as number, url: t.url ?? '', windowId: t.windowId }));
 }
 
-async function cleanupSession(token: string, client: ApiClient, session: { groups: { tabs: { id: string; url: string }[] }[] }): Promise<number> {
-  const open = await chrome.tabs.query({});
-  const openUrls = [
-    ...new Set(open.map((t) => t.url ?? '').filter((u) => /^https?:\/\//.test(u))),
-  ];
-  const keepUrls = await getKeepTabUrls();
-  const closedSince = await getClosedSince();
+async function cleanupSession(
+  token: string,
+  client: ApiClient,
+  session: { groups: { tabs: { id: string; url: string }[] }[] },
+  binding: WindowBinding | null,
+): Promise<number> {
+  // Dormant sessions are never cleaned (W5): no binding means no live window to observe.
+  if (!binding?.sessionId) return 0;
+  const sessionId = binding.sessionId;
+  let open: chrome.tabs.Tab[] = [];
+  try {
+    open = await chrome.tabs.query({ windowId: binding.windowId });
+  } catch {
+    return 0;
+  }
+  const openUrls = [...new Set(open.map((t) => t.url ?? '').filter(isHttpUrl))];
+  const existing = session.groups.flatMap((g) => g.tabs.map((t) => ({ id: t.id, url: t.url })));
+  const keepUrls = await seedSessionKeep(sessionId, existing.map((t) => t.url));
+  const previousClosed = await getSessionClosedSince(sessionId);
+  const { observed, closedSince } = observeWindow({
+    previous: binding.observedUrls ?? [],
+    windowUrls: openUrls,
+    closedSince: previousClosed,
+  });
   const { toDelete, closedSinceNext } = planCleanup({
-    existing: session.groups.flatMap((g) => g.tabs.map((t) => ({ id: t.id, url: t.url }))),
+    existing,
     openUrls,
     keepUrls,
     closedSince,
+    observedUrls: observed,
     now: Date.now(),
   });
-  await setClosedSince(closedSinceNext);
+  await setSessionClosedSince(sessionId, closedSinceNext);
+  // A legacy binding starts with no observedUrls: this first pass observes the window and
+  // deletes nothing, because every observed url is open (W5/W14).
+  await setBindings(
+    (await getBindings()).map((b) =>
+      b.windowId === binding.windowId ? { ...b, observedUrls: observed } : b,
+    ),
+  );
   for (const id of toDelete) {
     try {
       await client.deleteTab(token, id, 'cleanup');
@@ -350,7 +384,7 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           );
           await syncBadge();
           await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
-          await cleanupSession(token, client, session);
+          await cleanupSession(token, client, session, binding ?? null);
           await sweepAndStoreReport(client, token, sessionId, settings);
           return { ok: true, data: { ...result } };
         } catch (e: any) {
@@ -521,8 +555,9 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
+        const binding = await getBindingForSession(msg.sessionId);
         const session = await client.getSession(token, msg.sessionId);
-        await cleanupSession(token, client, session);
+        await cleanupSession(token, client, session, binding);
         await sweepAndStoreReport(
           client, token, msg.sessionId, settings,
         );
