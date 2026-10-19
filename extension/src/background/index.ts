@@ -1,9 +1,14 @@
 import { handleMessage } from './handlers';
 import { flushIfDirty, scheduleFlush } from './alarms';
 import { markDirty, cleanupWindow } from './badge';
+import { resetOnStartup, validateBindings, forgetWindow } from './bindings';
 import { getSettings } from '../shared/storage';
 
 void getSettings().then((s) => scheduleFlush(s.snapshotIntervalSec));
+
+chrome.runtime.onStartup.addListener(() => void resetOnStartup());
+// A worker that wakes to an old binding must not trust the window ids it slept with.
+void validateBindings((id) => chrome.windows.get(id));
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   handleMessage(msg, sender.tab?.windowId).then(sendResponse);
@@ -23,6 +28,7 @@ chrome.tabs.onRemoved.addListener((_tabId, removeInfo) => {
 });
 
 chrome.windows.onRemoved.addListener((windowId) => {
+  void forgetWindow(windowId);
   void cleanupWindow(windowId);
 });
 
