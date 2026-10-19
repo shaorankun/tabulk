@@ -56,8 +56,9 @@ export interface SessionMeta {
 export interface StatePayload {
   settings: Settings;
   bindings: WindowBinding[];
-  openUrls: string[];
-  keepUrls: string[];
+  /** Loaded session id -> the http(s) urls open in its bound window. */
+  openUrlsBySession: Record<string, string[]>;
+  keepBySession: Record<string, string[]>;
   tokenPresent: boolean;
   dirty: boolean;
   sessions: SessionMeta[];

@@ -46,6 +46,7 @@ import {
   setRestoreCursor,
   getKeepTabUrls,
   setKeepTabUrls,
+  getKeepBySession,
   seedSessionKeep,
   getSessionClosedSince,
   setSessionClosedSince,
@@ -331,9 +332,19 @@ export async function handleMessage(
             sessions = [];
           }
         }
-        const open = await chrome.tabs.query({});
-        const win = await chrome.windows.getCurrent();
-        const activeBinding = bindings.find((b) => b.windowId === (win.id ?? -1));
+        const windowId = senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
+        const openUrlsBySession: Record<string, string[]> = {};
+        await Promise.all(
+          bindings.map(async (b) => {
+            if (!b.sessionId) return;
+            const tabs = await chrome.tabs.query({ windowId: b.windowId }).catch(() => []);
+            openUrlsBySession[b.sessionId] = [
+              ...new Set(tabs.map((t) => t.url ?? '').filter(isHttpUrl)),
+            ];
+          }),
+        );
+        const keepBySession = await getKeepBySession();
+        const activeBinding = bindings.find((b) => b.windowId === windowId);
         const activeSession = activeBinding
           ? sessions.find((s) => s.id === activeBinding.sessionId)
           : undefined;
@@ -342,16 +353,10 @@ export async function handleMessage(
           bindings,
           tokenPresent,
           sessions,
-          currentWindowId: win.id ?? -1,
+          currentWindowId: windowId,
           groupCount: activeSession?.groupCount ?? 0,
-          openUrls: [
-            ...new Set(
-              open
-                .map((t) => t.url ?? '')
-                .filter((u) => /^https?:\/\//.test(u)),
-            ),
-          ],
-          keepUrls: await getKeepTabUrls(),
+          openUrlsBySession,
+          keepBySession,
           dirty: bindings.some((b) => b.dirty),
         };
         return { ok: true, data };
@@ -508,12 +513,13 @@ export async function handleMessage(
         }
         const client = apiClientFor(settings.apiBaseUrl);
         const session = await client.getSession(token, msg.sessionId);
-        const state = await handleMessage({ type: 'GET_STATE' });
-        if (!state.ok) return state;
-        const openUrls = (state.data as StatePayload).openUrls;
+        const binding = await getBindingForSession(msg.sessionId);
+        if (!binding?.sessionId) return { ok: false, error: 'session-not-loaded' };
+        const openTabs = await chrome.tabs.query({ windowId: binding.windowId }).catch(() => []);
+        const openUrls = [...new Set(openTabs.map((t) => t.url ?? '').filter(isHttpUrl))];
         const groups = planRestore(session, openUrls, msg.mode);
         if (!groups.length) return { ok: true, data: { created: 0 } };
-        const win = await chrome.windows.getCurrent();
+        const win = { id: binding.windowId };
         const groupsTotal = groups.reduce((n, g) => n + g.urls.length, 0);
         const cursor = {
           sessionId: msg.sessionId,

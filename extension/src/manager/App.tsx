@@ -473,8 +473,8 @@ export function App() {
           <SessionDetail
             key={session.id}
             session={session}
-            openUrls={state.openUrls}
-            keepUrls={state.keepUrls ?? []}
+            openUrls={state.openUrlsBySession[activeId ?? ''] ?? []}
+            keepUrls={state.keepBySession[activeId ?? ''] ?? []}
             revealTabId={reveal?.tabId ?? ''}
             revealNonce={reveal?.at ?? 0}
           />

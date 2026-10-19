@@ -165,10 +165,11 @@ test('GET_STATE clears the token and treats it as logged-out when getSessions re
   expect(clearToken).toHaveBeenCalled();
 });
 
-test('GET_STATE returns openUrls (used by restore missing + the TabRow status)', async () => {
+test('GET_STATE returns open urls per loaded session, not per url', async () => {
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 10, url: 'https://a.com' }]);
   const res = await handleMessage({ type: 'GET_STATE' });
   expect(res.ok).toBe(true);
-  expect((res as any).data.openUrls).toContain('https://a.com');
+  expect((res as any).data.openUrlsBySession).toEqual({ s1: ['https://a.com'] });
 });
 
 test('unknown type → {ok:false,error}', async () => {
@@ -197,7 +198,7 @@ test('SET_SETTING snapshotIntervalSec → scheduleFlush creates a new alarm', as
   );
 });
 
-test('RESTORE restores into the current window without creating a new one', async () => {
+test("RESTORE restores into the session's bound window without creating a new one", async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue({
@@ -206,8 +207,11 @@ test('RESTORE restores into the current window without creating a new one', asyn
     updatedAt: 0,
     groups: [{ id: 'g', name: 'G', tabs: [{ id: 't', title: 'r1', url: 'https://r1.com' }] }],
   });
+  const { getBindingForSession } = jest.requireMock('../shared/storage');
+  (getBindingForSession as jest.Mock).mockResolvedValueOnce({
+    windowId: 5, sessionId: 's1', dirty: false, lastSyncAt: null,
+  });
   (chrome.windows.create as jest.Mock).mockClear();
-  (chrome.windows.getCurrent as jest.Mock).mockResolvedValue({ id: 5 });
   (chrome.tabs.create as jest.Mock).mockResolvedValue({ id: 100 });
   const res = await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
   expect(res.ok).toBe(true);
@@ -436,11 +440,10 @@ test('TAB_CLOSE_KEEP: tabs.remove rejects → still ok:true, keep set and sessio
   );
 });
 
-test('GET_STATE returns keepUrls from storage', async () => {
-  await chrome.storage.local.set({ keepTabUrls: ['https://b.com', 'https://a.com'] });
+test('GET_STATE returns keep urls per session', async () => {
+  await chrome.storage.local.set({ keepBySession: { s1: ['https://b.com', 'https://a.com'] } });
   const res = await handleMessage({ type: 'GET_STATE' });
-  expect(res.ok).toBe(true);
-  expect((res as any).data.keepUrls).toEqual(['https://a.com', 'https://b.com']);
+  expect((res as any).data.keepBySession.s1).toEqual(['https://b.com', 'https://a.com']);
 });
 
 function sessionWithTabs(ids: string[]) {
@@ -1409,7 +1412,10 @@ test('RESTORE appends the created tabs to the client history', async () => {
     updatedAt: 0,
     groups: [{ id: 'g', name: 'G', tabs: [{ id: 't', title: 'r1', url: 'https://r1.com' }] }],
   });
-  (chrome.windows.getCurrent as jest.Mock).mockResolvedValue({ id: 5 });
+  const { getBindingForSession } = jest.requireMock('../shared/storage');
+  (getBindingForSession as jest.Mock).mockResolvedValueOnce({
+    windowId: 5, sessionId: 's1', dirty: false, lastSyncAt: null,
+  });
   (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 100 });
   await setClientHistory(null);
 
