@@ -57,13 +57,13 @@ beforeEach(() => {
 
 describe('MaintenancePanel', () => {
   it('shows empty states when there is nothing to act on', () => {
-    render(<MaintenancePanel report={base} onRefresh={jest.fn()} />);
+    render(<MaintenancePanel sessionId="s1" report={base} onRefresh={jest.fn()} />);
     expect(screen.getByText('Không tìm thấy tab trùng')).toBeInTheDocument();
     expect(screen.getByText('Không có tab cũ nào')).toBeInTheDocument();
   });
 
   it('renders duplicate clusters with the keep tab and its duplicates', () => {
-    render(<MaintenancePanel report={{ ...base, duplicates: [cluster] }} onRefresh={jest.fn()} />);
+    render(<MaintenancePanel sessionId="s1" report={{ ...base, duplicates: [cluster] }} onRefresh={jest.fn()} />);
     expect(screen.getByText('Keep')).toBeInTheDocument();
     expect(screen.getByText('Dup 1')).toBeInTheDocument();
     expect(screen.getByText('Dup 2')).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe('MaintenancePanel', () => {
   it('sends TAB_DELETE for each duplicate, never for the keep tab', async () => {
     const onRefresh = jest.fn();
     render(
-      <MaintenancePanel report={{ ...base, duplicates: [cluster] }} onRefresh={onRefresh} />,
+      <MaintenancePanel sessionId="s1" report={{ ...base, duplicates: [cluster] }} onRefresh={onRefresh} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Xóa 2 tab trùng' }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
@@ -91,7 +91,7 @@ describe('MaintenancePanel', () => {
       duplicates: [{ id: 'd3', title: 'Dup 3', url: 'https://other.example.com/x', groupId: 'g1' }],
     };
     render(
-      <MaintenancePanel report={{ ...base, duplicates: [cluster, second] }} onRefresh={jest.fn()} />,
+      <MaintenancePanel sessionId="s1" report={{ ...base, duplicates: [cluster, second] }} onRefresh={jest.fn()} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Xóa tất cả' }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(3));
@@ -104,7 +104,7 @@ describe('MaintenancePanel', () => {
   it('lists stale tabs with their last-accessed date and archives one at a time', async () => {
     const onRefresh = jest.fn();
     render(
-      <MaintenancePanel report={{ ...base, staleTabs: [staleTab] }} onRefresh={onRefresh} />,
+      <MaintenancePanel sessionId="s1" report={{ ...base, staleTabs: [staleTab] }} onRefresh={onRefresh} />,
     );
     expect(screen.getByText('Old tab')).toBeInTheDocument();
     expect(screen.getByText('Truy cập lần cuối: 2026-08-01')).toBeInTheDocument();
@@ -117,7 +117,7 @@ describe('MaintenancePanel', () => {
   it('"Archive all" deletes every stale tab and nothing else', async () => {
     const other = { ...staleTab, id: 's2', title: 'Second old', url: 'https://old2.example.com' };
     render(
-      <MaintenancePanel report={{ ...base, staleTabs: [staleTab, other] }} onRefresh={jest.fn()} />,
+      <MaintenancePanel sessionId="s1" report={{ ...base, staleTabs: [staleTab, other] }} onRefresh={jest.fn()} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Lưu trữ tất cả' }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
@@ -126,7 +126,7 @@ describe('MaintenancePanel', () => {
   });
 
   it('renders the live block: own count, keeper badge, close-extras button', () => {
-    render(<MaintenancePanel report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
+    render(<MaintenancePanel sessionId="s1" report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
     const live = document.querySelector('.maintenance-live');
     expect(live).not.toBeNull();
     const scope = within(live as HTMLElement);
@@ -138,7 +138,7 @@ describe('MaintenancePanel', () => {
 
   it('the close-extras button sends TAB_CLOSE_DUPES with the exact url, then refreshes', async () => {
     const onRefresh = jest.fn();
-    render(<MaintenancePanel report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={onRefresh} />);
+    render(<MaintenancePanel sessionId="s1" report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={onRefresh} />);
     const scope = within(document.querySelector('.maintenance-live') as HTMLElement);
     fireEvent.click(
       scope.getByRole('button', { name: /\u0110\u00F3ng tab tr\u00F9ng|close extras/i }),
@@ -147,13 +147,14 @@ describe('MaintenancePanel', () => {
       expect(send).toHaveBeenCalledWith({
         type: 'TAB_CLOSE_DUPES',
         url: 'https://same.example.com',
+        sessionId: 's1',
       }),
     );
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
   });
 
   it('live duplicates alone suppress the duplicates empty message (only the stale one may stay)', () => {
-    render(<MaintenancePanel report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
+    render(<MaintenancePanel sessionId="s1" report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
     // Exactly one empty message may remain - the stale section's own "no stale tabs",
     // correct when the report has none. The duplicates' empty must be gone (a live-only
     // report used to show it too); removing the liveDuplicates.length check in the
@@ -169,7 +170,7 @@ describe('MaintenancePanel', () => {
       staleThresholdDays: 30,
       generatedAt: 0,
     } as unknown as MaintenanceReport;
-    render(<MaintenancePanel report={old} onRefresh={jest.fn()} />);
+    render(<MaintenancePanel sessionId="s1" report={old} onRefresh={jest.fn()} />);
     expect(document.querySelectorAll('.maintenance-empty')).toHaveLength(2);
     expect(document.querySelector('.maintenance-live')).toBeNull();
   });
@@ -184,7 +185,7 @@ describe('MaintenancePanel', () => {
       return Promise.resolve({ ok: true });
     });
     render(
-      <MaintenancePanel report={{ ...base, duplicates: [cluster] }} onRefresh={jest.fn()} />,
+      <MaintenancePanel sessionId="s1" report={{ ...base, duplicates: [cluster] }} onRefresh={jest.fn()} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Xóa 2 tab trùng' }));
     const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
@@ -204,7 +205,7 @@ describe('MaintenancePanel', () => {
       return Promise.resolve({ ok: true });
     });
     render(
-      <MaintenancePanel report={{ ...base, duplicates: [cluster] }} onRefresh={jest.fn()} />,
+      <MaintenancePanel sessionId="s1" report={{ ...base, duplicates: [cluster] }} onRefresh={jest.fn()} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Xóa 2 tab trùng' }));
 
@@ -239,7 +240,7 @@ describe('MaintenancePanel', () => {
       );
     });
     render(
-      <MaintenancePanel report={{ ...base, duplicates: [cluster] }} onRefresh={jest.fn()} />,
+      <MaintenancePanel sessionId="s1" report={{ ...base, duplicates: [cluster] }} onRefresh={jest.fn()} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Xóa 2 tab trùng' }));
     await waitFor(() =>
@@ -259,7 +260,7 @@ describe('MaintenancePanel', () => {
       return Promise.resolve({ ok: true, data: { operationId: `op-${msg.id}` } });
     });
     render(
-      <MaintenancePanel report={{ ...base, duplicates: [cluster] }} onRefresh={onRefresh} />,
+      <MaintenancePanel sessionId="s1" report={{ ...base, duplicates: [cluster] }} onRefresh={onRefresh} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Xóa 2 tab trùng' }));
     await waitFor(() => {
@@ -274,7 +275,7 @@ describe('MaintenancePanel', () => {
         ? Promise.resolve({ ok: true, data: { closed: 1 } })
         : Promise.resolve({ ok: true }),
     );
-    render(<MaintenancePanel report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
+    render(<MaintenancePanel sessionId="s1" report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Đóng tab trùng' }));
     const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
     fireEvent.click(undo);
@@ -283,7 +284,7 @@ describe('MaintenancePanel', () => {
 
   it('a dedupe close that closed nothing shows no Undo toast', async () => {
     send.mockImplementation(() => Promise.resolve({ ok: true, data: { closed: 0 } }));
-    render(<MaintenancePanel report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
+    render(<MaintenancePanel sessionId="s1" report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Đóng tab trùng' }));
     await waitFor(() =>
       expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'TAB_CLOSE_DUPES' })),

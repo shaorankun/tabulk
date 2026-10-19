@@ -20,9 +20,11 @@ function isoDate(iso?: string | null): string | null {
  */
 export function MaintenancePanel({
   report,
+  sessionId,
   onRefresh,
 }: {
   report: MaintenanceReport;
+  sessionId: string;
   onRefresh: () => void;
 }) {
   const { t } = useI18n();
@@ -89,7 +91,7 @@ export function MaintenancePanel({
   const closeExtras = (url: string) => {
     void (async () => {
       try {
-        const res = await send({ type: 'TAB_CLOSE_DUPES', url });
+        const res = await send({ type: 'TAB_CLOSE_DUPES', url, sessionId });
         const closed = (res.ok ? (res.data as { closed?: number } | undefined)?.closed : 0) ?? 0;
         if (closed > 0) {
           showClientUndoToast(t('undo.toast.dupesClosed'), () => send({ type: 'CLIENT_UNDO' }), t);

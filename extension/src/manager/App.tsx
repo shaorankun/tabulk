@@ -440,9 +440,10 @@ export function App() {
             <HelpPanel />
           </Modal>
         )}
-        {maintenanceOpen && (
+        {maintenanceOpen && activeId && (
           <Modal title={t('maintenance.title')} onClose={() => setMaintenanceOpen(false)}>
             <MaintenancePanel
+              sessionId={activeId}
               report={
                 maintenanceReport ?? {
                   duplicates: [],

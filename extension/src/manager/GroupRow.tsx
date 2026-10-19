@@ -313,6 +313,7 @@ export function GroupRow({
             <TabRow
               key={tab.id}
               tab={tab}
+              sessionId={sessionId}
               open={openUrls.includes(tab.url)}
               keep={keepUrls.includes(tab.url)}
               groupId={group.id}

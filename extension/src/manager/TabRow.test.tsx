@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 test('changing the move-to select target dispatches TAB_MOVE {id, groupId}', async () => {
-  render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+  render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} />);
   fireEvent.change(screen.getByLabelText('Move tab to group'), { target: { value: 'g2' } });
   expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'TAB_MOVE', id: 't1', groupId: 'g2' }),
@@ -24,20 +24,20 @@ test('changing the move-to select target dispatches TAB_MOVE {id, groupId}', asy
 });
 
 test('picking the current group does NOT dispatch', async () => {
-  render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+  render(<TabRow sessionId="s1" tab={tab} open={true} groupId="g1" groups={groups} />);
   fireEvent.change(screen.getByLabelText('Move tab to group'), { target: { value: 'g1' } });
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });
 
 test('renders the select only when there is more than 1 group', async () => {
-  render(<TabRow tab={tab} open={false} groupId="g1" groups={[groups[0]]} />);
+  render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={[groups[0]]} />);
   expect(screen.queryByLabelText('Move tab to group')).not.toBeInTheDocument();
 });
 
 test('moving → a checkbox appears next to the tab, clicking it → onCheck called with tab.id', () => {
   const onCheck = jest.fn();
   render(
-    <TabRow tab={tab} open={false} groupId="g1" groups={groups} moving checked={false} onCheck={onCheck} />,
+        <TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} moving checked={false} onCheck={onCheck} />,
   );
   const cb = screen.getByRole('checkbox', { name: 'MDN' });
   expect(cb).toBeInTheDocument();
@@ -46,42 +46,42 @@ test('moving → a checkbox appears next to the tab, clicking it → onCheck cal
 });
 
 test('not moving → no checkbox', () => {
-  render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+  render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} />);
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });
 
 test('keep=true → toggle has aria-pressed=true + class keep; clicking → TAB_KEEP keep=false', () => {
-  render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} keep />);
+  render(<TabRow sessionId="s1" tab={tab} open={true} groupId="g1" groups={groups} keep />);
   const toggle = screen.getByRole('button', { name: /bỏ giữ lại khi đóng/gi }) as HTMLButtonElement;
   expect(toggle).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByText('MDN').closest('.tab-row')).toHaveClass('keep');
   fireEvent.click(toggle);
   expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-    expect.objectContaining({ type: 'TAB_KEEP', url: tab.url, keep: false }),
+    expect.objectContaining({ type: 'TAB_KEEP', url: tab.url, keep: false, sessionId: 's1' }),
     expect.any(Function),
   );
 });
 
 test('keep=false → clicking the toggle sends TAB_KEEP keep=true', () => {
-  render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} keep={false} />);
+  render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} keep={false} />);
   fireEvent.click(screen.getByRole('button', { name: /giữ lại khi đóng/gi }));
   expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-    expect.objectContaining({ type: 'TAB_KEEP', url: tab.url, keep: true }),
+    expect.objectContaining({ type: 'TAB_KEEP', url: tab.url, keep: true, sessionId: 's1' }),
     expect.any(Function),
   );
 });
 
 test('open=true → renders the close-and-keep button and sends TAB_CLOSE_KEEP when clicked', () => {
-  render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+  render(<TabRow sessionId="s1" tab={tab} open={true} groupId="g1" groups={groups} />);
   fireEvent.click(screen.getByRole('button', { name: /đóng.*giữ/gi }));
   expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-    expect.objectContaining({ type: 'TAB_CLOSE_KEEP', url: tab.url }),
+    expect.objectContaining({ type: 'TAB_CLOSE_KEEP', url: tab.url, sessionId: 's1' }),
     expect.any(Function),
   );
 });
 
 test('open=false → has NO close-and-keep button but still shows Restore tab', () => {
-  render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+  render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} />);
   expect(screen.queryByRole('button', { name: /đóng.*giữ/gi })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /restore tab/i })).toBeInTheDocument();
 });
@@ -90,7 +90,7 @@ test('closed + keep → the dot carries the keep class, so it is not mistakable 
   // The close-and-keep dot used to be coloured with --accent, the same orange as a live tab, so
   // the two states were indistinguishable. The state now lives on the dot itself (`.dot.keep`),
   // not on the row, because a row-level rule also matched an open tab and overrode `.dot.live`.
-  const { container } = render(<TabRow tab={tab} open={false} keep groupId="g1" groups={groups} />);
+  const { container } = render(<TabRow sessionId="s1" tab={tab} open={false} keep groupId="g1" groups={groups} />);
   const dot = container.querySelector('.dot')!;
   expect(dot).toHaveClass('keep');
   expect(dot).not.toHaveClass('muted');
@@ -99,14 +99,14 @@ test('closed + keep → the dot carries the keep class, so it is not mistakable 
 });
 
 test('open + keep → the dot still reads live: an open tab outranks its keep flag', () => {
-  const { container } = render(<TabRow tab={tab} open={true} keep groupId="g1" groups={groups} />);
+  const { container } = render(<TabRow sessionId="s1" tab={tab} open={true} keep groupId="g1" groups={groups} />);
   const dot = container.querySelector('.dot')!;
   expect(dot).toHaveClass('live');
   expect(dot).not.toHaveClass('keep');
 });
 
 test('closed without keep → the dot is muted', () => {
-  const { container } = render(<TabRow tab={tab} open={false} keep={false} groupId="g1" groups={groups} />);
+  const { container } = render(<TabRow sessionId="s1" tab={tab} open={false} keep={false} groupId="g1" groups={groups} />);
   expect(container.querySelector('.dot')).toHaveClass('muted');
 });
 
@@ -131,15 +131,15 @@ describe('clicking the tab title', () => {
     // The row prints the url next to the title, but that span is capped at 220px and ellipsises.
     // Hovering is the only place the rest of the url can be read, and the button is now the
     // thing under the pointer, so the url has to live in its title attribute.
-    render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+    render(<TabRow sessionId="s1" tab={tab} open={true} groupId="g1" groups={groups} />);
     expect(titleButton()).toHaveAttribute('title', 'https://developer.mozilla.org');
   });
 
   test('an open tab → dispatches ACTIVATE_TAB with its url', () => {
-    render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+    render(<TabRow sessionId="s1" tab={tab} open={true} groupId="g1" groups={groups} />);
     fireEvent.click(titleButton());
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-      { type: 'ACTIVATE_TAB', url: 'https://developer.mozilla.org' },
+      { type: 'ACTIVATE_TAB', url: 'https://developer.mozilla.org', sessionId: 's1' },
       expect.any(Function),
     );
   });
@@ -147,7 +147,7 @@ describe('clicking the tab title', () => {
   test('a closed tab → a toast explains it, and nothing is dispatched', () => {
     // The manager already knows from openUrls that this one is shut, so there is no reason to
     // spend a round trip asking the background to fail the same way.
-    render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+    render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} />);
     fireEvent.click(titleButton());
     expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
     expect(toasts()).toHaveLength(1);
@@ -164,7 +164,7 @@ describe('clicking the tab title', () => {
         return true;
       },
     );
-    render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+    render(<TabRow sessionId="s1" tab={tab} open={true} groupId="g1" groups={groups} />);
     fireEvent.click(titleButton());
     await waitFor(() => expect(toasts()).toHaveLength(1));
     expect(toasts()[0]).toHaveTextContent(/đã đóng/);
@@ -177,7 +177,7 @@ describe('clicking the tab title', () => {
         return true;
       },
     );
-    render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+    render(<TabRow sessionId="s1" tab={tab} open={true} groupId="g1" groups={groups} />);
     fireEvent.click(titleButton());
     await waitFor(() => expect(toasts()).toHaveLength(1));
     expect(toasts()[0]).toHaveTextContent('something-blew-up');
@@ -187,7 +187,7 @@ describe('clicking the tab title', () => {
     (chrome.runtime.sendMessage as jest.Mock).mockImplementation(() => {
       throw new Error('no receiving end');
     });
-    render(<TabRow tab={tab} open={true} groupId="g1" groups={groups} />);
+    render(<TabRow sessionId="s1" tab={tab} open={true} groupId="g1" groups={groups} />);
     expect(() => fireEvent.click(titleButton())).not.toThrow();
   });
 });
@@ -207,7 +207,7 @@ describe('removing a tab', () => {
         return true;
       },
     );
-    render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+    render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} />);
     fireEvent.click(screen.getByRole('button', { name: translate('vi', 'tab.removeAria') }));
     const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
     fireEvent.click(undo);
@@ -226,7 +226,7 @@ describe('removing a tab', () => {
         return true;
       },
     );
-    render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+    render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} />);
     fireEvent.click(screen.getByRole('button', { name: translate('vi', 'tab.removeAria') }));
     await waitFor(() =>
       expect(document.body.querySelectorAll('[data-toast-root] .toast')).toHaveLength(1),
@@ -240,7 +240,7 @@ describe('removing a tab', () => {
     (chrome.runtime.sendMessage as jest.Mock).mockImplementation(() => {
       throw new Error('context invalidated');
     });
-    render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+    render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} />);
     fireEvent.click(screen.getByRole('button', { name: translate('vi', 'tab.removeAria') }));
     await waitFor(() =>
       expect(document.body.querySelectorAll('[data-toast-root] .toast--error')).toHaveLength(1),
@@ -257,7 +257,7 @@ describe('removing a tab', () => {
         return true;
       },
     );
-    render(<TabRow tab={tab} open={false} groupId="g1" groups={groups} />);
+    render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} />);
     fireEvent.click(screen.getByRole('button', { name: translate('vi', 'tab.restoreAria') }));
     const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
     fireEvent.click(undo);

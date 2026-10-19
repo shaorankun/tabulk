@@ -47,6 +47,8 @@ import {
   getKeepTabUrls,
   setKeepTabUrls,
   getKeepBySession,
+  getSessionKeep,
+  setSessionKeep,
   seedSessionKeep,
   getSessionClosedSince,
   setSessionClosedSince,
@@ -105,6 +107,12 @@ async function liveTabsSnapshot(): Promise<TabIdentity[]> {
   return tabs
     .filter((t) => typeof t.id === 'number')
     .map((t) => ({ id: t.id as number, url: t.url ?? '', windowId: t.windowId }));
+}
+
+/** The binding only counts as loaded when it still carries the session it was bound to. */
+async function loadedBinding(sessionId: string): Promise<WindowBinding | null> {
+  const binding = await getBindingForSession(sessionId);
+  return binding?.sessionId ? binding : null;
 }
 
 async function cleanupSession(
@@ -586,20 +594,24 @@ export async function handleMessage(
         return { ok: true, data: session };
       }
       case 'RESTORE_TABS': {
-        const open = await chrome.tabs.query({});
+        const binding = await loadedBinding(msg.sessionId);
+        if (!binding) return { ok: false, error: 'session-not-loaded' };
+        const open = await chrome.tabs.query({ windowId: binding.windowId });
         const openUrls = new Set(open.map((t) => t.url ?? ''));
         const targets = msg.urls.filter((u) => !openUrls.has(u));
-        const win = open[0]?.windowId ?? (await chrome.windows.create({})).id;
         const created: { id: number; url: string; windowId: number }[] = [];
         for (const url of targets) {
-          const createdTab = await chrome.tabs.create({ windowId: win, url });
-          if (typeof createdTab.id === 'number') created.push({ id: createdTab.id, url, windowId: win });
+          const createdTab = await chrome.tabs.create({ windowId: binding.windowId, url });
+          if (typeof createdTab.id === 'number') {
+            created.push({ id: createdTab.id, url, windowId: binding.windowId });
+          }
         }
         if (created.length) {
           await appendClientAction({
             kind: 'restore',
             tabIds: created.map((c) => c.id),
             tabs: created.map((c) => ({ url: c.url, windowId: c.windowId })),
+            sessionId: msg.sessionId,
           });
         }
         if (targets.length) await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
@@ -608,7 +620,9 @@ export async function handleMessage(
       case 'ACTIVATE_TAB': {
         // No authentication on purpose: this only moves the user's own focus around, and a
         // logged-out manager still has a rail full of sessions worth browsing.
-        const tabs = await chrome.tabs.query({});
+        const binding = await loadedBinding(msg.sessionId);
+        if (!binding) return { ok: false, error: 'session-not-loaded' };
+        const tabs = await chrome.tabs.query({ windowId: binding.windowId });
         const matches = tabs.filter(
           (t) => t.url === msg.url && /^https?:\/\//.test(t.url ?? ''),
         );
@@ -699,19 +713,21 @@ export async function handleMessage(
         return { ok: true, data: tab };
       }
       case 'TAB_KEEP': {
-        const keep = await getKeepTabUrls();
+        const keep = await getSessionKeep(msg.sessionId);
         const next = msg.keep
           ? keep.includes(msg.url)
             ? keep
             : [...keep, msg.url]
           : keep.filter((u) => u !== msg.url);
-        await setKeepTabUrls(next);
+        await setSessionKeep(msg.sessionId, next);
         return { ok: true };
       }
       case 'TAB_CLOSE_KEEP': {
-        const keep = await getKeepTabUrls();
-        if (!keep.includes(msg.url)) await setKeepTabUrls([...keep, msg.url]);
-        const open = await chrome.tabs.query({});
+        const binding = await loadedBinding(msg.sessionId);
+        if (!binding) return { ok: false, error: 'session-not-loaded' };
+        const keep = await getSessionKeep(msg.sessionId);
+        if (!keep.includes(msg.url)) await setSessionKeep(msg.sessionId, [...keep, msg.url]);
+        const open = await chrome.tabs.query({ windowId: binding.windowId });
         const ids = open
           .filter((t) => t.url === msg.url && t.id != null)
           .map((t) => t.id!);
@@ -726,7 +742,9 @@ export async function handleMessage(
         return { ok: true, data: { closed: ids.length } };
       }
       case 'TAB_CLOSE_DUPES': {
-        const open = await chrome.tabs.query({});
+        const binding = await loadedBinding(msg.sessionId);
+        if (!binding) return { ok: false, error: 'session-not-loaded' };
+        const open = await chrome.tabs.query({ windowId: binding.windowId });
         const copies = open
           .map(toLiveTab)
           .filter((t): t is LiveTab => t !== null)
@@ -746,6 +764,7 @@ export async function handleMessage(
             kind: 'dedupe-close',
             tabIds: toRemove,
             tabs: extras.map((t) => ({ url: t.url, windowId: t.windowId })),
+            sessionId: msg.sessionId,
           });
         }
         // Same refresh chain TAB_DELETE uses: the App listener sees sessionTouchedAt and

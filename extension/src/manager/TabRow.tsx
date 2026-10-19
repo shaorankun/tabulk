@@ -10,6 +10,7 @@ import { showClientUndoToast } from '../shared/clientUndoToast';
 export function TabRow({
   tab,
   open,
+  sessionId,
   groupId,
   groups,
   moving = false,
@@ -20,6 +21,7 @@ export function TabRow({
 }: {
   tab: BackendTab;
   open: boolean;
+  sessionId: string;
   groupId: string;
   groups: BackendGroup[];
   moving?: boolean;
@@ -45,7 +47,7 @@ export function TabRow({
       toast(t('error.tabNotOpen'), 'error');
       return;
     }
-    void send({ type: 'ACTIVATE_TAB', url: tab.url })
+    void send({ type: 'ACTIVATE_TAB', url: tab.url, sessionId })
       .then((res) => {
         if (!res.ok) toast(errorMessage(res.error, t), 'error');
       })
@@ -122,7 +124,7 @@ export function TabRow({
             aria-label={t('tab.restoreAria')}
             title={t('tab.restoreAria')}
             onClick={() =>
-              void send({ type: 'RESTORE_TABS', urls: [tab.url] })
+              void send({ type: 'RESTORE_TABS', urls: [tab.url], sessionId })
                 .then((res) => {
                   const opened = (res.ok ? (res.data as { opened?: number } | undefined)?.opened : 0) ?? 0;
                   if (opened > 0) {
@@ -146,7 +148,7 @@ export function TabRow({
           aria-label={keep ? t('tab.keepOff') : t('tab.keepOn')}
           title={keep ? t('tab.keepOff') : t('tab.keepOn')}
           aria-pressed={keep}
-          onClick={() => void send({ type: 'TAB_KEEP', url: tab.url, keep: !keep })}
+          onClick={() => void send({ type: 'TAB_KEEP', url: tab.url, keep: !keep, sessionId })}
         >
           <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round">
             <path d="M80 32h96v192l-48-32-48 32z" />
@@ -158,7 +160,7 @@ export function TabRow({
             className="icon-btn"
             aria-label={t('tab.closeAndKeepAria')}
             title={t('tab.closeAndKeepTitle')}
-            onClick={() => void send({ type: 'TAB_CLOSE_KEEP', url: tab.url })}
+            onClick={() => void send({ type: 'TAB_CLOSE_KEEP', url: tab.url, sessionId })}
           >
             <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
               <path d="M40 40h176v112H40z" />

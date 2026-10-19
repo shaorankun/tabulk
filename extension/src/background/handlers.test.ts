@@ -226,7 +226,9 @@ test('RESTORE_TABS: opening a closed tab → writes sessionTouchedAt so the mana
   (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, windowId: 5, url: 'https://a.com' }]);
   (chrome.tabs.create as jest.Mock).mockResolvedValue({ id: 200 });
   (chrome.storage.local.set as jest.Mock).mockClear();
-  const res = await handleMessage({ type: 'RESTORE_TABS', urls: ['https://a.com', 'https://r1.com'] });
+  const res = await handleMessage({
+    type: 'RESTORE_TABS', urls: ['https://a.com', 'https://r1.com'], sessionId: 's1',
+  });
   expect(res).toEqual({ ok: true, data: { opened: 1 } });
   expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://r1.com' }));
   expect(chrome.tabs.create).not.toHaveBeenCalledWith(expect.objectContaining({ url: 'https://a.com' }));
@@ -387,33 +389,40 @@ test('OPEN_MANAGER opens the manager page in a new tab', async () => {
   });
 });
 
-test('TAB_KEEP keep=true adds the url to keepTabUrls (storage.local)', async () => {
-  await chrome.storage.local.remove('keepTabUrls');
-  const res = await handleMessage({ type: 'TAB_KEEP', url: 'https://x.com', keep: true });
+test('TAB_KEEP writes the session keep set, not the global one', async () => {
+  await chrome.storage.local.set({ keepBySession: { s1: [] } });
+  const res = await handleMessage({
+    type: 'TAB_KEEP', url: 'https://x.com', keep: true, sessionId: 's1',
+  });
   expect(res.ok).toBe(true);
-  const stored = (await chrome.storage.local.get('keepTabUrls')).keepTabUrls;
-  expect(stored).toContain('https://x.com');
+  expect((await chrome.storage.local.get('keepBySession')).keepBySession.s1).toEqual(['https://x.com']);
 });
 
-test('TAB_KEEP keep=false removes the url from keepTabUrls', async () => {
-  await chrome.storage.local.set({ keepTabUrls: ['https://x.com'] });
-  const res = await handleMessage({ type: 'TAB_KEEP', url: 'https://x.com', keep: false });
+test('TAB_KEEP keep=false removes the url from the session keep set', async () => {
+  await chrome.storage.local.set({ keepBySession: { s1: ['https://x.com'] } });
+  const res = await handleMessage({
+    type: 'TAB_KEEP', url: 'https://x.com', keep: false, sessionId: 's1',
+  });
   expect(res.ok).toBe(true);
-  const stored = (await chrome.storage.local.get('keepTabUrls')).keepTabUrls;
-  expect(stored).toEqual([]);
+  expect((await chrome.storage.local.get('keepBySession')).keepBySession.s1).toEqual([]);
 });
 
-test('TAB_CLOSE_KEEP: keeps the url + closes the matching chrome.tabs + writes sessionTouchedAt', async () => {
-  await chrome.storage.local.remove('keepTabUrls');
+test('TAB_CLOSE_KEEP closes only in the session window', async () => {
+  await chrome.storage.local.set({ keepBySession: { s1: [] } });
   (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
     { id: 1, url: 'https://target.com' },
     { id: 2, url: 'https://other.com' },
   ]);
   (chrome.tabs.remove as jest.Mock).mockClear();
   (chrome.storage.local.set as jest.Mock).mockClear();
-  const res = await handleMessage({ type: 'TAB_CLOSE_KEEP', url: 'https://target.com' });
+  const res = await handleMessage({
+    type: 'TAB_CLOSE_KEEP', url: 'https://target.com', sessionId: 's1',
+  });
   expect(res).toEqual({ ok: true, data: { closed: 1 } });
-  expect((await chrome.storage.local.get('keepTabUrls')).keepTabUrls).toContain('https://target.com');
+  expect(chrome.tabs.query).toHaveBeenCalledWith({ windowId: 1 });
+  expect((await chrome.storage.local.get('keepBySession')).keepBySession.s1).toContain(
+    'https://target.com',
+  );
   expect(chrome.tabs.remove).toHaveBeenCalledWith([1]);
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
@@ -421,20 +430,27 @@ test('TAB_CLOSE_KEEP: keeps the url + closes the matching chrome.tabs + writes s
 });
 
 test('TAB_CLOSE_KEEP needs no token (the tab closed successfully, it only sets keep)', async () => {
+  await chrome.storage.local.set({ keepBySession: { s1: [] } });
   (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([]);
-  const res = await handleMessage({ type: 'TAB_CLOSE_KEEP', url: 'https://x.com' });
+  const res = await handleMessage({
+    type: 'TAB_CLOSE_KEEP', url: 'https://x.com', sessionId: 's1',
+  });
   expect(res).toEqual({ ok: true, data: { closed: 0 } });
 });
 
 test('TAB_CLOSE_KEEP: tabs.remove rejects → still ok:true, keep set and sessionTouchedAt written', async () => {
-  await chrome.storage.local.remove('keepTabUrls');
+  await chrome.storage.local.set({ keepBySession: { s1: [] } });
   (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([{ id: 1, url: 'https://target.com' }]);
   (chrome.tabs.remove as jest.Mock).mockClear();
   (chrome.tabs.remove as jest.Mock).mockRejectedValueOnce(new Error('tab closed itself'));
   (chrome.storage.local.set as jest.Mock).mockClear();
-  const res = await handleMessage({ type: 'TAB_CLOSE_KEEP', url: 'https://target.com' });
+  const res = await handleMessage({
+    type: 'TAB_CLOSE_KEEP', url: 'https://target.com', sessionId: 's1',
+  });
   expect(res.ok).toBe(true);
-  expect((await chrome.storage.local.get('keepTabUrls')).keepTabUrls).toContain('https://target.com');
+  expect((await chrome.storage.local.get('keepBySession')).keepBySession.s1).toContain(
+    'https://target.com',
+  );
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
   );
@@ -611,7 +627,7 @@ describe('ACTIVATE_TAB', () => {
       { id: 10, url: 'https://a.com', active: false, windowId: 1 },
       { id: 11, url: 'https://target.com', active: false, windowId: 7 },
     ]);
-    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://target.com' });
+    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://target.com', sessionId: 's1' });
     expect(res).toEqual({ ok: true });
     expect(chrome.tabs.update).toHaveBeenCalledWith(11, { active: true });
     // tabs.update({active}) does NOT focus the window - the docs say so explicitly - so a
@@ -624,7 +640,7 @@ describe('ACTIVATE_TAB', () => {
       { id: 10, url: 'https://mail.com', active: false, windowId: 1 },
       { id: 11, url: 'https://mail.com', active: true, windowId: 2 },
     ]);
-    await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://mail.com' });
+    await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://mail.com', sessionId: 's1' });
     expect(chrome.tabs.update).toHaveBeenCalledWith(11, { active: true });
     expect(chrome.windows.update).toHaveBeenCalledWith(2, { focused: true });
   });
@@ -633,7 +649,7 @@ describe('ACTIVATE_TAB', () => {
     (chrome.tabs.query as jest.Mock).mockResolvedValue([
       { id: 10, url: 'https://a.com', active: true, windowId: 1 },
     ]);
-    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://gone.com' });
+    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://gone.com', sessionId: 's1' });
     expect(res).toEqual({ ok: false, error: 'tab-not-open' });
     expect(chrome.tabs.update).not.toHaveBeenCalled();
     expect(chrome.windows.update).not.toHaveBeenCalled();
@@ -645,7 +661,7 @@ describe('ACTIVATE_TAB', () => {
     (chrome.tabs.query as jest.Mock).mockResolvedValue([
       { id: 10, url: 'chrome://settings', active: false, windowId: 1 },
     ]);
-    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'chrome://settings' });
+    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'chrome://settings', sessionId: 's1' });
     expect(res).toEqual({ ok: false, error: 'tab-not-open' });
   });
 
@@ -655,9 +671,29 @@ describe('ACTIVATE_TAB', () => {
       { url: 'https://a.com', active: true, windowId: 1 },
       { id: 12, url: 'https://a.com', active: false, windowId: 1 },
     ]);
-    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://a.com' });
+    const res = await handleMessage({ type: 'ACTIVATE_TAB', url: 'https://a.com', sessionId: 's1' });
     expect(res).toEqual({ ok: true });
     expect(chrome.tabs.update).toHaveBeenCalledWith(12, { active: true });
+  });
+
+  test('ACTIVATE_TAB only searches the session window', async () => {
+    (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
+      { id: 10, url: 'https://target.com', active: false, windowId: 1 },
+    ]);
+    const res = await handleMessage({
+      type: 'ACTIVATE_TAB', url: 'https://target.com', sessionId: 's1',
+    });
+    expect(res).toEqual({ ok: true });
+    expect(chrome.tabs.query).toHaveBeenCalledWith({ windowId: 1 });
+  });
+
+  test('ACTIVATE_TAB on a dormant session is refused', async () => {
+    const { getBindingForSession } = jest.requireMock('../shared/storage');
+    (getBindingForSession as jest.Mock).mockResolvedValueOnce(null);
+    const res = await handleMessage({
+      type: 'ACTIVATE_TAB', url: 'https://a.com', sessionId: 's1',
+    });
+    expect(res).toEqual({ ok: false, error: 'session-not-loaded' });
   });
 });
 
@@ -884,7 +920,7 @@ test('TAB_CLOSE_DUPES: keeps the active copy even when it is older, closes the r
   ]);
   (chrome.tabs.remove as jest.Mock).mockClear();
   (chrome.storage.local.set as jest.Mock).mockClear();
-  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com', sessionId: 's1' });
   expect(res).toEqual({ ok: true, data: { closed: 1 } });
   expect(chrome.tabs.remove).toHaveBeenCalledWith([1]);
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
@@ -897,7 +933,7 @@ test('TAB_CLOSE_DUPES with fewer than two copies closes nothing but still refres
     { id: 1, url: 'https://same.com', active: true, lastAccessed: 1, windowId: 1, groupId: -1 },
   ]);
   (chrome.tabs.remove as jest.Mock).mockClear();
-  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com', sessionId: 's1' });
   expect(res).toEqual({ ok: true, data: { closed: 0 } });
   expect(chrome.tabs.remove).not.toHaveBeenCalled();
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
@@ -911,7 +947,7 @@ test('TAB_CLOSE_DUPES: tabs.remove rejecting still answers ok and still touches 
     { id: 2, url: 'https://same.com', active: false, lastAccessed: 2, windowId: 1, groupId: -1 },
   ]);
   (chrome.tabs.remove as jest.Mock).mockClear().mockRejectedValueOnce(new Error('gone'));
-  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com', sessionId: 's1' });
   expect(res.ok).toBe(true);
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
@@ -1430,6 +1466,10 @@ test('RESTORE appends the created tabs to the client history', async () => {
 });
 
 test('RESTORE_TABS appends the opened tabs to the client history', async () => {
+  const { getBindingForSession } = jest.requireMock('../shared/storage');
+  (getBindingForSession as jest.Mock).mockResolvedValueOnce({
+    windowId: 5, sessionId: 's1', dirty: false, lastSyncAt: null,
+  });
   (chrome.tabs.query as jest.Mock).mockResolvedValue([
     { id: 1, windowId: 5, url: 'https://a.com' },
   ]);
@@ -1439,6 +1479,7 @@ test('RESTORE_TABS appends the opened tabs to the client history', async () => {
   const res = await handleMessage({
     type: 'RESTORE_TABS',
     urls: ['https://a.com', 'https://r1.com'],
+    sessionId: 's1',
   });
 
   expect(res).toEqual({ ok: true, data: { opened: 1 } });
@@ -1446,6 +1487,7 @@ test('RESTORE_TABS appends the opened tabs to the client history', async () => {
     kind: 'restore',
     tabIds: [200],
     tabs: [{ url: 'https://r1.com', windowId: 5 }],
+    sessionId: 's1',
   });
 });
 
@@ -1481,7 +1523,7 @@ test('TAB_CLOSE_DUPES appends the closed copies to the client history', async ()
   (chrome.tabs.remove as jest.Mock).mockClear().mockResolvedValue(undefined);
   await setClientHistory(null);
 
-  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com', sessionId: 's1' });
 
   expect(res).toEqual({ ok: true, data: { closed: 1 } });
   expect(await lastEntry()).toMatchObject({
@@ -1505,7 +1547,7 @@ test('a new action after an undo truncates the redo tail (Review Focus 2, handle
     cursor: 1,
   });
 
-  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com', sessionId: 's1' });
 
   expect(res).toEqual({ ok: true, data: { closed: 1 } });
   const h = await getClientHistory();
@@ -1529,7 +1571,7 @@ test('TAB_CLOSE_DUPES that finds nothing to close does not append (Review Focus 
     cursor: 1,
   });
 
-  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com' });
+  const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', url: 'https://same.com', sessionId: 's1' });
 
   expect(res).toEqual({ ok: true, data: { closed: 0 } });
   const h = await getClientHistory();

@@ -4,7 +4,7 @@ export type UiToSw =
   | { type: 'CAPTURE_NOW'; windowId?: number }
   | { type: 'BIND_SESSION'; sessionId: string }
   | { type: 'RESTORE'; sessionId: string; mode: 'missing' | 'all' }
-  | { type: 'RESTORE_TABS'; urls: string[] }
+  | { type: 'RESTORE_TABS'; sessionId: string; urls: string[] }
   | { type: 'RESTORE_CANCEL' }
   | { type: 'CLOSE_TO_SAVE'; sessionId: string; groupId?: string }
   | { type: 'SYNC_FLUSH' }
@@ -22,16 +22,16 @@ export type UiToSw =
   | { type: 'GROUP_DELETE'; id: string }
   | { type: 'TAB_DELETE'; id: string }
   | { type: 'TAB_MOVE'; id: string; groupId: string }
-  | { type: 'TAB_KEEP'; url: string; keep: boolean }
-  | { type: 'TAB_CLOSE_KEEP'; url: string }
+  | { type: 'TAB_KEEP'; url: string; keep: boolean; sessionId: string }
+  | { type: 'TAB_CLOSE_KEEP'; url: string; sessionId: string }
   // Maintenance's live-duplicate block: close every extra copy of one exact url, keep the
   // M3 keeper. Url, not id - same rationale as ACTIVATE_TAB, and TAB_CLOSE_KEEP already
   // matches live tabs by url.
-  | { type: 'TAB_CLOSE_DUPES'; url: string }
+  | { type: 'TAB_CLOSE_DUPES'; url: string; sessionId: string }
   // Sent by URL, not by tab id: the id in the backend is a database id, not the one Chrome
   // assigned, so there is nothing to send but the url. The background matches it against the
   // live tabs and activates the winner.
-  | { type: 'ACTIVATE_TAB'; url: string }
+  | { type: 'ACTIVATE_TAB'; url: string; sessionId: string }
   | { type: 'GROUP_SPLIT'; sessionId: string; groupId: string }
   | { type: 'SEARCH'; q: string; sessionId?: string; since?: string; until?: string }
   | { type: 'OPERATIONS_LIST'; limit?: number }
