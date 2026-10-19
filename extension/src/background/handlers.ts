@@ -1,4 +1,4 @@
-import { UiToSw, SwResponse, StatePayload } from '../shared/protocol';
+import { UiToSw, SwResponse, StatePayload, LoadPreview } from '../shared/protocol';
 import { captureWindow } from '../shared/engine/capture';
 import { mergeTabs } from '../shared/engine/merge';
 import { planRestore, executeRestore, RestoreAdapter } from '../shared/engine/restore';
@@ -6,7 +6,7 @@ import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
-import { observeWindow, isHttpUrl } from '../shared/engine/load';
+import { observeWindow, isHttpUrl, planLoad } from '../shared/engine/load';
 import { applyClientAction, ChromeUndoAdapter } from '../shared/engine/clientUndo';
 import { pushClientEntry, newClientEntryId, stepClientHistory, replaceClientEntry, resolveEntryTabs, canStep, needsLiveIds } from '../shared/engine/clientHistory';
 import {
@@ -23,6 +23,8 @@ import {
 } from '../shared/engine/maintenance';
 import type {
   BackendTab,
+  BackendSession,
+  CapturedTab,
   Settings,
   ClientHistoryEntry,
   TabIdentity,
@@ -166,6 +168,42 @@ async function cleanupSession(
     await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
   }
   return toDelete.length;
+}
+
+interface CaptureOutcome {
+  tabs: CapturedTab[];
+  session: BackendSession;
+  result?: { added: number; duplicates: number; total: number };
+  error?: 'queued-offline' | 'session-expired';
+}
+
+/**
+ * Reads a window and merges it into one session. A network or auth failure queues the payload
+ * instead of failing the capture, exactly as the old inline CAPTURE_NOW body did.
+ */
+async function captureIntoSession(
+  token: string,
+  client: ApiClient,
+  windowId: number,
+  sessionId: string,
+): Promise<CaptureOutcome> {
+  const tabs = await captureWindow(chromeAdapter, windowId);
+  const session = await client.getSession(token, sessionId);
+  const existing = session.groups.flatMap((g) =>
+    g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl, groupName: g.name })),
+  );
+  const { toAdd, toRefresh, toMove } = mergeTabs(existing, tabs);
+  try {
+    const result = await client.syncMerge(token, sessionId, [...toAdd, ...toRefresh, ...toMove]);
+    return { tabs, session, result };
+  } catch (e: any) {
+    if (e?.kind === 'network' || e?.kind === 'auth') {
+      await pushBuffer({ sessionId, tabs: [...toAdd, ...toRefresh, ...toMove], queuedAt: Date.now() });
+      if (e.kind === 'auth') await clearToken();
+      return { tabs, session, error: e.kind === 'auth' ? 'session-expired' : 'queued-offline' };
+    }
+    throw e;
+  }
 }
 
 /** Appends one reversible Chrome-only mutation to the session client history (P5d-D1). */
@@ -382,9 +420,10 @@ export async function handleMessage(
         const binding = bindings.find((b) => b.windowId === windowId) ?? null;
         if (!binding?.sessionId) return { ok: false, error: 'no-session-binding' };
         const sessionId = binding.sessionId;
-        let tabs;
+        const client = apiClientFor(settings.apiBaseUrl);
+        let outcome: CaptureOutcome;
         try {
-          tabs = await captureWindow(chromeAdapter, windowId);
+          outcome = await captureIntoSession(token, client, windowId, sessionId);
         } catch (e) {
           // A dead window (closed since the binding) removes the binding, W10.
           if (!(await chrome.windows.get(windowId).catch(() => null))) {
@@ -394,37 +433,64 @@ export async function handleMessage(
           }
           throw e;
         }
-        const client = apiClientFor(settings.apiBaseUrl);
-        const session = await client.getSession(token, sessionId);
-        const existing = session.groups.flatMap((g) =>
-          g.tabs.map((t) => ({
-            url: t.url,
-            title: t.title,
-            favIconUrl: t.favIconUrl,
-            groupName: g.name,
-          })),
+        if (outcome.error) return { ok: false, error: outcome.error };
+        const result = outcome.result!;
+        await setBindings(
+          bindings.map((b) =>
+            b.windowId === windowId ? { ...b, dirty: false, lastSyncAt: Date.now() } : b,
+          ),
         );
-        const { toAdd, toRefresh, toMove } = mergeTabs(existing, tabs);
-        try {
-          const result = await client.syncMerge(token, sessionId, [...toAdd, ...toRefresh, ...toMove]);
-          await setBindings(
-            bindings.map((b) =>
-              b.windowId === windowId ? { ...b, dirty: false, lastSyncAt: Date.now() } : b,
-            ),
-          );
-          await syncBadge();
-          await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
-          await cleanupSession(token, client, session, binding);
-          await sweepAndStoreReport(client, token, sessionId, settings, windowId);
-          return { ok: true, data: { ...result } };
-        } catch (e: any) {
-          if (e?.kind === 'network' || e?.kind === 'auth') {
-            await pushBuffer({ sessionId, tabs: [...toAdd, ...toRefresh, ...toMove], queuedAt: Date.now() });
-            if (e.kind === 'auth') await clearToken();
-            return { ok: false, error: e.kind === 'auth' ? 'session-expired' : 'queued-offline' };
-          }
-          throw e;
+        await syncBadge();
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        await cleanupSession(token, client, outcome.session, binding);
+        await sweepAndStoreReport(client, token, sessionId, settings, windowId);
+        return { ok: true, data: { ...result } };
+      }
+      case 'LOAD_PREVIEW': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const session = await client.getSession(token, msg.sessionId);
+        const windowId = senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
+        const bindings = await getBindings();
+        const mine = bindings.find((b) => b.windowId === windowId) ?? null;
+        const other = bindings.find(
+          (b) => b.sessionId === msg.sessionId && b.windowId !== windowId,
+        ) ?? null;
+        const loadedInWindowId = other && (await chrome.windows.get(other.windowId).catch(() => null))
+          ? other.windowId
+          : undefined;
+        const targetUrls = session.groups.flatMap((g) => g.tabs.map((t) => t.url));
+        if (mine?.sessionId === msg.sessionId) {
+          return {
+            ok: true,
+            data: {
+              targetName: session.name, close: 0, open: 0, strays: 0,
+              targetEmpty: targetUrls.length === 0, alreadyLoaded: true,
+            } satisfies LoadPreview,
+          };
         }
+        const tabs = await chrome.tabs.query({ windowId }).catch(() => []);
+        const plan = planLoad({
+          targetUrls,
+          windowTabs: tabs
+            .filter((t) => typeof t.id === 'number')
+            .map((t) => ({ id: t.id as number, url: t.url })),
+          fromBound: Boolean(mine?.sessionId),
+        });
+        return {
+          ok: true,
+          data: {
+            targetName: session.name,
+            close: plan.close.length,
+            open: plan.open.length,
+            strays: plan.strays.length,
+            targetEmpty: targetUrls.length === 0,
+            alreadyLoaded: false,
+            ...(loadedInWindowId !== undefined ? { loadedInWindowId } : {}),
+          } satisfies LoadPreview,
+        };
       }
       case 'BIND_SESSION': {
         const token = await getToken();

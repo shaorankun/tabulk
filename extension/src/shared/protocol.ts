@@ -40,7 +40,19 @@ export type UiToSw =
   | { type: 'CLIENT_HISTORY_LIST' }
   | { type: 'CLIENT_HISTORY_STEP'; direction: 'undo' | 'redo' }
   | { type: 'FOCUS_WINDOW'; windowId: number }
+  | { type: 'LOAD_PREVIEW'; sessionId: string }
   | { type: 'OPEN_MANAGER' };
+
+/** What loading `sessionId` into the sender window would do (W3). */
+export interface LoadPreview {
+  targetName: string;
+  close: number;
+  open: number;
+  strays: number;
+  targetEmpty: boolean;
+  alreadyLoaded: boolean;
+  loadedInWindowId?: number;
+}
 
 export type SwResponse<T = unknown> =
   | { ok: true; data?: T }

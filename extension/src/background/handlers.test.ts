@@ -1702,6 +1702,42 @@ test('CAPTURE_NOW removes a binding whose window is gone', async () => {
   expect(stored).toEqual([]);
 });
 
+test('LOAD_PREVIEW counts close/open/strays for an unbound window', async () => {
+  const { getBindings } = jest.requireMock('../shared/storage');
+  getBindings.mockResolvedValueOnce([]);
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValueOnce({
+    id: 's2', name: 'Target', updatedAt: 0,
+    groups: [{ id: 'g', name: 'G', tabs: [{ id: 'a', title: 'A', url: 'https://a.com' }] }],
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
+    { id: 1, url: 'https://a.com' },
+    { id: 2, url: 'https://stray.com' },
+  ]);
+  const res = await handleMessage({ type: 'LOAD_PREVIEW', sessionId: 's2' }, 1);
+  expect((res as any).data).toEqual({
+    targetName: 'Target', close: 1, open: 0, strays: 1, targetEmpty: false,
+    alreadyLoaded: false,
+  });
+});
+
+test('LOAD_PREVIEW reports the window that already holds the session', async () => {
+  const { getBindings } = jest.requireMock('../shared/storage');
+  getBindings.mockResolvedValueOnce([
+    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+    { windowId: 7, sessionId: 's2', dirty: false, lastSyncAt: null },
+  ]);
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValueOnce({
+    id: 's2', name: 'Target', updatedAt: 0,
+    groups: [{ id: 'g', name: 'G', tabs: [{ id: 'a', title: 'A', url: 'https://a.com' }] }],
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([{ id: 1, url: 'https://a.com' }]);
+  (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 7 });
+  const res = await handleMessage({ type: 'LOAD_PREVIEW', sessionId: 's2' }, 1);
+  expect((res as any).data.loadedInWindowId).toBe(7);
+});
+
 test('CLIENT_UNDO reopens in the current window when the recorded windowId is dead (Review Focus 5)', async () => {
   await setClientHistory({
     entries: [
