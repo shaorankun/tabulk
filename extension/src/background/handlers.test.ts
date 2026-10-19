@@ -108,42 +108,43 @@ test('GET_STATE groupCount = the groupCount of the session bound to the current 
   expect((res as any).data.groupCount).toBe(1);
 });
 
-test('BIND_SESSION creates a binding for the current window when there is none', async () => {
+test('SESSION_SAVE_WINDOW creates a session and binds the window to it', async () => {
   const { getBindings } = jest.requireMock('../shared/storage');
   (getBindings as jest.Mock).mockResolvedValueOnce([]);
-  const res = await handleMessage({ type: 'BIND_SESSION', sessionId: 's1' });
-  expect(res.ok).toBe(true);
-  expect(getBindings).toHaveBeenCalled();
+  const res = await handleMessage({ type: 'SESSION_SAVE_WINDOW' }, 1);
+  expect((res as any).data.sessionId).toBe('new1');
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  expect(client.createSession).toHaveBeenCalledWith('tok', expect.stringMatching(/^Window /));
+  expect(client.syncMerge).toHaveBeenCalledWith('tok', 'new1', expect.any(Array));
   const stored = (await chrome.storage.local.get('windowBindings')).windowBindings;
   expect(stored).toEqual([
-    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+    expect.objectContaining({ windowId: 1, sessionId: 'new1', dirty: false }),
   ]);
 });
 
-test('BIND_SESSION re-binding the same session keeps dirty/lastSyncAt unchanged', async () => {
+test('SESSION_SAVE_WINDOW replaces the binding the window already had', async () => {
   const { getBindings } = jest.requireMock('../shared/storage');
   (getBindings as jest.Mock).mockResolvedValueOnce([
-    { windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: 42 },
+    { windowId: 1, sessionId: 'old', dirty: true, lastSyncAt: 42 },
   ]);
-  const res = await handleMessage({ type: 'BIND_SESSION', sessionId: 's1' });
+  const res = await handleMessage({ type: 'SESSION_SAVE_WINDOW' });
   expect(res.ok).toBe(true);
   const stored = (await chrome.storage.local.get('windowBindings')).windowBindings;
   expect(stored).toEqual([
-    { windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: 42 },
+    expect.objectContaining({ windowId: 1, sessionId: 'new1', dirty: false }),
   ]);
 });
 
-test('BIND_SESSION updates the sessionId when the window already has a binding', async () => {
+test('SESSION_SAVE_WINDOW refuses a window with no tabs and binds nothing', async () => {
+  await chrome.storage.local.clear();
+  const { chromeAdapter } = jest.requireMock('../shared/chromeAdapter');
+  (chromeAdapter.queryWindowTabs as jest.Mock).mockResolvedValueOnce([]);
   const { getBindings } = jest.requireMock('../shared/storage');
-  (getBindings as jest.Mock).mockResolvedValueOnce([
-    { windowId: 1, sessionId: 'old', dirty: true, lastSyncAt: null },
-  ]);
-  const res = await handleMessage({ type: 'BIND_SESSION', sessionId: 's1' });
-  expect(res.ok).toBe(true);
+  (getBindings as jest.Mock).mockResolvedValueOnce([]);
+  const res = await handleMessage({ type: 'SESSION_SAVE_WINDOW' });
+  expect(res).toEqual({ ok: false, error: 'no-tabs' });
   const stored = (await chrome.storage.local.get('windowBindings')).windowBindings;
-  expect(stored).toEqual([
-    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
-  ]);
+  expect(stored).toBeUndefined();
 });
 
 test('GET_STATE does not fail when getSessions hits a network error → sessions: []', async () => {

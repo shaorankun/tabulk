@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { UiToSw, StatePayload } from '../shared/protocol';
+import type { UiToSw, StatePayload, LoadPreview } from '../shared/protocol';
 import { AuthForm } from './AuthForm';
 import { QuickActions } from './QuickActions';
 import { SessionList } from './SessionList';
@@ -7,6 +7,8 @@ import { RestoreProgress } from './RestoreProgress';
 import { useTheme } from '../shared/useTheme';
 import { LogoMark } from '../shared/Logo';
 import { useI18n } from '../shared/i18n/I18nProvider';
+import { errorMessage } from '../shared/i18n/errors';
+import { toast } from '../shared/toast';
 
 function send<T>(msg: UiToSw): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -25,6 +27,8 @@ export function PopupLoading() {
 
 export function App() {
   const [state, setState] = useState<StatePayload | null>(null);
+  const [pending, setPending] = useState<{ sessionId: string; preview: LoadPreview } | null>(null);
+  const [strays, setStrays] = useState<'new' | 'merge' | 'discard'>('new');
   const { t } = useI18n();
 
   useTheme(state?.settings.theme ?? 'system');
@@ -48,9 +52,39 @@ export function App() {
   const liveSessionId = state.bindings.find((b) => b.windowId === state.currentWindowId)?.sessionId;
   const liveSession = state.sessions.find((s) => s.id === liveSessionId);
 
-  const changeBound = (sessionId: string) => {
+  // The popup has no sender.tab, so the worker resolves this window with getCurrent (see the
+  // SESSION_SAVE_WINDOW / LOAD_SESSION comments in handlers.ts).
+  const previewLoad = (sessionId: string) => {
     if (!sessionId) return;
-    void send({ type: 'BIND_SESSION', sessionId }).then(() => void refresh());
+    send<{ ok: boolean; data?: LoadPreview; error?: string }>({ type: 'LOAD_PREVIEW', sessionId })
+      .then((res) => {
+        if (!res.ok || !res.data) {
+          if (res.error) toast(errorMessage(res.error, t), 'error');
+          return;
+        }
+        if (res.data.alreadyLoaded) return;
+        setStrays(res.data.targetEmpty ? 'merge' : 'new');
+        setPending({ sessionId, preview: res.data });
+      })
+      .catch(() => undefined);
+  };
+
+  const confirmLoad = () => {
+    if (!pending) return;
+    send<{ ok: boolean; error?: string }>({
+      type: 'LOAD_SESSION',
+      sessionId: pending.sessionId,
+      strays,
+    })
+      .then((res) => {
+        if (!res.ok) toast(errorMessage(res.error ?? 'unknown message', t), 'error');
+        else setPending(null);
+      })
+      .catch(() => toast(t('popup.syncFailed'), 'error'));
+  };
+
+  const saveWindow = () => {
+    void refresh();
   };
 
   return (
@@ -73,7 +107,7 @@ export function App() {
           <div className="bound">
             <span className="name">{liveSession ? liveSession.name : state.bindings.length ? t('popup.unbound') : t('popup.noSession')}</span>
             {liveSession && <span className="count">{t('popup.tabsCount', { count: liveSession.tabCount })}</span>}
-            <select aria-label={t('popup.changeBoundAria')} value={liveSessionId ?? ''} onChange={(e) => changeBound(e.target.value)}>
+            <select aria-label={t('popup.changeBoundAria')} value={liveSessionId ?? ''} onChange={(e) => previewLoad(e.target.value)}>
               <option value="" disabled>
                 {liveSession ? t('popup.changePlaceholder') : t('popup.chooseSession')}
               </option>
@@ -84,10 +118,59 @@ export function App() {
               ))}
             </select>
           </div>
+          {pending && (
+            <div className="popup-load">
+              {pending.preview.loadedInWindowId !== undefined ? (
+                <>
+                  <p>{t('load.loadedElsewhere')}</p>
+                  <button
+                    onClick={() =>
+                      void send({ type: 'FOCUS_WINDOW', windowId: pending.preview.loadedInWindowId! })
+                    }
+                  >
+                    {t('load.showWindow')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {pending.preview.close > 0 && <p>{t('load.countClose', { count: pending.preview.close })}</p>}
+                  {pending.preview.open > 0 && <p>{t('load.countOpen', { count: pending.preview.open })}</p>}
+                  {pending.preview.strays > 0 && (
+                    <fieldset>
+                      <legend>{t('load.countStrays', { count: pending.preview.strays })}</legend>
+                      {(['new', 'merge', 'discard'] as const).map((choice) => (
+                        <label key={choice}>
+                          <input
+                            type="radio"
+                            name="strays"
+                            checked={strays === choice}
+                            onChange={() => setStrays(choice)}
+                          />
+                          {t(
+                            choice === 'new'
+                              ? 'load.straysNew'
+                              : choice === 'merge'
+                                ? 'load.straysMerge'
+                                : 'load.straysDiscard',
+                          )}
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
+                  <div className="dialog-actions">
+                    <button className="primary" onClick={confirmLoad}>
+                      {t('load.confirm')}
+                    </button>
+                    <button onClick={() => setPending(null)}>{t('common.cancel')}</button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
       {state.tokenPresent ? (
-        <QuickActions state={state} />
+        <QuickActions state={state} bound={Boolean(liveSession)} onSaveWindow={saveWindow} />
       ) : (
         <AuthForm />
       )}

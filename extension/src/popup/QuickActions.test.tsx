@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QuickActions } from './QuickActions';
 import { translate } from '../shared/i18n/translate';
 import { chrome } from 'jest-chrome';
@@ -31,7 +31,7 @@ test('Restore awaits the response and offers Undo that sends CLIENT_UNDO', async
       return true;
     },
   );
-  render(<QuickActions state={state} />);
+  render(<QuickActions state={state} bound onSaveWindow={() => undefined} />);
   fireEvent.click(screen.getByRole('button', { name: translate('vi', 'popup.restoreMissing') }));
   const undo = await screen.findByRole('button', { name: UNDO });
   fireEvent.click(undo);
@@ -48,7 +48,37 @@ test('Close & keep awaits the response and toasts when it closed something', asy
       return true;
     },
   );
-  render(<QuickActions state={state} />);
+  render(<QuickActions state={state} bound onSaveWindow={() => undefined} />);
   fireEvent.click(screen.getByRole('button', { name: translate('vi', 'popup.closeToSave') }));
   expect(await screen.findByRole('button', { name: UNDO })).toBeInTheDocument();
+});
+
+test('with no session in this window the live actions are disabled and Save this window appears', () => {
+  const unbound = { ...state, bindings: [], openUrlsBySession: {} } as any;
+  render(<QuickActions state={unbound} bound={false} onSaveWindow={() => undefined} />);
+  const loadFirst = translate('vi', 'popup.loadFirst');
+  for (const key of ['popup.syncNow', 'popup.restoreMissing', 'popup.closeToSave'] as const) {
+    const btn = screen.getByRole('button', { name: translate('vi', key) });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute('title', loadFirst);
+  }
+  expect(screen.getByRole('button', { name: translate('vi', 'popup.saveWindow') })).toBeInTheDocument();
+});
+
+test('Save this window sends SESSION_SAVE_WINDOW', async () => {
+  let saved = 0;
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (_msg: { type: string }, cb?: (r: unknown) => void) => {
+      cb?.({ ok: true, data: { sessionId: 'new1' } });
+      return true;
+    },
+  );
+  const unbound = { ...state, bindings: [], openUrlsBySession: {} } as any;
+  render(<QuickActions state={unbound} bound={false} onSaveWindow={() => { saved++; }} />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'popup.saveWindow') }));
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'SESSION_SAVE_WINDOW' },
+    expect.any(Function),
+  );
+  await waitFor(() => expect(saved).toBe(1));
 });

@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { App } from './App';
+import { translate } from '../shared/i18n/translate';
 import { chrome } from 'jest-chrome';
 
 // The mocked state carries no `lang`, so these assertions describe the **default locale, vi** —
@@ -25,7 +26,9 @@ const state = (over: any = {}) => ({
     tokenPresent: false,
     currentWindowId: 1,
     dirty: true,
-    sessions: [],
+    // A binding always names a session the backend returned, so the base fixture carries it:
+    // without it the window would count as dormant and the live actions would be disabled.
+    sessions: [{ id: 's1', name: 'S1', updatedAt: 0, tabCount: 1, groupCount: 1 }],
     ...over,
   },
 });
@@ -73,27 +76,52 @@ test('already bound → the "Bound session" section shows the name + count + a s
   expect(screen.getByLabelText(/change bound session/i)).toBeInTheDocument();
 });
 
-test('changing the bound session via the select → dispatches BIND_SESSION', async () => {
+// Both tests below share the same two-session state: s1 is bound to window 1, s2 is dormant.
+const twoSessions = () => ({
+  tokenPresent: true,
+  sessions: [
+    { id: 's1', name: 'Dev task', updatedAt: 0, tabCount: 18, groupCount: 2 },
+    { id: 's2', name: 'Research', updatedAt: 0, tabCount: 12, groupCount: 1 },
+  ],
+});
+
+test('selecting a session previews instead of binding', async () => {
   const calls: unknown[] = [];
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     calls.push(m);
-    cb?.({
-      ok: true,
-      data: {
-        ...state().data,
-        tokenPresent: true,
-        sessions: [
-          { id: 's1', name: 'Dev task', updatedAt: 0, tabCount: 18, groupCount: 2 },
-          { id: 's2', name: 'Research', updatedAt: 0, tabCount: 12, groupCount: 1 },
-        ],
-      },
-    });
+    const typed = m as { type?: string };
+    if (typed.type === 'LOAD_PREVIEW') {
+      cb?.({ ok: true, data: { targetName: 'Research', close: 2, open: 1, strays: 0, targetEmpty: false, alreadyLoaded: false } });
+    } else {
+      cb?.({ ok: true, data: { ...state().data, ...twoSessions() } });
+    }
     return true;
   });
   render(<App />);
   fireEvent.change(await screen.findByLabelText(/change bound session/i), { target: { value: 's2' } });
   await waitFor(() => {
-    expect(calls.some((m) => (m as any)?.type === 'BIND_SESSION' && (m as any)?.sessionId === 's2')).toBe(true);
+    expect(calls.some((m) => (m as any)?.type === 'LOAD_PREVIEW' && (m as any)?.sessionId === 's2')).toBe(true);
+  });
+  expect(calls.some((m) => (m as any)?.type === 'BIND_SESSION')).toBe(false);
+});
+
+test('confirming the load sends LOAD_SESSION with the chosen stray option', async () => {
+  const calls: unknown[] = [];
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
+    calls.push(m);
+    const typed = m as { type?: string };
+    if (typed.type === 'LOAD_PREVIEW') {
+      cb?.({ ok: true, data: { targetName: 'Research', close: 2, open: 1, strays: 0, targetEmpty: false, alreadyLoaded: false } });
+    } else {
+      cb?.({ ok: true, data: { ...state().data, ...twoSessions() } });
+    }
+    return true;
+  });
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText(/change bound session/i), { target: { value: 's2' } });
+  fireEvent.click(await screen.findByRole('button', { name: translate('vi', 'load.confirm') }));
+  await waitFor(() => {
+    expect(calls).toContainEqual({ type: 'LOAD_SESSION', sessionId: 's2', strays: 'new' });
   });
 });
 
@@ -201,45 +229,6 @@ test('clicking Sync Now fails (ok:false) → error toast', async () => {
     expect(t).toBeInTheDocument();
     expect(t.className).toContain('toast--error');
     expect(t).toHaveTextContent(/sync thất bại|sync-failed/i);
-  });
-});
-
-test('no binding + sessions exist → Sync Now binds to sessions[0] first, then CAPTURE_NOW', async () => {
-  const calls: unknown[] = [];
-  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
-    calls.push(m);
-    const typed = m as { type?: string };
-    if (typed.type === 'BIND_SESSION') cb?.({ ok: true, data: { sessionId: 's1' } });
-    else cb?.({ ok: true, data: { ...state().data, tokenPresent: true, bindings: [], sessions: [{ id: 's1', name: 'S1', updatedAt: 0 }] } });
-    return true;
-  });
-  render(<App />);
-  const btn = await screen.findByRole('button', { name: /sync now/i });
-  fireEvent.click(btn);
-  await waitFor(() => {
-    const nonState = calls.filter((m) => (m as any)?.type !== 'GET_STATE');
-    expect(nonState[0]).toEqual({ type: 'BIND_SESSION', sessionId: 's1' });
-    expect(nonState[1]).toEqual({ type: 'CAPTURE_NOW' });
-  });
-});
-
-test('no sessions at all → Sync Now creates a session, binds, then CAPTURE_NOW', async () => {
-  const calls: unknown[] = [];
-  (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
-    calls.push(m);
-    const typed = m as { type?: string };
-    if (typed.type === 'SESSION_CREATE') cb?.({ ok: true, data: { id: 'new1' } });
-    else cb?.({ ok: true, data: { ...state().data, tokenPresent: true, bindings: [], sessions: [] } });
-    return true;
-  });
-  render(<App />);
-  const btn = await screen.findByRole('button', { name: /sync now/i });
-  fireEvent.click(btn);
-  await waitFor(() => {
-    const nonState = calls.filter((m) => (m as any)?.type !== 'GET_STATE');
-    expect(nonState[0]).toMatchObject({ type: 'SESSION_CREATE' });
-    expect(nonState[1]).toEqual({ type: 'BIND_SESSION', sessionId: 'new1' });
-    expect(nonState[2]).toEqual({ type: 'CAPTURE_NOW' });
   });
 });
 

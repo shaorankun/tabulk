@@ -655,26 +655,30 @@ export async function handleMessage(
           data: { closed: plan.close.length, opened, reused: plan.keep.length, savedSessionId },
         };
       }
-      case 'BIND_SESSION': {
+      case 'SESSION_SAVE_WINDOW': {
         const token = await getToken();
         if (!token) return { ok: false, error: 'not-authenticated' };
-        const win = await chrome.windows.getCurrent();
-        const windowId = win.id ?? -1;
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        // The popup has no sender.tab, so its window is the one that hosts the popup.
+        const windowId = senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
+        const tabs = await captureWindow(chromeAdapter, windowId);
+        if (!tabs.length) return { ok: false, error: 'no-tabs' };
+        const name = `Window ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
+        const created = await client.createSession(token, name);
+        await syncTabsInto(token, client, created.id, tabs);
+        const observed = observeWindow({
+          previous: [],
+          windowUrls: tabs.map((t) => t.url),
+          closedSince: {},
+        }).observed;
         const bindings = await getBindings();
-        const idx = bindings.findIndex((b) => b.windowId === windowId);
-        const updated = [...bindings];
-        if (idx === -1) {
-          updated.push({ windowId, sessionId: msg.sessionId, dirty: false, lastSyncAt: null });
-        } else if (updated[idx].sessionId !== msg.sessionId) {
-          updated[idx] = {
-            ...updated[idx],
-            sessionId: msg.sessionId,
-            lastSyncAt: null,
-            dirty: false,
-          };
-        }
-        await setBindings(updated);
-        return { ok: true, data: { sessionId: msg.sessionId } };
+        await setBindings([
+          ...bindings.filter((b) => b.windowId !== windowId && b.sessionId !== created.id),
+          { windowId, sessionId: created.id, dirty: false, lastSyncAt: Date.now(), observedUrls: observed },
+        ]);
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        return { ok: true, data: { sessionId: created.id } };
       }
       case 'SYNC_FLUSH': {
         const token = await getToken();

@@ -211,13 +211,18 @@ test('the popup fits 320px, and every text colour clears WCAG AA', async () => {
 
     // The popup is swept too, not just the manager: its unsynced badge prints the accent as text
     // on the soft accent, which is a different pair of colours from anything in the manager.
-    // Binding the window also turns on the "live" chip, whose text is the accent on the same
-    // soft background - the one state where a live session is actually on screen.
-    const bind = await popup.evaluate(
-      (sessionId) => new Promise<any>((r) => chrome.runtime.sendMessage({ type: 'BIND_SESSION', sessionId } as any, r)),
+    // Loading a session also turns on the "live" chip, whose text is the accent on the same
+    // soft background - the one state where a live session is actually on screen. LOAD_SESSION
+    // is safe from this page: planLoad only closes http(s) tabs, so the popup and the manager
+    // page (chrome-extension://) stay open.
+    const load = await popup.evaluate(
+      (sessionId) =>
+        new Promise<any>((r) =>
+          chrome.runtime.sendMessage({ type: 'LOAD_SESSION', sessionId, strays: 'discard' } as any, r),
+        ),
       sid,
     );
-    expect(bind).toMatchObject({ ok: true });
+    expect(load).toMatchObject({ ok: true });
     await popup.waitForSelector('.chip--live', { timeout: 10_000 });
     await popup.waitForTimeout(400);
     const popupLeaves = await report(popup, 'popup, light theme');

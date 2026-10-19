@@ -2,7 +2,6 @@ import type { Settings, WindowBinding } from './types';
 
 export type UiToSw =
   | { type: 'CAPTURE_NOW'; windowId?: number }
-  | { type: 'BIND_SESSION'; sessionId: string }
   | { type: 'RESTORE'; sessionId: string; mode: 'missing' | 'all' }
   | { type: 'RESTORE_TABS'; sessionId: string; urls: string[] }
   | { type: 'RESTORE_CANCEL' }
@@ -44,6 +43,10 @@ export type UiToSw =
   | { type: 'FOCUS_WINDOW'; windowId: number }
   | { type: 'LOAD_PREVIEW'; sessionId: string }
   | { type: 'LOAD_SESSION'; sessionId: string; strays: 'new' | 'merge' | 'discard' }
+  // Saves the sender window as a brand-new session and binds it (migration path for a window
+  // that has never been loaded). The popup has no sender.tab, so the worker resolves the window
+  // with chrome.windows.getCurrent().
+  | { type: 'SESSION_SAVE_WINDOW' }
   | { type: 'OPEN_MANAGER' };
 
 /** What loading `sessionId` into the sender window would do (W3). */
