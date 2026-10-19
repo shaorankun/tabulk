@@ -69,13 +69,14 @@ beforeEach(() => {
     { id: 11, url: 'https://x.com' },
   ]);
   (chrome.windows.getCurrent as jest.Mock).mockResolvedValue({ id: 1 });
+  (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 1 });
   (chrome.action as any) = { setBadgeText: jest.fn(), setBadgeBackgroundColor: jest.fn() };
   if (!(chrome.tabs as any).group) (chrome.tabs as any).group = jest.fn().mockResolvedValue(7);
   if (!(chrome as any).tabGroups) (chrome as any).tabGroups = { update: jest.fn().mockResolvedValue({}) };
 });
 
 test('CAPTURE_NOW: capture → mergeTabs → apiClient.syncMerge (deletes nothing)', async () => {
-  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  const res = await handleMessage({ type: 'CAPTURE_NOW' });
   expect(res).toEqual({ ok: true, data: { added: 3, duplicates: 0, total: 3 } });
 });
 
@@ -466,7 +467,7 @@ test('CAPTURE_NOW: after sync, a tab closed past the grace period is deleted + s
   ]);
   (client.deleteTab as jest.Mock).mockClear();
   (chrome.storage.local.set as jest.Mock).mockClear();
-  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  const res = await handleMessage({ type: 'CAPTURE_NOW' });
   expect(res.ok).toBe(true);
   expect(client.deleteTab).toHaveBeenCalledWith('tok', 'old', 'cleanup');
   expect(client.deleteTab).not.toHaveBeenCalledWith('tok', 'open');
@@ -490,7 +491,7 @@ test('CAPTURE_NOW: a newly closed tab (< grace) is not deleted, only closedSince
     },
   ]);
   (client.deleteTab as jest.Mock).mockClear();
-  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  const res = await handleMessage({ type: 'CAPTURE_NOW' });
   expect(res.ok).toBe(true);
   expect(client.deleteTab).not.toHaveBeenCalled();
   const cs = (await chrome.storage.local.get('closedSinceBySession')).closedSinceBySession;
@@ -505,7 +506,7 @@ test('CAPTURE_NOW: sync adds new tabs but deletes none → sessionTouchedAt is s
   await chrome.storage.local.set({ keepBySession: { s1: [] }, closedSinceBySession: { s1: {} } });
   (client.deleteTab as jest.Mock).mockClear();
   (chrome.storage.local.set as jest.Mock).mockClear();
-  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  const res = await handleMessage({ type: 'CAPTURE_NOW' });
   expect(res.ok).toBe(true);
   expect(client.deleteTab).not.toHaveBeenCalled();
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
@@ -586,7 +587,7 @@ test('deleteTab rejects → CAPTURE_NOW is still ok (sync does not fail), it ret
   (getBindings as jest.Mock).mockResolvedValueOnce([
     { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: ['https://old.com'] },
   ]);
-  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  const res = await handleMessage({ type: 'CAPTURE_NOW' });
   expect(res.ok).toBe(true);
 });
 
@@ -678,7 +679,7 @@ test('CAPTURE_NOW delivers a tab whose Chrome group changed to the backend', asy
   });
   (client.syncMerge as jest.Mock).mockClear();
 
-  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  const res = await handleMessage({ type: 'CAPTURE_NOW' });
   // Only the delivery is asserted here. res.data is whatever syncMerge resolved
   // to, and that client is mocked, so asserting on it would pin the mock.
   expect(res.ok).toBe(true);
@@ -740,7 +741,7 @@ describe('offline buffer', () => {
     });
     (c.syncMerge as jest.Mock).mockRejectedValue({ kind: 'network' });
 
-    const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+    const res = await handleMessage({ type: 'CAPTURE_NOW' });
     expect(res).toEqual({ ok: false, error: 'queued-offline' });
 
     const buf = await jest.requireMock('../shared/storage').getBuffer();
@@ -766,7 +767,7 @@ describe('offline buffer', () => {
     (c.syncMerge as jest.Mock).mockRejectedValue({ kind: 'auth' });
     const { clearToken, getBuffer } = jest.requireMock('../shared/storage');
 
-    const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+    const res = await handleMessage({ type: 'CAPTURE_NOW' });
     expect(res).toEqual({ ok: false, error: 'session-expired' });
     expect(clearToken).toHaveBeenCalled();
     // The ungrouped add still queues as well — the move is the new part.
@@ -848,7 +849,7 @@ describe('offline buffer', () => {
 
 test('CAPTURE_NOW stores a maintenanceReport in storage.local', async () => {
   await chrome.storage.local.remove('maintenanceReport');
-  const res = await handleMessage({ type: 'CAPTURE_NOW', sessionId: 's1' });
+  const res = await handleMessage({ type: 'CAPTURE_NOW' });
   expect(res.ok).toBe(true);
   const stored = await chrome.storage.local.get('maintenanceReport');
   expect(stored.maintenanceReport).toMatchObject({
@@ -1546,6 +1547,31 @@ test('auto-archive appends the grouped tabs to the client history (P5c-D4, Revie
     tabIds: [42],
     tabs: [{ url: 'https://old.example.com', windowId: 1 }],
   });
+});
+
+test('CAPTURE_NOW uses the sender window, not the focused window', async () => {
+  const { chromeAdapter } = await import('../shared/chromeAdapter');
+  (chrome.windows.getCurrent as jest.Mock).mockResolvedValue({ id: 999 });
+  await handleMessage({ type: 'CAPTURE_NOW' }, 1);
+  expect(chromeAdapter.queryWindowTabs).toHaveBeenCalledWith(1);
+  expect(chrome.windows.getCurrent).not.toHaveBeenCalled();
+});
+
+test('CAPTURE_NOW removes a binding whose window is gone', async () => {
+  const { chromeAdapter } = await import('../shared/chromeAdapter');
+  (chromeAdapter.queryWindowTabs as jest.Mock).mockRejectedValueOnce(new Error('No window'));
+  (chrome.windows as any).get = jest.fn().mockRejectedValueOnce(new Error('No window'));
+  const { getBindings } = jest.requireMock('../shared/storage');
+  getBindings.mockResolvedValueOnce([
+    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+  ]);
+  await chrome.storage.local.set({
+    windowBindings: [{ windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null }],
+  });
+  const res = await handleMessage({ type: 'CAPTURE_NOW' }, 1);
+  expect(res).toEqual({ ok: false, error: 'window-gone' });
+  const stored = (await chrome.storage.local.get('windowBindings')).windowBindings;
+  expect(stored).toEqual([]);
 });
 
 test('CLIENT_UNDO reopens in the current window when the recorded windowId is dead (Review Focus 5)', async () => {

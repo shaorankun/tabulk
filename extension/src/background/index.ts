@@ -5,8 +5,8 @@ import { getSettings } from '../shared/storage';
 
 void getSettings().then((s) => scheduleFlush(s.snapshotIntervalSec));
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  handleMessage(msg).then(sendResponse);
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  handleMessage(msg, sender.tab?.windowId).then(sendResponse);
   return true;
 });
 

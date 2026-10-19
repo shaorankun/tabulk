@@ -4,13 +4,15 @@ const dispatch = jest.fn().mockResolvedValue({ ok: true, data: {} });
 jest.mock('../shared/storage', () => ({
   getSettings: jest.fn(),
   getBuffer: jest.fn(),
+  getBindings: jest.fn(),
 }));
 
-const { getSettings, getBuffer } = jest.requireMock('../shared/storage');
+const { getSettings, getBuffer, getBindings } = jest.requireMock('../shared/storage');
 
 beforeEach(() => {
   jest.clearAllMocks();
   dispatch.mockResolvedValue({ ok: true, data: {} });
+  getBindings.mockResolvedValue([]);
 });
 
 test('drains SYNC_FLUSH without dirty when the buffer has an item (every mode)', async () => {
@@ -18,25 +20,28 @@ test('drains SYNC_FLUSH without dirty when the buffer has an item (every mode)',
   getBuffer.mockResolvedValue([{ sessionId: 's1', tabs: [], queuedAt: 1 }]);
   await flushIfDirty(dispatch);
   expect(dispatch).toHaveBeenCalledWith({ type: 'SYNC_FLUSH' });
-  expect(dispatch).not.toHaveBeenCalledWith({ type: 'CAPTURE_NOW' });
+  expect(dispatch).not.toHaveBeenCalledWith({ type: 'CAPTURE_NOW', windowId: expect.anything() });
 });
 
 test('sends CAPTURE_NOW then SYNC_FLUSH in auto mode with an empty buffer and dirty', async () => {
   getSettings.mockResolvedValue({ captureMode: 'auto' });
   getBuffer.mockResolvedValue([]);
-  dispatch.mockResolvedValueOnce({ ok: true, data: { dirty: true } });
+  getBindings.mockResolvedValue([
+    { windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: null },
+  ]);
   await flushIfDirty(dispatch);
-  expect(dispatch).toHaveBeenCalledWith({ type: 'CAPTURE_NOW' });
+  expect(dispatch).toHaveBeenCalledWith({ type: 'CAPTURE_NOW', windowId: 1 });
   expect(dispatch).toHaveBeenCalledWith({ type: 'SYNC_FLUSH' });
 });
 
-test('does nothing in auto mode when not dirty', async () => {
+test('captures nothing in auto mode when no binding is dirty', async () => {
   getSettings.mockResolvedValue({ captureMode: 'auto' });
   getBuffer.mockResolvedValue([]);
-  dispatch.mockResolvedValueOnce({ ok: true, data: { dirty: false } });
+  getBindings.mockResolvedValue([
+    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+  ]);
   await flushIfDirty(dispatch);
-  expect(dispatch).not.toHaveBeenCalledWith({ type: 'CAPTURE_NOW' });
-  expect(dispatch).not.toHaveBeenCalledWith({ type: 'SYNC_FLUSH' });
+  expect(dispatch).not.toHaveBeenCalledWith({ type: 'CAPTURE_NOW', windowId: expect.anything() });
 });
 
 // The dispatcher is a parameter on purpose. It used to be a mocked import of ./handlers,
@@ -45,4 +50,20 @@ test('does nothing in auto mode when not dirty', async () => {
 // this suite stayed green. Injecting it keeps the test on the real graph.
 test('the dispatch function is a parameter, not an import of ./handlers', () => {
   expect(flushIfDirty.length).toBe(1);
+});
+
+test('flushIfDirty captures every dirty binding, then flushes', async () => {
+  getSettings.mockResolvedValue({ captureMode: 'auto', snapshotIntervalSec: 60 });
+  getBuffer.mockResolvedValue([]);
+  getBindings.mockResolvedValue([
+    { windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: null },
+    { windowId: 2, sessionId: 's2', dirty: true, lastSyncAt: null },
+    { windowId: 3, sessionId: 's3', dirty: false, lastSyncAt: null },
+  ]);
+  await flushIfDirty(dispatch);
+  expect(dispatch.mock.calls.map((c) => c[0])).toEqual([
+    { type: 'CAPTURE_NOW', windowId: 1 },
+    { type: 'CAPTURE_NOW', windowId: 2 },
+    { type: 'SYNC_FLUSH' },
+  ]);
 });

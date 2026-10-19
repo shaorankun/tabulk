@@ -38,6 +38,7 @@ import {
   getBindings,
   setBindings,
   getBindingForSession,
+  removeBindingForWindow,
   getBuffer,
   pushBuffer,
   replaceBuffer,
@@ -306,7 +307,10 @@ async function borrowOperationId(
   }
 }
 
-export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
+export async function handleMessage(
+  msg: UiToSw,
+  senderWindowId?: number,
+): Promise<SwResponse> {
   try {
     switch (msg.type) {
       case 'GET_STATE': {
@@ -356,14 +360,24 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
         const token = await getToken();
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
-        const win = await chrome.windows.getCurrent();
-        const tabs = await captureWindow(chromeAdapter, win.id ?? -1);
+        const windowId =
+          msg.windowId ?? senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
         const bindings = await getBindings();
-        const binding = bindings.find(
-          (b) => b.windowId === win.id && b.sessionId === (msg.sessionId ?? b.sessionId),
-        );
-        const sessionId = msg.sessionId ?? binding?.sessionId;
-        if (!sessionId) return { ok: false, error: 'no-session-binding' };
+        const binding = bindings.find((b) => b.windowId === windowId) ?? null;
+        if (!binding?.sessionId) return { ok: false, error: 'no-session-binding' };
+        const sessionId = binding.sessionId;
+        let tabs;
+        try {
+          tabs = await captureWindow(chromeAdapter, windowId);
+        } catch (e) {
+          // A dead window (closed since the binding) removes the binding, W10.
+          if (!(await chrome.windows.get(windowId).catch(() => null))) {
+            await removeBindingForWindow(windowId);
+            await syncBadge();
+            return { ok: false, error: 'window-gone' };
+          }
+          throw e;
+        }
         const client = apiClientFor(settings.apiBaseUrl);
         const session = await client.getSession(token, sessionId);
         const existing = session.groups.flatMap((g) =>
@@ -379,12 +393,12 @@ export async function handleMessage(msg: UiToSw): Promise<SwResponse> {
           const result = await client.syncMerge(token, sessionId, [...toAdd, ...toRefresh, ...toMove]);
           await setBindings(
             bindings.map((b) =>
-              b.windowId === win.id ? { ...b, dirty: false, lastSyncAt: Date.now() } : b,
+              b.windowId === windowId ? { ...b, dirty: false, lastSyncAt: Date.now() } : b,
             ),
           );
           await syncBadge();
           await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
-          await cleanupSession(token, client, session, binding ?? null);
+          await cleanupSession(token, client, session, binding);
           await sweepAndStoreReport(client, token, sessionId, settings);
           return { ok: true, data: { ...result } };
         } catch (e: any) {

@@ -1,5 +1,5 @@
 import { getSettings } from '../shared/storage';
-import { getBuffer } from '../shared/storage';
+import { getBuffer, getBindings } from '../shared/storage';
 import type { UiToSw, SwResponse } from '../shared/protocol';
 
 export function scheduleFlush(sec: number) {
@@ -24,13 +24,11 @@ export type Dispatch = (msg: UiToSw) => Promise<SwResponse>;
 export async function flushIfDirty(dispatch: Dispatch): Promise<void> {
   const settings = await getSettings();
   const buffer = await getBuffer();
-  if (buffer.length > 0) {
-    await dispatch({ type: 'SYNC_FLUSH' });
-    return;
-  }
+  if (buffer.length > 0) await dispatch({ type: 'SYNC_FLUSH' });
   if (settings.captureMode !== 'auto') return;
-  const state = await dispatch({ type: 'GET_STATE' });
-  if (!state.ok || !(state.data as { dirty: boolean }).dirty) return;
-  await dispatch({ type: 'CAPTURE_NOW' });
+  const bindings = await getBindings();
+  for (const binding of bindings.filter((b) => b.dirty)) {
+    await dispatch({ type: 'CAPTURE_NOW', windowId: binding.windowId });
+  }
   await dispatch({ type: 'SYNC_FLUSH' });
 }
