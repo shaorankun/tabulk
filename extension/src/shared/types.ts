@@ -135,4 +135,6 @@ export interface ClientHistoryListResult {
   entries: ClientHistoryEntry[];
   cursor: number;
   found: Record<string, number>;
+  /** Entry id -> true when the entry belongs to a session that is not loaded in any window. */
+  needsLoad: Record<string, boolean>;
 }

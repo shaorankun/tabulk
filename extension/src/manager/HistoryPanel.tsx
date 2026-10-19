@@ -26,6 +26,8 @@ type Row =
       canRedo: boolean;
       /** `entries[0..cursor)` are applied; every row at or past the cursor is undone. */
       applied: boolean;
+      /** The entry's session is not loaded in any window, so it cannot be stepped (W11). */
+      needsLoad: boolean;
     };
 
 export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
@@ -35,6 +37,7 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
     entries: [],
     cursor: 0,
     found: {},
+    needsLoad: {},
   });
   const [state, setState] = useState<LoadState>('loading');
 
@@ -52,6 +55,7 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
           entries: view?.entries ?? [],
           cursor: view?.cursor ?? 0,
           found: view?.found ?? {},
+          needsLoad: view?.needsLoad ?? {},
         });
         setState('ready');
       })
@@ -95,6 +99,7 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
       canUndo: i === clientHistory.cursor - 1,
       canRedo: i === clientHistory.cursor,
       applied: i < clientHistory.cursor,
+      needsLoad: clientHistory.needsLoad[entry.id] ?? false,
     })),
   ].sort((a, b) => {
     if (b.sort !== a.sort) return b.sort - a.sort;
@@ -125,6 +130,9 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
             <span className="history-desc">{desc(r)}</span>
             {time && <span className="history-time">{t(time.key, { count: time.count })}</span>}
             {undone && <span className="history-badge">{t('history.undone')}</span>}
+            {!r.op && r.needsLoad && (
+              <span className="history-badge">{t('history.needsLoad')}</span>
+            )}
             {r.op && r.op.kind !== 'undo' && !r.op.undone && (
               <button type="button" className="history-undo" onClick={() => backendUndo(r.op.id)}>
                 {t('history.undo')}
@@ -135,12 +143,12 @@ export function HistoryPanel({ onUndone }: { onUndone?: () => void }) {
                 {t('history.redo')}
               </button>
             )}
-            {!r.op && r.canUndo && canStep(r.client, 'undo', clientHistory.found[r.client.id] ?? 0) && (
+            {!r.op && !r.needsLoad && r.canUndo && canStep(r.client, 'undo', clientHistory.found[r.client.id] ?? 0) && (
               <button type="button" className="history-undo" onClick={() => step({ type: 'CLIENT_UNDO' })}>
                 {t('history.undo')}
               </button>
             )}
-            {!r.op && r.canRedo && canStep(r.client, 'redo', clientHistory.found[r.client.id] ?? 0) && (
+            {!r.op && !r.needsLoad && r.canRedo && canStep(r.client, 'redo', clientHistory.found[r.client.id] ?? 0) && (
               <button type="button" className="history-undo" onClick={() => step({ type: 'CLIENT_HISTORY_STEP', direction: 'redo' })}>
                 {t('history.redo')}
               </button>

@@ -1329,7 +1329,7 @@ describe('operations handlers', () => {
 
 test('CLIENT_UNDO steps the cursor back, applies the inverse, and keeps the entry for redo', async () => {
   await setClientHistory({
-    entries: [{ id: 'a', kind: 'dedupe-close', tabIds: [], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 }],
+    entries: [{ id: 'a', kind: 'dedupe-close', tabIds: [], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1, sessionId: 's1' }],
     cursor: 1,
   });
   // The just-closed tab is not open, so resolution leaves the recorded windowId untouched.
@@ -1348,7 +1348,7 @@ test('CLIENT_UNDO steps the cursor back, applies the inverse, and keeps the entr
 
 test('CLIENT_UNDO for stale-archive does NOT touch the session (Review Focus 4)', async () => {
   await setClientHistory({
-    entries: [{ id: 'a', kind: 'stale-archive', tabIds: [42], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 }],
+    entries: [{ id: 'a', kind: 'stale-archive', tabIds: [42], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1, sessionId: 's1' }],
     cursor: 1,
   });
   (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 42, url: 'https://x.com', windowId: 1 }]);
@@ -1375,7 +1375,7 @@ test('CLIENT_UNDO at the start is a no-op failure', async () => {
 
 test('CLIENT_UNDO keeps the history when the inverse throws', async () => {
   await setClientHistory({
-    entries: [{ id: 'a', kind: 'restore', tabIds: [42], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 }],
+    entries: [{ id: 'a', kind: 'restore', tabIds: [42], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1, sessionId: 's1' }],
     cursor: 1,
   });
   (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 42, url: 'https://x.com', windowId: 1 }]);
@@ -1388,7 +1388,7 @@ test('CLIENT_UNDO keeps the history when the inverse throws', async () => {
 test('CLIENT_UNDO reopens a close-to-save by url after a restart (headline)', async () => {
   await setClientHistory({
     entries: [
-      { id: 'a', kind: 'close-to-save', tabIds: [7], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 },
+      { id: 'a', kind: 'close-to-save', tabIds: [7], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1, sessionId: 's1' },
     ],
     cursor: 1,
   });
@@ -1402,7 +1402,7 @@ test('CLIENT_UNDO reopens a close-to-save by url after a restart (headline)', as
 test('CLIENT_UNDO of an id direction with unresolved tabs is read-only (Review Focus 4)', async () => {
   await setClientHistory({
     entries: [
-      { id: 'a', kind: 'restore', tabIds: [7], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 },
+      { id: 'a', kind: 'restore', tabIds: [7], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1, sessionId: 's1' },
     ],
     cursor: 1,
   });
@@ -1418,7 +1418,7 @@ test('CLIENT_UNDO refuses a malformed entry instead of closing a stale tab (P5f-
   // A malformed entry has no `tabs`, so resolution throws and `found` stays 0. The handler must
   // refuse the id direction rather than calling chrome.tabs.remove with the stale stored ids.
   await setClientHistory({
-    entries: [{ id: 'bad', kind: 'restore', tabIds: [1], tabs: undefined, createdAt: 1 } as any],
+    entries: [{ id: 'bad', kind: 'restore', tabIds: [1], tabs: undefined, createdAt: 1, sessionId: 's1' } as any],
     cursor: 1,
   });
   (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
@@ -1446,13 +1446,13 @@ test('CLIENT_HISTORY_LIST returns the stored history with an empty found map', a
   await setClientHistory({ entries: [], cursor: 0 });
   (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
   const res = await handleMessage({ type: 'CLIENT_HISTORY_LIST' });
-  expect(res).toEqual({ ok: true, data: { entries: [], cursor: 0, found: {} } });
+  expect(res).toEqual({ ok: true, data: { entries: [], cursor: 0, found: {}, needsLoad: {} } });
 });
 
 test('CLIENT_HISTORY_LIST repairs ids by url after a restart (Review Focus 2, 3)', async () => {
   await setClientHistory({
     entries: [
-      { id: 'a', kind: 'close-to-save', tabIds: [7], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1 },
+      { id: 'a', kind: 'close-to-save', tabIds: [7], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1, sessionId: 's1' },
     ],
     cursor: 1,
   });
@@ -1466,10 +1466,11 @@ test('CLIENT_HISTORY_LIST repairs ids by url after a restart (Review Focus 2, 3)
     ok: true,
     data: {
       entries: [
-        { id: 'a', kind: 'close-to-save', tabIds: [99], tabs: [{ url: 'https://x.com', windowId: 4 }], createdAt: 1 },
+        { id: 'a', kind: 'close-to-save', tabIds: [99], tabs: [{ url: 'https://x.com', windowId: 4 }], createdAt: 1, sessionId: 's1' },
       ],
       cursor: 1,
       found: { a: 1 },
+      needsLoad: { a: false },
     },
   });
 });
@@ -1483,6 +1484,37 @@ test('CLIENT_HISTORY_LIST survives a malformed entry (Review Focus 3)', async ()
   const res = await handleMessage({ type: 'CLIENT_HISTORY_LIST' });
   expect(res.ok).toBe(true);
   expect((res as any).data.found).toEqual({ bad: 0 });
+});
+
+test('CLIENT_HISTORY_LIST marks a dormant and a legacy entry as needing a load', async () => {
+  await setClientHistory({
+    cursor: 2,
+    entries: [
+      { id: 'a', kind: 'restore', tabIds: [1], tabs: [], createdAt: 1, sessionId: 's2' },
+      { id: 'b', kind: 'restore', tabIds: [2], tabs: [], createdAt: 2 },
+    ],
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  const res = await handleMessage({ type: 'CLIENT_HISTORY_LIST' });
+  expect((res as any).data.needsLoad).toEqual({ a: true, b: true });
+});
+
+test('CLIENT_UNDO refuses a live step for a dormant session', async () => {
+  await setClientHistory({
+    cursor: 1,
+    entries: [{
+      id: 'a', kind: 'restore', tabIds: [1],
+      tabs: [{ url: 'https://a.com', windowId: 9 }], createdAt: 1, sessionId: 's2',
+    }],
+  });
+  const { getBindingForSession } = jest.requireMock('../shared/storage');
+  (getBindingForSession as jest.Mock).mockResolvedValueOnce(null);
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  (chrome.tabs.remove as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'CLIENT_UNDO' });
+  expect(res).toEqual({ ok: false, error: 'session-not-loaded' });
+  expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  expect((await getClientHistory())?.cursor).toBe(1);
 });
 
 /** The newest entry of the session client history, written at every Chrome-only write site. */

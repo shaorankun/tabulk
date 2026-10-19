@@ -8,7 +8,7 @@ import type { ApiClient } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
 import { observeWindow, isHttpUrl } from '../shared/engine/load';
 import { applyClientAction, ChromeUndoAdapter } from '../shared/engine/clientUndo';
-import { pushClientEntry, newClientEntryId, stepClientHistory, replaceClientEntry, resolveEntryTabs, canStep } from '../shared/engine/clientHistory';
+import { pushClientEntry, newClientEntryId, stepClientHistory, replaceClientEntry, resolveEntryTabs, canStep, needsLiveIds } from '../shared/engine/clientHistory';
 import {
   runMaintenance,
   toLiveTab,
@@ -290,6 +290,7 @@ async function sweepAndStoreReport(
           kind: 'stale-archive',
           tabIds: archived.map((a) => a.id),
           tabs: archived.map((a) => ({ url: a.url, windowId: a.windowId })),
+          sessionId,
         });
       }
     }
@@ -515,7 +516,9 @@ export async function handleMessage(
           await setRestoreCursor(final);
           if (final.status === 'done') await setRestoreCursor(null);
           if (createdIds.length) {
-            await appendClientAction({ kind: 'restore', tabIds: createdIds, tabs: createdTabs });
+            await appendClientAction({
+              kind: 'restore', tabIds: createdIds, tabs: createdTabs, sessionId: msg.sessionId,
+            });
           }
           return {
             ok: true,
@@ -861,12 +864,27 @@ export async function handleMessage(
         } catch {
           resolved = { entry, found: 0 };
         }
+        // A step that touches live tabs only makes sense inside the session's own window: a
+        // dormant session has no window, and a legacy entry (written before W6) has no session
+        // at all, so its stored window may now belong to a different session. This runs before
+        // the live-id check: a dormant session cannot be stepped whether or not its tabs exist.
+        const binding = entry.sessionId ? await getBindingForSession(entry.sessionId) : null;
+        if (entry.sessionId && !binding) return { ok: false, error: 'session-not-loaded' };
+        if (!entry.sessionId && needsLiveIds(entry.kind, direction)) {
+          return { ok: false, error: 'session-not-loaded' };
+        }
         if (!canStep(resolved.entry, direction, resolved.found)) {
           return { ok: false, error: 'undo-failed' };
         }
+        const acting = binding
+          ? {
+              ...resolved.entry,
+              tabs: (resolved.entry.tabs ?? []).map((t) => ({ ...t, windowId: binding.windowId })),
+            }
+          : resolved.entry;
         let next = moved;
         try {
-          const { createdIds } = await applyClientAction(clientUndoAdapter, resolved.entry, direction);
+          const { createdIds } = await applyClientAction(clientUndoAdapter, acting, direction);
           if (createdIds.length) {
             next = replaceClientEntry(next, { ...entry, tabIds: createdIds });
           }
@@ -901,7 +919,17 @@ export async function handleMessage(
             return entry;
           }
         });
-        return { ok: true, data: { entries, cursor: history.cursor, found } };
+        // A client action can only be stepped while its session is loaded somewhere: the
+        // history survives a restart, the in-memory binding does not (W11).
+        const bindings = await getBindings();
+        const loaded = new Set(
+          bindings.map((b) => b.sessionId).filter((id): id is string => Boolean(id)),
+        );
+        const needsLoad: Record<string, boolean> = {};
+        for (const entry of entries) {
+          needsLoad[entry.id] = entry.sessionId ? !loaded.has(entry.sessionId) : true;
+        }
+        return { ok: true, data: { entries, cursor: history.cursor, found, needsLoad } };
       }
       default:
         return { ok: false, error: 'unknown message' };

@@ -16,7 +16,7 @@ const rows = [
   { id: 'op3', kind: 'undo', payload: { targetKind: 'split' }, undone: false, undoneAt: null, createdAt: new Date().toISOString() },
 ];
 
-const emptyClient: ClientHistoryListResult = { entries: [], cursor: 0, found: {} };
+const emptyClient: ClientHistoryListResult = { entries: [], cursor: 0, found: {}, needsLoad: {} };
 
 // The panel fetches both timelines, so a single queued response cannot describe the mount.
 // Route by message type: backend rows for OPERATIONS_LIST, the client stack for
@@ -115,6 +115,7 @@ describe('HistoryPanel', () => {
         ],
         cursor: 2,
         found: {},
+        needsLoad: {},
       },
     );
     render(<HistoryPanel />);
@@ -131,6 +132,7 @@ describe('HistoryPanel', () => {
       ],
       cursor: 1,
       found: { a: 1, b: 1 },
+      needsLoad: {},
     });
     render(<HistoryPanel />);
     await waitFor(() => expect(screen.getByText('https://a.com')).toBeInTheDocument());
@@ -151,6 +153,7 @@ describe('HistoryPanel', () => {
       ],
       cursor: 1,
       found: { a: 0, b: 0 },
+      needsLoad: {},
     });
     render(<HistoryPanel />);
     await waitFor(() => expect(screen.getByText('https://a.com')).toBeInTheDocument());
@@ -172,6 +175,7 @@ describe('HistoryPanel', () => {
       ],
       cursor: 1,
       found: { a: 1, b: 1 },
+      needsLoad: {},
     });
     render(<HistoryPanel />);
     await waitFor(() => expect(screen.getByText('https://c.com')).toBeInTheDocument());
@@ -206,6 +210,7 @@ describe('HistoryPanel', () => {
         ],
         cursor: 1,
         found: {},
+        needsLoad: {},
       },
     );
     render(<HistoryPanel />);
@@ -219,6 +224,7 @@ describe('HistoryPanel', () => {
       entries: [{ id: 'a', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 1000 }],
       cursor: 1,
       found: { a: 1 },
+      needsLoad: {},
     });
     render(<HistoryPanel />);
     await waitFor(() => expect(screen.getByText('https://a.com')).toBeInTheDocument());
@@ -232,6 +238,7 @@ describe('HistoryPanel', () => {
       entries: [{ id: 'a', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 1000 }],
       cursor: 0,
       found: {},
+      needsLoad: {},
     });
     render(<HistoryPanel />);
     await waitFor(() => expect(screen.getByText('https://a.com')).toBeInTheDocument());
@@ -268,6 +275,7 @@ describe('HistoryPanel', () => {
       entries: [{ id: 'bad', kind: 'restore', tabIds: [1], tabs: undefined, createdAt: 1000 } as any],
       cursor: 1,
       found: { bad: 0 },
+      needsLoad: {},
     });
     render(<HistoryPanel />);
     const rows = await screen.findAllByRole('listitem');
@@ -287,5 +295,20 @@ describe('HistoryPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: redoLabel }));
     await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'OPERATION_UNDO', id: 'u1' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'OPERATIONS_LIST', limit: 20 }));
+  });
+
+  it('a row whose session needs loading shows the label and no buttons', async () => {
+    route([], {
+      entries: [
+        { id: 'a', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://a.com', windowId: 1 }], createdAt: 1000 },
+      ],
+      cursor: 1,
+      found: { a: 1 },
+      needsLoad: { a: true },
+    });
+    render(<HistoryPanel />);
+    const row = (await screen.findByText('https://a.com')).closest('li') as HTMLElement;
+    expect(within(row).getByText(translate('vi', 'history.needsLoad'))).toBeInTheDocument();
+    expect(within(row).queryByRole('button')).toBeNull();
   });
 });
