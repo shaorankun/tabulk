@@ -22,6 +22,7 @@ const ERROR_KEYS: Record<string, MessageKey | undefined> = {
   'search-failed': 'error.searchFailed',
   'split-failed': 'error.splitFailed',
   'tab-not-open': 'error.tabNotOpen',
+  'group-not-found': 'error.groupNotFound',
   'unknown message': 'error.unknownMessage',
 };
 

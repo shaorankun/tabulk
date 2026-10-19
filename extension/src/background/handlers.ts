@@ -798,21 +798,50 @@ export async function handleMessage(
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
-        const session = await client.getSession(token, msg.sessionId);
-        const targets = session.groups
-          .filter((g) => !msg.groupId || g.id === msg.groupId)
-          .flatMap((g) => g.tabs.map((t) => t.url));
-        const open = await chrome.tabs.query({});
-        const toClose = open.filter((t) => t.url && targets.includes(t.url) && t.id != null);
-        if (toClose.length) {
-          await chrome.tabs.remove(toClose.map((t) => t.id!));
-          await appendClientAction({
-            kind: 'close-to-save',
-            tabIds: toClose.map((t) => t.id!),
-            tabs: toClose.map((t) => ({ url: t.url as string, windowId: t.windowId })),
-          });
+        const windowId = senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
+        const bindings = await getBindings();
+        const mine = bindings.find((b) => b.windowId === windowId) ?? null;
+        if (!mine?.sessionId) return { ok: false, error: 'session-not-loaded' };
+        const sessionId = mine.sessionId;
+        const outcome = await captureIntoSession(token, client, windowId, sessionId);
+        if (outcome.error) return { ok: false, error: outcome.error };
+        const group = msg.groupId
+          ? outcome.session.groups.find((g) => g.id === msg.groupId)
+          : null;
+        if (msg.groupId && !group) return { ok: false, error: 'group-not-found' };
+        const targets = new Set(
+          (group ? group.tabs : outcome.session.groups.flatMap((g) => g.tabs)).map((t) => t.url),
+        );
+        const tabs = await chrome.tabs.query({ windowId }).catch(() => []);
+        const closing = tabs.filter(
+          (t) => typeof t.id === 'number' && !!t.url && targets.has(t.url),
+        );
+        if (closing.length) {
+          try {
+            await chrome.tabs.remove(closing.map((t) => t.id as number));
+          } catch {
+            // one unclosable tab should not abort the rest
+          }
         }
-        return { ok: true, data: { closed: toClose.length } };
+        const closedUrls = new Set(closing.map((t) => t.url as string));
+        await setBindings((await getBindings()).map((b) =>
+          b.windowId === windowId
+            ? {
+                ...b,
+                dirty: false,
+                lastSyncAt: Date.now(),
+                observedUrls: (b.observedUrls ?? []).filter((u) => !closedUrls.has(u)),
+              }
+            : b,
+        ));
+        await appendClientAction({
+          kind: 'close-to-save',
+          tabIds: closing.map((t) => t.id as number),
+          tabs: closing.map((t) => ({ url: t.url as string, windowId })),
+          sessionId,
+        });
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        return { ok: true, data: { closed: closing.length } };
       }
       case 'GET_SESSION': {
         const token = await getToken();

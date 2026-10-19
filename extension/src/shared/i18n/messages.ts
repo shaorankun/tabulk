@@ -225,6 +225,7 @@ export const en = {
   'error.splitFailed': 'Split failed',
   'error.tabNotOpen': 'This tab is closed — there is nothing to switch to.',
   'error.undoFailed': 'Could not undo that operation',
+  'error.groupNotFound': 'That group is no longer in this session',
   'error.unknownMessage': 'Something went wrong',
 } as const;
 
@@ -463,5 +464,6 @@ export const vi: Record<MessageKey, MessageValue> = {
   'error.splitFailed': 'Tách group thất bại',
   'error.tabNotOpen': 'Tab này đã đóng — không có tab nào để chuyển tới.',
   'error.undoFailed': 'Không thể hoàn tác thao tác đó',
+  'error.groupNotFound': 'Group này không còn trong session này nữa',
   'error.unknownMessage': 'Đã xảy ra lỗi',
 };

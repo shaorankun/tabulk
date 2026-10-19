@@ -1848,3 +1848,36 @@ describe('LOAD_SESSION', () => {
     expect(chrome.tabs.remove).not.toHaveBeenCalled();
   });
 });
+
+describe('CLOSE_TO_SAVE is window-scoped', () => {
+  test('captures first, closes only this window, and keeps the binding', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    (client.getSession as jest.Mock).mockResolvedValue({
+      id: 's1', name: 'S', updatedAt: 0,
+      groups: [{ id: 'g1', name: 'G', tabs: [{ id: 'a', title: 'A', url: 'https://a.com' }] }],
+    });
+    const { getBindings } = jest.requireMock('../shared/storage');
+    getBindings.mockResolvedValue([
+      { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+    ]);
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, url: 'https://a.com' }]);
+    (chrome.tabs.remove as jest.Mock).mockClear();
+    const res = await handleMessage({ type: 'CLOSE_TO_SAVE', groupId: 'g1' }, 1);
+    expect(res).toMatchObject({ ok: true, data: { closed: 1 } });
+    expect(chrome.tabs.query).toHaveBeenCalledWith({ windowId: 1 });
+    expect(chrome.tabs.remove).toHaveBeenCalledWith([1]);
+    const bindings = (await chrome.storage.local.get('windowBindings')).windowBindings;
+    expect(bindings).toHaveLength(1);
+    expect(bindings[0].sessionId).toBe('s1');
+    expect(bindings[0].observedUrls).not.toContain('https://a.com');
+    const history = (await chrome.storage.local.get('clientHistory')).clientHistory;
+    expect(history.entries.at(-1)).toMatchObject({ kind: 'close-to-save', sessionId: 's1' });
+  });
+
+  test('a dormant window cannot close to save', async () => {
+    const { getBindings } = jest.requireMock('../shared/storage');
+    getBindings.mockResolvedValueOnce([]);
+    expect(await handleMessage({ type: 'CLOSE_TO_SAVE', groupId: 'g1' }, 1))
+      .toEqual({ ok: false, error: 'session-not-loaded' });
+  });
+});

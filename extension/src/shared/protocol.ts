@@ -6,7 +6,9 @@ export type UiToSw =
   | { type: 'RESTORE'; sessionId: string; mode: 'missing' | 'all' }
   | { type: 'RESTORE_TABS'; sessionId: string; urls: string[] }
   | { type: 'RESTORE_CANCEL' }
-  | { type: 'CLOSE_TO_SAVE'; sessionId: string; groupId?: string }
+  // `sessionId` is ignored (kept optional only until the UI drops it): the sender window's
+  // binding decides which session is saved (W13).
+  | { type: 'CLOSE_TO_SAVE'; sessionId?: string; groupId?: string }
   | { type: 'SYNC_FLUSH' }
   | { type: 'AUTH_LOGIN'; email: string; password: string }
   | { type: 'AUTH_REGISTER'; email: string; password: string }
