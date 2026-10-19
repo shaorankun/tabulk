@@ -493,11 +493,16 @@ export async function handleMessage(
             return id;
           },
         };
+        const binding = await getBindingForSession(msg.sessionId);
+        if (!binding?.sessionId) return { ok: false, error: 'session-not-loaded' };
         const existing = await getRestoreCursor();
+        // A cursor from another window (or a window that has since closed) is stale: resuming
+        // it would finish the previous restore into the wrong place.
         const prev =
           existing?.status === 'running' &&
           existing.sessionId === msg.sessionId &&
-          (await chrome.windows.get(existing.windowId).catch(() => null))
+          existing.windowId === binding.windowId &&
+          (await chrome.windows.get(binding.windowId).catch(() => null))
             ? existing
             : null;
         if (prev) {
@@ -523,18 +528,15 @@ export async function handleMessage(
         }
         const client = apiClientFor(settings.apiBaseUrl);
         const session = await client.getSession(token, msg.sessionId);
-        const binding = await getBindingForSession(msg.sessionId);
-        if (!binding?.sessionId) return { ok: false, error: 'session-not-loaded' };
         const openTabs = await chrome.tabs.query({ windowId: binding.windowId }).catch(() => []);
         const openUrls = [...new Set(openTabs.map((t) => t.url ?? '').filter(isHttpUrl))];
         const groups = planRestore(session, openUrls, msg.mode);
         if (!groups.length) return { ok: true, data: { created: 0 } };
-        const win = { id: binding.windowId };
         const groupsTotal = groups.reduce((n, g) => n + g.urls.length, 0);
         const cursor = {
           sessionId: msg.sessionId,
           style: settings.restoreStyle,
-          windowId: win.id ?? -1,
+          windowId: binding.windowId,
           groups,
           tabCursor: 0,
           total: groupsTotal,
@@ -826,6 +828,12 @@ export async function handleMessage(
       case 'AUTH_LOGOUT':
         await clearToken();
         return { ok: true };
+      case 'FOCUS_WINDOW': {
+        const win = await chrome.windows.get(msg.windowId).catch(() => null);
+        if (!win) return { ok: false, error: 'window-gone' };
+        await chrome.windows.update(msg.windowId, { focused: true });
+        return { ok: true };
+      }
       case 'OPEN_MANAGER':
         await chrome.tabs.create({ url: chrome.runtime.getURL('src/manager/index.html') });
         return { ok: true };

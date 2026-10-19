@@ -221,6 +221,50 @@ test("RESTORE restores into the session's bound window without creating a new on
   );
 });
 
+test('RESTORE opens in the binding window even when another window is focused', async () => {
+  (chrome.windows.getCurrent as jest.Mock).mockResolvedValue({ id: 9 });
+  (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 1 });
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['a']));
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 100 });
+  const res = await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
+  expect(res.ok).toBe(true);
+  expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 1, url: 'https://a.com' });
+  expect(chrome.windows.getCurrent).not.toHaveBeenCalled();
+});
+
+test('FOCUS_WINDOW focuses a live window and reports a dead one', async () => {
+  (chrome.windows as any).get = jest.fn().mockResolvedValueOnce({ id: 4 });
+  expect(await handleMessage({ type: 'FOCUS_WINDOW', windowId: 4 })).toEqual({ ok: true });
+  expect(chrome.windows.update).toHaveBeenCalledWith(4, { focused: true });
+
+  (chrome.windows as any).get = jest.fn().mockRejectedValueOnce(new Error('No window'));
+  expect(await handleMessage({ type: 'FOCUS_WINDOW', windowId: 4 })).toEqual({
+    ok: false,
+    error: 'window-gone',
+  });
+});
+
+test('a restore cursor for another window is discarded', async () => {
+  await chrome.storage.session.set({
+    restoreCursor: {
+      sessionId: 's1', style: 'native', windowId: 9, groups: [], tabCursor: 0, total: 0,
+      status: 'running',
+    },
+  });
+  (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 1 });
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['a']));
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 100 });
+  const res = await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
+  expect(res.ok).toBe(true);
+  // Resuming the stale cursor would have restored its (empty) groups and created nothing.
+  expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 1, url: 'https://a.com' });
+});
+
 test('RESTORE_TABS: opening a closed tab → writes sessionTouchedAt so the manager refreshes openUrls (dot lights up again)', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, windowId: 5, url: 'https://a.com' }]);
@@ -258,6 +302,10 @@ test('RESTORE resuming from a live running cursor does not create a new window',
   (chrome.windows.create as jest.Mock).mockClear();
   (chrome.windows.create as jest.Mock).mockResolvedValue({ id: 9 });
   (chrome.windows.get as jest.Mock).mockResolvedValue({ id: 7 });
+  // The cursor is only resumable when it belongs to the session's bound window (Task 8).
+  (jest.requireMock('../shared/storage').getBindingForSession as jest.Mock).mockResolvedValueOnce({
+    windowId: 7, sessionId: 's1', dirty: false, lastSyncAt: null,
+  });
   (chrome.tabs.create as jest.Mock).mockResolvedValue({ id: 100 });
   const getSession = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000')
     .getSession;
