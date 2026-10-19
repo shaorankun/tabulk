@@ -50,6 +50,7 @@ import {
   seedSessionKeep,
   getSessionClosedSince,
   setSessionClosedSince,
+  setSessionReport,
   setSetting,
   getClientHistory,
   setClientHistory,
@@ -234,17 +235,20 @@ async function sweepAndStoreReport(
   token: string,
   sessionId: string,
   settings: Settings,
+  windowId: number | null,
 ): Promise<void> {
   try {
     const fresh = await client.getSession(token, sessionId);
     const rowReport = runMaintenance(fresh.groups, settings.staleThresholdDays ?? 30);
     let live: LiveTab[] = [];
-    try {
-      live = (await chrome.tabs.query({}))
-        .map(toLiveTab)
-        .filter((t): t is LiveTab => t !== null);
-    } catch {
-      // no live view: the row-only report below still gets written
+    if (windowId !== null) {
+      try {
+        live = (await chrome.tabs.query({ windowId }))
+          .map(toLiveTab)
+          .filter((t): t is LiveTab => t !== null);
+      } catch {
+        // no live view: the row-only report below still gets written
+      }
     }
     const liveDuplicates = clusterLiveDuplicates(live);
 
@@ -282,9 +286,7 @@ async function sweepAndStoreReport(
       }
     }
 
-    await chrome.storage.local.set({
-      maintenanceReport: { ...rowReport, staleTabs, liveDuplicates },
-    });
+    await setSessionReport(sessionId, { ...rowReport, staleTabs, liveDuplicates });
   } catch {
     // keep the previous report
   }
@@ -404,7 +406,7 @@ export async function handleMessage(
           await syncBadge();
           await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
           await cleanupSession(token, client, session, binding);
-          await sweepAndStoreReport(client, token, sessionId, settings);
+          await sweepAndStoreReport(client, token, sessionId, settings, windowId);
           return { ok: true, data: { ...result } };
         } catch (e: any) {
           if (e?.kind === 'network' || e?.kind === 'auth') {
@@ -579,7 +581,7 @@ export async function handleMessage(
         const session = await client.getSession(token, msg.sessionId);
         await cleanupSession(token, client, session, binding);
         await sweepAndStoreReport(
-          client, token, msg.sessionId, settings,
+          client, token, msg.sessionId, settings, binding?.windowId ?? null,
         );
         return { ok: true, data: session };
       }

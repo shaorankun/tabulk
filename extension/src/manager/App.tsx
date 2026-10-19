@@ -36,7 +36,7 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [maintenanceReport, setMaintenanceReport] = useState<MaintenanceReport | null>(null);
+  const [maintenanceBySession, setMaintenanceBySession] = useState<Record<string, MaintenanceReport>>({});
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
@@ -105,8 +105,10 @@ export function App() {
     const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
       void refreshState();
       if (changes.sessionTouchedAt) setSessionTick((n) => n + 1);
-      if (changes.maintenanceReport) {
-        setMaintenanceReport((changes.maintenanceReport.newValue as MaintenanceReport) ?? null);
+      if (changes.maintenanceBySession) {
+        setMaintenanceBySession(
+          (changes.maintenanceBySession.newValue as Record<string, MaintenanceReport>) ?? {},
+        );
       }
       const nextHistory = changes.clientHistory?.newValue as
         | { entries?: { id: string; kind?: string }[]; cursor?: number }
@@ -126,12 +128,13 @@ export function App() {
     return () => chrome.storage.onChanged.removeListener(listener);
   }, [refreshState, t]);
 
-  // The report is written by the background, so unlike the session it has no message to
-  // answer with - seed it from storage once, then the listener above keeps it current.
+  // The reports are written by the background, so unlike the session they have no message to
+  // answer with - seed them from storage once, then the listener above keeps them current.
   useEffect(() => {
-    void chrome.storage.local.get('maintenanceReport').then((stored) => {
-      const report = stored.maintenanceReport as MaintenanceReport | undefined;
-      if (report) setMaintenanceReport(report);
+    void chrome.storage.local.get('maintenanceBySession').then((stored) => {
+      setMaintenanceBySession(
+        (stored.maintenanceBySession as Record<string, MaintenanceReport>) ?? {},
+      );
     });
   }, []);
 
@@ -232,6 +235,7 @@ export function App() {
   const liveBinding = state.bindings.find((b) => b.windowId === state.currentWindowId);
   const liveSessionId = liveBinding?.sessionId ?? null;
   const activeMeta = state.sessions.find((s) => s.id === activeId);
+  const maintenanceReport = activeId ? maintenanceBySession[activeId] ?? null : null;
 
   // Derived here, not in the click handler: state holds only which session is pending, so a
   // language change re-derives the strings while the dialog is open instead of leaving the

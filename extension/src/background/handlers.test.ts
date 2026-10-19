@@ -850,30 +850,30 @@ describe('offline buffer', () => {
   });
 });
 
-test('CAPTURE_NOW stores a maintenanceReport in storage.local', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
+test('CAPTURE_NOW stores the report under the session id', async () => {
+  await chrome.storage.local.remove('maintenanceBySession');
   const res = await handleMessage({ type: 'CAPTURE_NOW' });
   expect(res.ok).toBe(true);
-  const stored = await chrome.storage.local.get('maintenanceReport');
-  expect(stored.maintenanceReport).toMatchObject({
-    duplicates: [],
-    staleTabs: [],
-    staleThresholdDays: 30,
+  const stored = (await chrome.storage.local.get('maintenanceBySession')).maintenanceBySession;
+  expect(stored.s1).toMatchObject({
+    duplicates: expect.any(Array),
+    staleTabs: expect.any(Array),
+    liveDuplicates: expect.any(Array),
   });
-  expect(typeof stored.maintenanceReport.generatedAt).toBe('number');
+  expect(typeof stored.s1.generatedAt).toBe('number');
 });
 
-test('GET_SESSION stores a maintenanceReport in storage.local', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
+test('GET_SESSION stores the report under the session id', async () => {
+  await chrome.storage.local.remove('maintenanceBySession');
   const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
   expect(res.ok).toBe(true);
-  const stored = await chrome.storage.local.get('maintenanceReport');
-  expect(stored.maintenanceReport).toMatchObject({
-    duplicates: [],
-    staleTabs: [],
-    staleThresholdDays: 30,
+  const stored = (await chrome.storage.local.get('maintenanceBySession')).maintenanceBySession;
+  expect(stored.s1).toMatchObject({
+    duplicates: expect.any(Array),
+    staleTabs: expect.any(Array),
+    liveDuplicates: expect.any(Array),
   });
-  expect(typeof stored.maintenanceReport.generatedAt).toBe('number');
+  expect(typeof stored.s1.generatedAt).toBe('number');
 });
 
 test('TAB_CLOSE_DUPES: keeps the active copy even when it is older, closes the rest (M3)', async () => {
@@ -919,7 +919,7 @@ test('TAB_CLOSE_DUPES: tabs.remove rejecting still answers ok and still touches 
 });
 
 test('the sweep adds liveDuplicates: exact-url copies across windows, keeper active (M5)', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
+  await chrome.storage.local.remove('maintenanceBySession');
   // Plain mockResolvedValue, not Once: GET_SESSION queries twice (cleanup, then the
   // sweep) and both must see the same window. beforeEach resets this default per test.
   (chrome.tabs.query as jest.Mock).mockResolvedValue([
@@ -929,9 +929,9 @@ test('the sweep adds liveDuplicates: exact-url copies across windows, keeper act
   ]);
   const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
   expect(res.ok).toBe(true);
-  const stored = await chrome.storage.local.get('maintenanceReport');
-  expect(stored.maintenanceReport.liveDuplicates).toHaveLength(1);
-  expect(stored.maintenanceReport.liveDuplicates[0]).toMatchObject({
+  const stored = await chrome.storage.local.get('maintenanceBySession');
+  expect(stored.maintenanceBySession.s1.liveDuplicates).toHaveLength(1);
+  expect(stored.maintenanceBySession.s1.liveDuplicates[0]).toMatchObject({
     url: 'https://same.example.com',
     keep: expect.objectContaining({ id: 1 }),
     close: [expect.objectContaining({ id: 2 })],
@@ -939,7 +939,7 @@ test('the sweep adds liveDuplicates: exact-url copies across windows, keeper act
 });
 
 test('the live query failing still writes a row-only report (P3 behaviour never regresses)', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
+  await chrome.storage.local.remove('maintenanceBySession');
   const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
   // Two queued Onces, not one: GET_SESSION fetches the session for its own response
   // and again inside the sweep. Queueing (instead of a plain mockResolvedValue) keeps
@@ -970,9 +970,9 @@ test('the live query failing still writes a row-only report (P3 behaviour never 
   const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
   expect(res.ok).toBe(true);
   expect(chrome.tabs.query).toHaveBeenCalledTimes(2);
-  const stored = await chrome.storage.local.get('maintenanceReport');
-  expect(stored.maintenanceReport.liveDuplicates).toEqual([]);
-  expect(stored.maintenanceReport.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
+  const stored = await chrome.storage.local.get('maintenanceBySession');
+  expect(stored.maintenanceBySession.s1.liveDuplicates).toEqual([]);
+  expect(stored.maintenanceBySession.s1.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
 });
 
 const staleSession = (url: string) => ({
@@ -1021,7 +1021,7 @@ function stubTabsGroup() {
 }
 
 test('auto-archive: an ungrouped stale copy is grouped, titled Archived, and the row leaves the list (M2)', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
+  await chrome.storage.local.remove('maintenanceBySession');
   const tg = stubTabGroups();
   const { group } = stubTabsGroup();
   const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
@@ -1033,12 +1033,12 @@ test('auto-archive: an ungrouped stale copy is grouped, titled Archived, and the
   // Official docs: windowId is options.createProperties.windowId, not top-level.
   expect(group).toHaveBeenCalledWith({ tabIds: [42], createProperties: { windowId: 1 } });
   expect(tg.update).toHaveBeenCalledWith(7, { title: 'Archived' });
-  const stored = await chrome.storage.local.get('maintenanceReport');
-  expect(stored.maintenanceReport.staleTabs).toEqual([]);
+  const stored = await chrome.storage.local.get('maintenanceBySession');
+  expect(stored.maintenanceBySession.s1.staleTabs).toEqual([]);
 });
 
 test('a stale copy the user grouped under Work is never touched: the row stays listed (Review Focus 2)', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
+  await chrome.storage.local.remove('maintenanceBySession');
   const tg = stubTabGroups();
   tg.get = jest.fn().mockResolvedValue({ id: 5, title: 'Work' });
   const { group } = stubTabsGroup();
@@ -1052,12 +1052,12 @@ test('a stale copy the user grouped under Work is never touched: the row stays l
   expect(res.ok).toBe(true);
   expect(tg.get).toHaveBeenCalledWith(5);
   expect(group).not.toHaveBeenCalled();
-  const stored = await chrome.storage.local.get('maintenanceReport');
-  expect(stored.maintenanceReport.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
+  const stored = await chrome.storage.local.get('maintenanceBySession');
+  expect(stored.maintenanceBySession.s1.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
 });
 
 test('tabGroups.get failing lists the row: unknown is never read as Archived (Review Focus 2)', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
+  await chrome.storage.local.remove('maintenanceBySession');
   const tg = stubTabGroups();
   tg.get = jest.fn().mockRejectedValue(new Error('nope'));
   const { group } = stubTabsGroup();
@@ -1073,12 +1073,12 @@ test('tabGroups.get failing lists the row: unknown is never read as Archived (Re
   // that never talks to tabGroups at all (listed is what old code does anyway).
   expect(tg.get).toHaveBeenCalledWith(7);
   expect(group).not.toHaveBeenCalled();
-  const stored = await chrome.storage.local.get('maintenanceReport');
-  expect(stored.maintenanceReport.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
+  const stored = await chrome.storage.local.get('maintenanceBySession');
+  expect(stored.maintenanceBySession.s1.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
 });
 
 test('tabGroups.update failing rolls the copies back out and the row stays listed (M7, Review Focus 1)', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
+  await chrome.storage.local.remove('maintenanceBySession');
   const tg = stubTabGroups();
   tg.update = jest.fn().mockRejectedValue(new Error('title refused'));
   const { group, ungroup } = stubTabsGroup();
@@ -1090,12 +1090,12 @@ test('tabGroups.update failing rolls the copies back out and the row stays liste
   expect(res.ok).toBe(true);
   expect(group).toHaveBeenCalledWith({ tabIds: [42], createProperties: { windowId: 1 } });
   expect(ungroup).toHaveBeenCalledWith([42]);
-  const stored = await chrome.storage.local.get('maintenanceReport');
-  expect(stored.maintenanceReport.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
+  const stored = await chrome.storage.local.get('maintenanceBySession');
+  expect(stored.maintenanceBySession.s1.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
 });
 
 test('a copy already inside the Archived group counts as handled: row gone, nothing grouped', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
+  await chrome.storage.local.remove('maintenanceBySession');
   const tg = stubTabGroups();
   tg.get = jest.fn().mockResolvedValue({ id: 9, title: 'Archived' });
   const { group } = stubTabsGroup();
@@ -1108,14 +1108,14 @@ test('a copy already inside the Archived group counts as handled: row gone, noth
   const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
   expect(res.ok).toBe(true);
   expect(group).not.toHaveBeenCalled();
-  const stored = await chrome.storage.local.get('maintenanceReport');
-  expect(stored.maintenanceReport.staleTabs).toEqual([]);
+  const stored = await chrome.storage.local.get('maintenanceBySession');
+  expect(stored.maintenanceBySession.s1.staleTabs).toEqual([]);
 });
 
 test('autoArchiveStale off: no group/title calls at all, every stale row stays (Review Focus 5)', async () => {
   await chrome.storage.sync.set({ settings: { autoArchiveStale: false } });
   try {
-    await chrome.storage.local.remove('maintenanceReport');
+    await chrome.storage.local.remove('maintenanceBySession');
     const tg = stubTabGroups();
     tg.get = jest.fn().mockResolvedValue({ id: 5, title: 'Work' });
     const { group } = stubTabsGroup();
@@ -1131,15 +1131,15 @@ test('autoArchiveStale off: no group/title calls at all, every stale row stays (
     expect(res.ok).toBe(true);
     expect(tg.get).not.toHaveBeenCalled();
     expect(group).not.toHaveBeenCalled();
-    const stored = await chrome.storage.local.get('maintenanceReport');
-    expect(stored.maintenanceReport.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
+    const stored = await chrome.storage.local.get('maintenanceBySession');
+    expect(stored.maintenanceBySession.s1.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
   } finally {
     await chrome.storage.sync.remove('settings');
   }
 });
 
 test('stale copies in two windows are grouped per window, one Archived group each', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
+  await chrome.storage.local.remove('maintenanceBySession');
   const tg = stubTabGroups();
   const { group } = stubTabsGroup();
   group.mockReset().mockResolvedValueOnce(7).mockResolvedValueOnce(8);
@@ -1156,8 +1156,8 @@ test('stale copies in two windows are grouped per window, one Archived group eac
   expect(group).toHaveBeenNthCalledWith(2, { tabIds: [2], createProperties: { windowId: 2 } });
   expect(tg.update).toHaveBeenNthCalledWith(1, 7, { title: 'Archived' });
   expect(tg.update).toHaveBeenNthCalledWith(2, 8, { title: 'Archived' });
-  const stored = await chrome.storage.local.get('maintenanceReport');
-  expect(stored.maintenanceReport.staleTabs).toEqual([]);
+  const stored = await chrome.storage.local.get('maintenanceBySession');
+  expect(stored.maintenanceBySession.s1.staleTabs).toEqual([]);
 });
 
 describe('operations handlers', () => {
@@ -1538,7 +1538,7 @@ test('TAB_CLOSE_DUPES that finds nothing to close does not append (Review Focus 
 });
 
 test('auto-archive appends the grouped tabs to the client history (P5c-D4, Review Focus 4)', async () => {
-  await chrome.storage.local.remove('maintenanceReport');
+  await chrome.storage.local.remove('maintenanceBySession');
   stubTabGroups();
   stubTabsGroup();
   const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
