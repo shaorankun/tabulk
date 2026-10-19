@@ -43,6 +43,7 @@ jest.mock('../shared/apiClient', () => ({
     search: jest.fn().mockResolvedValue([
       { id: 't1', title: 'GitHub', url: 'https://github.com', sessionId: 's1', sessionName: 'S1' },
     ]),
+    createSession: jest.fn().mockResolvedValue({ id: 'new1', name: 'Strays' }),
     renameSession: jest.fn().mockResolvedValue({ id: 's1', name: 'S1 rename', updatedAt: 0 }),
     createGroup: jest.fn().mockResolvedValue({ id: 'gx' }),
     renameGroup: jest.fn().mockResolvedValue(undefined),
@@ -1754,4 +1755,96 @@ test('CLIENT_UNDO reopens in the current window when the recorded windowId is de
   expect(res).toEqual({ ok: true, data: { kind: 'close-to-save' } });
   expect(chrome.tabs.create).toHaveBeenNthCalledWith(1, { windowId: 1, url: 'https://x.com' });
   expect(chrome.tabs.create).toHaveBeenNthCalledWith(2, { url: 'https://x.com' });
+});
+
+describe('LOAD_SESSION', () => {
+  const target = {
+    id: 's2', name: 'Target', updatedAt: 0,
+    groups: [{ id: 'g', name: 'G', tabs: [{ id: 'a', title: 'A', url: 'https://a.com' }] }],
+  };
+
+  beforeEach(() => {
+    (chrome.tabs.create as jest.Mock).mockResolvedValue({ id: 100 } as any);
+  });
+
+  test('captures the outgoing session before closing anything', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    (client.getSession as jest.Mock).mockResolvedValue(target);
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 1, url: 'https://old.com' },
+    ]);
+    (chrome.tabs.remove as jest.Mock).mockClear();
+    await handleMessage({ type: 'LOAD_SESSION', sessionId: 's2', strays: 'discard' }, 1);
+    const syncOrder = (client.syncMerge as jest.Mock).mock.invocationCallOrder[0];
+    const closeOrder = (chrome.tabs.remove as jest.Mock).mock.invocationCallOrder[0];
+    expect(syncOrder).toBeLessThan(closeOrder);
+    expect(chrome.tabs.remove).toHaveBeenCalledWith([1]);
+  });
+
+  test('aborts with no tab change when the final capture fails', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    (client.getSession as jest.Mock).mockResolvedValue(target);
+    (client.syncMerge as jest.Mock).mockRejectedValueOnce({ kind: 'http' });
+    (chrome.tabs.remove as jest.Mock).mockClear();
+    const res = await handleMessage({ type: 'LOAD_SESSION', sessionId: 's2', strays: 'discard' }, 1);
+    expect(res).toEqual({ ok: false, error: 'load-capture-failed' });
+    expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  });
+
+  test('saves strays as a new session, then loads the target', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    (client.getSession as jest.Mock).mockResolvedValue(target);
+    (chrome.tabs.query as jest.Mock)
+      .mockResolvedValueOnce([{ id: 2, url: 'https://stray.com' }])
+      .mockResolvedValue([{ id: 9, url: 'https://a.com' }]);
+    const { getBindings } = jest.requireMock('../shared/storage');
+    getBindings.mockResolvedValue([]);
+    (client.createSession as jest.Mock).mockResolvedValueOnce({ id: 'new1', name: 'Strays' });
+    const res = await handleMessage({ type: 'LOAD_SESSION', sessionId: 's2', strays: 'new' }, 1);
+    expect(client.createSession).toHaveBeenCalled();
+    expect(client.syncMerge).toHaveBeenCalledWith('tok', 'new1', expect.any(Array));
+    expect((res as any).data.savedSessionId).toBe('new1');
+    const stored = (await chrome.storage.local.get('windowBindings')).windowBindings;
+    expect(stored.at(-1)).toMatchObject({ windowId: 1, sessionId: 's2' });
+  });
+
+  test('merge keeps the strays open and does not close them', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    (client.getSession as jest.Mock).mockResolvedValue(target);
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 2, url: 'https://stray.com' },
+    ]);
+    (chrome.tabs.remove as jest.Mock).mockClear();
+    await handleMessage({ type: 'LOAD_SESSION', sessionId: 's2', strays: 'merge' }, 1);
+    expect(client.syncMerge).toHaveBeenCalledWith('tok', 's2', expect.any(Array));
+    expect(chrome.tabs.remove).not.toHaveBeenCalledWith([2]);
+  });
+
+  test('a session loaded elsewhere is focused instead of loaded twice', async () => {
+    const { getBindings } = jest.requireMock('../shared/storage');
+    getBindings.mockResolvedValueOnce([
+      { windowId: 7, sessionId: 's2', dirty: false, lastSyncAt: null },
+    ]);
+    (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 7 });
+    (chrome.tabs.remove as jest.Mock).mockClear();
+    const res = await handleMessage({ type: 'LOAD_SESSION', sessionId: 's2', strays: 'discard' }, 1);
+    expect((res as any).data.focused).toBe(true);
+    expect(chrome.windows.update).toHaveBeenCalledWith(7, { focused: true });
+    expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  });
+
+  test('loading the already-bound session is a no-op', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    (client.getSession as jest.Mock).mockResolvedValue({
+      id: 's1', name: 'S', updatedAt: 0, groups: [],
+    });
+    const { getBindings } = jest.requireMock('../shared/storage');
+    getBindings.mockResolvedValue([
+      { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+    ]);
+    (chrome.tabs.remove as jest.Mock).mockClear();
+    const res = await handleMessage({ type: 'LOAD_SESSION', sessionId: 's1', strays: 'discard' }, 1);
+    expect(res).toMatchObject({ ok: true, data: { closed: 0, opened: 0, reused: 0 } });
+    expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  });
 });

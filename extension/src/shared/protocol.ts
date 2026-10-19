@@ -41,6 +41,7 @@ export type UiToSw =
   | { type: 'CLIENT_HISTORY_STEP'; direction: 'undo' | 'redo' }
   | { type: 'FOCUS_WINDOW'; windowId: number }
   | { type: 'LOAD_PREVIEW'; sessionId: string }
+  | { type: 'LOAD_SESSION'; sessionId: string; strays: 'new' | 'merge' | 'discard' }
   | { type: 'OPEN_MANAGER' };
 
 /** What loading `sessionId` into the sender window would do (W3). */

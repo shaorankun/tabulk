@@ -27,6 +27,7 @@ import type {
   CapturedTab,
   Settings,
   ClientHistoryEntry,
+  RestoreCursor,
   TabIdentity,
   WindowBinding,
 } from '../shared/types';
@@ -204,6 +205,36 @@ async function captureIntoSession(
     }
     throw e;
   }
+}
+
+/** Merges already-captured tabs into a session; a network failure queues them (W3). */
+async function syncTabsInto(
+  token: string,
+  client: ApiClient,
+  sessionId: string,
+  tabs: CapturedTab[],
+): Promise<void> {
+  const session = await client.getSession(token, sessionId);
+  const existing = session.groups.flatMap((g) =>
+    g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl, groupName: g.name })),
+  );
+  const { toAdd, toRefresh, toMove } = mergeTabs(existing, tabs);
+  try {
+    await client.syncMerge(token, sessionId, [...toAdd, ...toRefresh, ...toMove]);
+  } catch (e: any) {
+    if (e?.kind === 'network') {
+      await pushBuffer({ sessionId, tabs: [...toAdd, ...toRefresh, ...toMove], queuedAt: Date.now() });
+      return;
+    }
+    throw e; // auth and http abort the load, nothing has been closed yet
+  }
+}
+
+/** The live window tabs reduced to what `planLoad` needs. */
+function tabPlanInput(tabs: chrome.tabs.Tab[]): { id: number; url?: string }[] {
+  return tabs
+    .filter((t) => typeof t.id === 'number')
+    .map((t) => ({ id: t.id as number, url: t.url }));
 }
 
 /** Appends one reversible Chrome-only mutation to the session client history (P5d-D1). */
@@ -490,6 +521,138 @@ export async function handleMessage(
             alreadyLoaded: false,
             ...(loadedInWindowId !== undefined ? { loadedInWindowId } : {}),
           } satisfies LoadPreview,
+        };
+      }
+      case 'LOAD_SESSION': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const windowId = senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
+        const session = await client.getSession(token, msg.sessionId);
+        let bindings = await getBindings();
+        const other = bindings.find(
+          (b) => b.sessionId === msg.sessionId && b.windowId !== windowId,
+        );
+        if (other) {
+          if (await chrome.windows.get(other.windowId).catch(() => null)) {
+            await chrome.windows.update(other.windowId, { focused: true });
+            return { ok: true, data: { closed: 0, opened: 0, reused: 0, focused: true } };
+          }
+          await setBindings(bindings.filter((b) => b.windowId !== other.windowId));
+          bindings = await getBindings();
+        }
+        const mine = bindings.find((b) => b.windowId === windowId) ?? null;
+        if (mine?.sessionId === msg.sessionId) {
+          return { ok: true, data: { closed: 0, opened: 0, reused: 0 } };
+        }
+
+        // Capture the outgoing session before anything is closed: a failure here aborts the
+        // load with the window untouched, so no tab is lost to a half-done swap (W3).
+        if (mine?.sessionId) {
+          try {
+            const outcome = await captureIntoSession(token, client, windowId, mine.sessionId);
+            if (outcome.error) return { ok: false, error: 'load-capture-failed' };
+          } catch {
+            return { ok: false, error: 'load-capture-failed' };
+          }
+        }
+
+        let targetUrls = session.groups.flatMap((g) => g.tabs.map((t) => t.url));
+        let tabs = await chrome.tabs.query({ windowId }).catch(() => []);
+        let plan = planLoad({
+          targetUrls, windowTabs: tabPlanInput(tabs), fromBound: Boolean(mine?.sessionId),
+        });
+        let savedSessionId: string | undefined;
+
+        if (!mine?.sessionId && plan.strays.length) {
+          const strayUrls = new Set(
+            tabs.filter((t) => t.id != null && plan.strays.includes(t.id)).map((t) => t.url ?? ''),
+          );
+          const captured = (await captureWindow(chromeAdapter, windowId))
+            .filter((t) => strayUrls.has(t.url));
+          try {
+            if (msg.strays === 'new') {
+              const created = await client.createSession(
+                token, `Session ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
+              );
+              savedSessionId = created.id;
+              await syncTabsInto(token, client, created.id, captured);
+            } else if (msg.strays === 'merge') {
+              await syncTabsInto(token, client, msg.sessionId, captured);
+              targetUrls = [...new Set([...targetUrls, ...strayUrls])];
+            }
+          } catch {
+            return { ok: false, error: 'load-capture-failed' };
+          }
+          tabs = await chrome.tabs.query({ windowId }).catch(() => []);
+          plan = planLoad({
+            targetUrls, windowTabs: tabPlanInput(tabs), fromBound: Boolean(mine?.sessionId),
+          });
+        }
+
+        if (plan.close.length) {
+          try {
+            await chrome.tabs.remove(plan.close);
+          } catch {
+            // best effort: a tab that will not close is captured into the target next time
+          }
+        }
+
+        const keptUrls = tabs
+          .filter((t) => t.id != null && plan.keep.includes(t.id))
+          .map((t) => t.url ?? '')
+          .filter(isHttpUrl);
+        const binding: WindowBinding = {
+          windowId,
+          sessionId: msg.sessionId,
+          dirty: false,
+          lastSyncAt: null,
+          observedUrls: keptUrls,
+        };
+        // Rebind before opening: if the worker dies mid-open, the outgoing session is already safe
+        // and the target's unopened urls are not observed, so cleanup can never delete them (W5).
+        const fresh = await getBindings();
+        await setBindings([
+          ...fresh.filter((b) => b.windowId !== windowId && b.sessionId !== msg.sessionId),
+          binding,
+        ]);
+        await setSessionClosedSince(msg.sessionId, {});
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+
+        const groups = planRestore(session, keptUrls, 'missing');
+        let opened = 0;
+        if (groups.length) {
+          const cursor: RestoreCursor = {
+            sessionId: msg.sessionId,
+            style: settings.restoreStyle,
+            windowId,
+            groups,
+            tabCursor: 0,
+            total: groups.reduce((n, g) => n + g.urls.length, 0),
+            status: 'running',
+          };
+          const final = await executeRestore(restorationAdapter, cursor, {
+            shouldCancel: async () => (await getRestoreCursor())?.status === 'cancelled',
+            onProgress: (c) => void setRestoreCursor(c),
+          });
+          if (final.status === 'done') await setRestoreCursor(null);
+          opened = final.tabCursor;
+        }
+
+        const after = await chrome.tabs.query({ windowId }).catch(() => []);
+        const observed = observeWindow({
+          previous: keptUrls,
+          windowUrls: after.map((t) => t.url ?? '').filter(isHttpUrl),
+          closedSince: {},
+        }).observed;
+        await setBindings([
+          ...(await getBindings()).filter((b) => b.windowId !== windowId),
+          { ...binding, observedUrls: observed },
+        ]);
+        return {
+          ok: true,
+          data: { closed: plan.close.length, opened, reused: plan.keep.length, savedSessionId },
         };
       }
       case 'BIND_SESSION': {
