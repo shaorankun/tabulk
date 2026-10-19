@@ -351,3 +351,10 @@ Deferred from this round, recorded here because the round's rule was no locking 
 | N2 | **A dedicated `--keep` token** (light `#2f6bb0`, dark `#7cb0ea`), deliberately not a reuse of `--swatch-blue` | The two happen to share a value, but the swatch palette is the nine `chrome.tabGroups` stand-ins and may be retinted; a status colour should not move with it. A 6px dot is a graphical object, so 3:1 applies (measured 5.22:1 and 8.28:1 on `--bg`) |
 | N3 | **`open` outranks `keep`** - the `keep` colour is applied only once the tab is closed | The dot's job is "is this tab open right now"; the keep flag is already shown by the keep button's pressed state, so an open kept tab keeps the live colour |
 
+## O - Topbar shortcut and toast legibility (2026-10-19)
+
+| ID | Decision | Reason |
+|---|---|---|
+| O1 | **The Ctrl/Cmd+K badge is aligned to the search input row** - `align-self: flex-start` plus a `calc(var(--grid) / 2)` top margin, not the topbar's `align-items: center` | Since P4 the `.search` block is two rows tall (input + scope/time controls), so centring the badge on the block put it halfway between the input and the 24h/7d filter and it read as part of the filter. Measured in Chromium: badge centre 38 vs input centre 21.5 before, 21.25 after; pinned by `e2e/legibility.spec.ts` (centres within 2px) |
+| O2 | **The toast text follows the theme (`var(--bg)`), and the dark theme gives `.toast-action` its own `#b0430b`** | The toast is an inverted surface: its background is `--ink`, which flips to near-white in dark mode, so the hardcoded `#fff` painted white on white (measured 1.26:1). `--bg` is the inverse of `--ink` in both themes (17.0:1 light, 14.0:1 dark). The Undo label's `--accent` is only 2.27:1 on the light dark-theme toast, so it takes the darker orange (4.60:1). Pinned by the `styles.test.ts` sheet guard (both themes, plus the action) and the real computed pair in `e2e/legibility.spec.ts` |
+
