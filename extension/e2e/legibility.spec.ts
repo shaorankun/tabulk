@@ -248,6 +248,26 @@ test('the popup fits 320px, and every text colour clears WCAG AA', async () => {
       `the group name (${sizes.group}px) must be larger than the tab title (${sizes.tab}px)`,
     ).toBeGreaterThan(sizes.tab);
 
+    // The shortcut badge must sit on the search *input* row. `.search` has been two rows tall
+    // since P4 added the scope/time controls under the input, and the badge - vertically centred
+    // on the whole block - read as if it belonged to the 24h/7d filter instead of the input.
+    // jsdom lays nothing out, so this is measured in the browser: compare both centres.
+    const shortcut = await manager.evaluate(() => {
+      const kbd = document.querySelector('.topbar .kbd')!.getBoundingClientRect();
+      const input = document.querySelector('.topbar .search input')!.getBoundingClientRect();
+      const round = (n: number) => Math.round(n * 10) / 10;
+      return {
+        kbdCentre: round(kbd.top + kbd.height / 2),
+        inputCentre: round(input.top + input.height / 2),
+        kbdHeight: round(kbd.height),
+        inputHeight: round(input.height),
+      };
+    });
+    expect(
+      Math.abs(shortcut.kbdCentre - shortcut.inputCentre),
+      `the Ctrl/Cmd+K badge must align with the search input, not the two-row search block: ${JSON.stringify(shortcut)}`,
+    ).toBeLessThanOrEqual(2);
+
     // --- 2b. the kept-tab dot -------------------------------------------------------------
     // The dot is a 6px graphical object with no text, so neither sweep above looks at it and
     // jsdom resolves no colour at all. Mark tab b as kept (it is closed here - no Chrome tab has
@@ -315,6 +335,19 @@ test('the popup fits 320px, and every text colour clears WCAG AA', async () => {
       hoveredDark.bg,
       `hover must be visible in dark too: the button keeps ${hoveredDark.bg} on hover`,
     ).not.toBe(darkResting.bg);
+
+    // --- 5. the toast in dark mode ---------------------------------------------------------
+    // The toast background is --ink, which flips to near-white in dark mode, while the text was
+    // a hardcoded #fff - white on white. Trigger the real toast (the topbar Sync button) and read
+    // the resolved pair. The sheet guard in styles.test.ts covers both themes; this proves the
+    // cascade on the built extension.
+    await manager.locator('.topbar button.primary').click();
+    await manager.waitForSelector('.toast-text', { timeout: 30_000 });
+    const toastDark = await manager.evaluate(contrastOf, '.toast-text');
+    expect(
+      toastDark.ratio,
+      `the toast text must be readable on the dark-theme toast: ${JSON.stringify(toastDark)}`,
+    ).toBeGreaterThanOrEqual(4.5);
 
     // Light and dark are two token sets, so a fix in one is not a fix in the other - and both
     // surfaces have to actually be swept for this to mean anything.

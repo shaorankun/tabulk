@@ -203,3 +203,46 @@ test('the kept-tab dot uses a --keep token that clears 3:1 in both themes', () =
   });
   expect(tooLow).toEqual([]);
 });
+
+/* The toast, same family again - and the one that shipped broken.
+ *
+ * Its background is --ink, which is near-black in the light theme and near-white in the dark one,
+ * while the text was a hardcoded #fff: the toast was white-on-white in dark mode (1.22:1). The text
+ * has to follow the same token flip (--bg is the inverse of --ink in both themes), and the Undo
+ * action cannot keep --accent in dark because the dark accent is 2.27:1 on the light surface - it
+ * needs its own darker value. jsdom resolves none of this, so the sheet is measured directly.
+ */
+test('the toast text and its Undo action clear 4.5:1 in both themes', () => {
+  expect(declaration('.toast', 'background')).toBe('var(--ink)');
+  expect(declaration('.toast', 'color')).toBe('var(--bg)');
+  // Without this the light branch below would measure --accent against itself rather than the
+  // rule that actually paints the label, which is the no-op-guard trap this file warns about.
+  expect(declaration('.toast-action', 'color')).toBe('var(--accent)');
+
+  const problems = THEMES.flatMap((theme) => {
+    const tokens = customProps(theme.tokens);
+    const surface = tokens['--ink'];
+    const text = tokens['--bg'];
+    if (!surface || !text || !tokens['--bg']) {
+      return [`the toast surface/text tokens are missing in the ${theme.name} theme`];
+    }
+    const out: string[] = [];
+    const body = contrast(surface, text);
+    if (body < 4.5) out.push(`toast text is ${body.toFixed(2)}:1 in the ${theme.name} theme`);
+
+    // Light keeps --accent on the near-black surface; dark overrides it because --accent there
+    // is a light orange. Reading the override by selector is what keeps a deleted rule from
+    // silently falling back to the light value.
+    const action =
+      theme.name === 'light'
+        ? tokens['--accent']
+        : declaration('html[data-theme="dark"] .toast-action', 'color');
+    if (!action) out.push(`the toast action has no colour in the ${theme.name} theme`);
+    else {
+      const r = contrast(action, surface);
+      if (r < 4.5) out.push(`toast action is ${r.toFixed(2)}:1 in the ${theme.name} theme`);
+    }
+    return out;
+  });
+  expect(problems).toEqual([]);
+});

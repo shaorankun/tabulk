@@ -69,6 +69,10 @@ html[data-theme="dark"] {
 }
 
 html[data-theme="dark"] .toast--error { border-left-color: #f87171; }
+/* The Undo label is --accent on the light dark-theme toast, which is only 2.27:1. The darker
+   orange (the light theme's primary hover) clears 4.60:1 on #e7e5e4. Light keeps --accent: 4.93:1
+   on the near-black toast. */
+html[data-theme="dark"] .toast-action { color: #b0430b; }
 html[data-theme="dark"] button:hover { border-color: #44403c; }
 html[data-theme="dark"] button.primary:hover { background: #fb8b52; border-color: #fb8b52; }
 html[data-theme="dark"] .chip--live { border-color: #6b3a24; }
@@ -120,7 +124,11 @@ body {
   min-width: 200px;
   max-width: 320px;
   background: var(--ink);
-  color: #fff;
+  /* The toast is an inverted surface, and --ink flips with the theme (near-black in light,
+     near-white in dark). A hardcoded #fff therefore painted white on white in dark mode -
+     measured 1.26:1. --bg is the inverse of --ink in both themes, so the pair stays inverted:
+     17.0:1 light and 14.0:1 dark. */
+  color: var(--bg);
   font-size: 12.5px;
   padding: calc(var(--grid) * 1.25) calc(var(--grid) * 2);
   border-radius: calc(var(--radius-ctl) + 2px);
@@ -276,6 +284,15 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   border-radius: 3px;
   padding: 1px 4px;
   background: var(--bg);
+}
+/* The badge belongs to the input row, not to the whole .search block. Since P4 that block is two
+   rows tall (input + scope/time controls), so the topbar's align-items: center put the badge
+   halfway between them and it read as an adornment of the 24h/7d filter. Flex-start plus half a
+   grid step centres it on the 27px input: measured 21.25 against the input's 21.5 in
+   e2e/legibility.spec.ts, which is the pin. */
+.topbar .kbd {
+  align-self: flex-start;
+  margin-top: calc(var(--grid) / 2);
 }
 
 /* Chrome group color swatch */
