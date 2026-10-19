@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { StatePayload } from '../shared/protocol';
+import type { LoadPreview, StatePayload } from '../shared/protocol';
 import type { BackendSession } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { createSession, send } from './service';
@@ -15,6 +15,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { HelpPanel } from './HelpPanel';
 import { MaintenancePanel } from './MaintenancePanel';
 import { HistoryPanel } from './HistoryPanel';
+import { LoadDialog, type StrayChoice } from './LoadDialog';
 import type { MaintenanceReport } from '../shared/engine/maintenance';
 import { LoadingSkeleton } from './states/LoadingSkeleton';
 import { EmptyState } from './states/EmptyState';
@@ -40,10 +41,17 @@ export function App() {
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [loadPreview, setLoadPreview] = useState<{ sessionId: string; preview: LoadPreview } | null>(
+    null,
+  );
   const [reveal, setReveal] = useState<{ tabId: string; at: number } | null>(null);
   const [railOpen, setRailOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Set once the user picks a session by hand, so the auto-select below stops overriding them.
+  const userPicked = useRef(false);
+  // A reveal armed by a dormant search hit (W17): it runs only after the load succeeds.
+  const pendingReveal = useRef<{ tabId: string; sessionId: string } | null>(null);
   const { t } = useI18n();
 
   useTheme(state?.settings.theme ?? 'system');
@@ -93,7 +101,15 @@ export function App() {
     if (res.ok && res.data) {
       const s = res.data as StatePayload;
       setState(s);
-      setActiveId((cur) => cur ?? s.sessions[0]?.id ?? null);
+      setActiveId((cur) => {
+        // The window's binding is the default selection (W10/W15). A manual pick wins, so a
+        // user browsing a dormant session is not snapped back on every storage event.
+        if (!userPicked.current) {
+          const bound = s.bindings.find((b) => b.windowId === s.currentWindowId)?.sessionId;
+          if (bound && s.sessions.some((x) => x.id === bound)) return bound;
+        }
+        return cur ?? s.sessions[0]?.id ?? null;
+      });
     }
   }, []);
 
@@ -104,6 +120,9 @@ export function App() {
   useEffect(() => {
     const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
       void refreshState();
+      // The binding describes which session is live here; a change re-selects it (above) and
+      // re-fetches the detail, because the same session id now means a different workspace.
+      if (changes.windowBindings) setSessionTick((n) => n + 1);
       if (changes.sessionTouchedAt) setSessionTick((n) => n + 1);
       if (changes.maintenanceBySession) {
         setMaintenanceBySession(
@@ -190,13 +209,17 @@ export function App() {
                 newSession: () => {
                   void createSession(t('manager.newSessionName')).then((id) => {
                     if (id) {
+                      userPicked.current = true;
                       setActiveId(id);
                       void refreshState();
                     }
                   });
                 },
                 deleteActiveSession: () => activeId && setDeleteConfirmId(activeId),
-                switchSession: (id) => setActiveId(id),
+                switchSession: (id) => {
+                  userPicked.current = true;
+                  setActiveId(id);
+                },
                 setTheme: (theme) => void send({ type: 'SET_SETTING', key: 'theme', value: theme }),
                 openSettings: () => setSettingsOpen(true),
                 openHelp: () => setHelpOpen(true),
@@ -226,6 +249,7 @@ export function App() {
     return (
       <EmptyState
         onCreated={(id) => {
+          userPicked.current = true;
           setActiveId(id);
           void refreshState();
         }}
@@ -236,6 +260,70 @@ export function App() {
   const liveSessionId = liveBinding?.sessionId ?? null;
   const activeMeta = state.sessions.find((s) => s.id === activeId);
   const maintenanceReport = activeId ? maintenanceBySession[activeId] ?? null : null;
+
+  const beginLoad = (sessionId: string) => {
+    void send({ type: 'LOAD_PREVIEW', sessionId })
+      .then((res) => {
+        if (!res.ok) {
+          setLoadPreview(null);
+          toast(errorMessage(res.error, t), 'error');
+          return;
+        }
+        const preview = res.data as LoadPreview | undefined;
+        // Already live here: loading again is a no-op, so no dialog.
+        if (!preview || preview.alreadyLoaded) return;
+        setLoadPreview({ sessionId, preview });
+      })
+      .catch((e) => toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error'));
+  };
+
+  const confirmLoad = (strays: StrayChoice) => {
+    if (!loadPreview) return;
+    const { sessionId } = loadPreview;
+    setLoadPreview(null);
+    void send({ type: 'LOAD_SESSION', sessionId, strays })
+      .then((res) => {
+        if (!res.ok) {
+          pendingReveal.current = null;
+          toast(errorMessage(res.error, t), 'error');
+          return;
+        }
+        // The binding now points at this session, so the auto-select may follow it again.
+        userPicked.current = false;
+        setActiveId(sessionId);
+        setSessionTick((n) => n + 1);
+        if (pendingReveal.current?.sessionId === sessionId) {
+          const { tabId } = pendingReveal.current;
+          pendingReveal.current = null;
+          setReveal({ tabId, at: Date.now() });
+        }
+      })
+      .catch((e) => {
+        pendingReveal.current = null;
+        toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error');
+      });
+  };
+
+  const cancelLoad = () => {
+    // W17: cancelling keeps the active session switched, but no tab is revealed.
+    pendingReveal.current = null;
+    setLoadPreview(null);
+  };
+
+  const revealHit = (tabId: string, fromSessionId: string) => {
+    // A search result can outlive its session (deleted while the dropdown was open):
+    // switching to a session that no longer exists makes GET_SESSION fail and `error`
+    // replaces the whole manager. Only act when the target is still in the list.
+    if (!state.sessions.some((s) => s.id === fromSessionId)) return;
+    if (fromSessionId !== liveSessionId) {
+      // W17: a dormant hit loads its session first; the confirm then arms the reveal.
+      pendingReveal.current = { tabId, sessionId: fromSessionId };
+      setActiveId(fromSessionId);
+      beginLoad(fromSessionId);
+      return;
+    }
+    setReveal({ tabId, at: Date.now() });
+  };
 
   // Derived here, not in the click handler: state holds only which session is pending, so a
   // language change re-derives the strings while the dialog is open instead of leaving the
@@ -297,17 +385,17 @@ export function App() {
         liveSessionId={liveSessionId}
         dirty={state.dirty}
         onSelect={(id) => {
+          userPicked.current = true;
           setActiveId(id);
           setRailOpen(false);
         }}
         onCreated={(id) => {
+          userPicked.current = true;
           setActiveId(id);
           void refreshState();
         }}
         onDelete={(id) => setDeleteConfirmId(id)}
-        onBind={(id) => {
-          void send({ type: 'BIND_SESSION', sessionId: id }).then(() => void refreshState());
-        }}
+        onLoad={beginLoad}
       />
       <main className="manager-main">
         <div className="topbar">
@@ -333,20 +421,7 @@ export function App() {
                 sessionId={activeId}
                 session={session}
                 inputRef={searchRef}
-                onReveal={(tabId, fromSessionId) => {
-                  // A search result can outlive its session (deleted while the dropdown was
-                  // open): switching to a session that no longer exists makes GET_SESSION fail
-                  // and `error` replaces the whole manager with ErrorState. Only switch when
-                  // the target session is still in the list; the reveal below then no-ops.
-                  if (
-                    fromSessionId &&
-                    fromSessionId !== activeId &&
-                    state.sessions.some((s) => s.id === fromSessionId)
-                  ) {
-                    setActiveId(fromSessionId);
-                  }
-                  setReveal({ tabId, at: Date.now() });
-                }}
+                onReveal={revealHit}
               />
             ) : null}
           </div>
@@ -482,11 +557,24 @@ export function App() {
             keepUrls={state.keepBySession[activeId ?? ''] ?? []}
             revealTabId={reveal?.tabId ?? ''}
             revealNonce={reveal?.at ?? 0}
+            live={activeId === liveSessionId}
           />
         ) : (
           <EmptyState />
         )}
       </main>
+      {loadPreview && (
+        <LoadDialog
+          preview={loadPreview.preview}
+          onConfirm={confirmLoad}
+          onCancel={cancelLoad}
+          onShowWindow={() => {
+            const windowId = loadPreview.preview.loadedInWindowId;
+            if (windowId !== undefined) void send({ type: 'FOCUS_WINDOW', windowId });
+            cancelLoad();
+          }}
+        />
+      )}
       {deleteConfirm && <ConfirmDialog spec={deleteConfirm} onCancel={() => setDeleteConfirmId(null)} />}
     </div>
   );

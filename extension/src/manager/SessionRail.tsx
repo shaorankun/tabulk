@@ -13,7 +13,7 @@ export function SessionRail({
   onSelect,
   onCreated,
   onDelete,
-  onBind,
+  onLoad,
 }: {
   /** Narrow-window drawer state. Purely a class hook - the wide layout is unaffected. */
   open?: boolean;
@@ -24,7 +24,7 @@ export function SessionRail({
   onSelect: (id: string) => void;
   onCreated: (id: string) => void;
   onDelete: (id: string) => void;
-  onBind: (id: string) => void;
+  onLoad: (id: string) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -107,13 +107,14 @@ export function SessionRail({
                   <button
                     type="button"
                     className="icon-btn"
-                    aria-label={t('manager.bindWindowAria', { name: s.name })}
-                    title={t('manager.bindWindowTitle')}
-                    onClick={() => onBind(s.id)}
+                    aria-label={t('session.load')}
+                    title={t('session.load')}
+                    onClick={() => onLoad(s.id)}
                   >
-                    <svg width="13" height="13" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
-                      <path d="M112 144l32-32M80 176l-20 20a24 24 0 0 1-34-34l40-40a24 24 0 0 1 34 0" />
-                      <path d="M176 80l20-20a24 24 0 0 1 34 34l-40 40a24 24 0 0 1-34 0" />
+                    <svg width="13" height="13" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M128 32v128" />
+                      <path d="M80 112l48 48 48-48" />
+                      <path d="M40 208h176" />
                     </svg>
                   </button>
                 )}

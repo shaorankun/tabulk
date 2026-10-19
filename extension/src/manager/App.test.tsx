@@ -450,19 +450,80 @@ test('open delete dialog, then switch language → title, message AND confirm la
   expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
 });
 
-test('switching the window binding to another session → dispatches BIND_SESSION', async () => {
-  const calls: unknown[] = [];
+test('loading a session previews it, then sends LOAD_SESSION with the chosen strays', async () => {
+  const calls: any[] = [];
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     calls.push(msg);
     if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
     else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'LOAD_PREVIEW')
+      cb?.({
+        ok: true,
+        data: { targetName: 'Research', close: 2, open: 3, strays: 0, targetEmpty: true, alreadyLoaded: false },
+      });
     else cb?.({ ok: true });
     return true;
   });
   render(<App />);
   await screen.findByText('Dev Task');
-  fireEvent.click(screen.getByRole('button', { name: /bind.*research/i }));
-  expect(calls.some((m) => (m as any)?.type === 'BIND_SESSION' && (m as any)?.sessionId === 's2')).toBe(true);
+  // s1 is live, so the only Load button belongs to s2.
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'session.load') }));
+  await screen.findByText(translate('vi', 'load.title'));
+  // The rail's Load buttons share the dialog's confirm label in this locale, so scope to the dialog.
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: translate('vi', 'load.confirm') }),
+  );
+  await waitFor(() =>
+    expect(
+      calls.some((m) => m.type === 'LOAD_SESSION' && m.sessionId === 's2' && m.strays === 'merge'),
+    ).toBe(true),
+  );
+});
+
+test('a dormant session disables Activate but still allows Keep', async () => {
+  // The base fixture has no binding, so every session is dormant.
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /backend/i, expanded: false }));
+  expect((await screen.findAllByTitle(translate('vi', 'error.sessionNotLoaded'))).length).toBeGreaterThan(0);
+  expect(screen.getByRole('button', { name: translate('vi', 'tab.keepOn') })).not.toBeDisabled();
+});
+
+test('selects the session loaded in this window when the binding changes', async () => {
+  let bound = 's1';
+  const sessionB = {
+    id: 's2',
+    name: 'Research',
+    updatedAt: 1758412800000,
+    groups: [
+      {
+        id: 'g2',
+        name: 'Reading',
+        tabs: [{ id: 'tb', title: 'Wiki', url: 'https://wiki.example.com', groupId: 'g2' }],
+      },
+    ],
+  };
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE')
+      cb?.({
+        ok: true,
+        data: {
+          ...twoSessionsState(),
+          bindings: [{ windowId: 1, sessionId: bound, dirty: false, lastSyncAt: null }],
+        },
+      });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: msg.sessionId === 's2' ? sessionB : session });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByRole('heading', { name: 'Dev Task' });
+
+  bound = 's2';
+  const listener = (gChrome.storage.onChanged as any).addListener.mock.calls[0][0];
+  await act(async () => {
+    listener({ windowBindings: { newValue: [] } });
+  });
+  expect(await screen.findByRole('heading', { name: 'Research' })).toBeInTheDocument();
 });
 
 test('no sessions yet → clicking create → SESSION_CREATE + GET_STATE again (not fire-and-forget)', async () => {
@@ -518,6 +579,13 @@ test('settings.theme=dark → html[data-theme="dark"]', async () => {
 });
 
 test('a tab whose url is in keepUrls → the toggle renders already on (aria-pressed)', async () => {
+  // Bound so the row is live: the close-and-keep affordance only exists for a loaded session.
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else cb?.({ ok: true });
+    return true;
+  });
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /backend/i, expanded: false }));
   const btn = await screen.findByRole('button', { name: /bỏ giữ lại khi đóng/i });
@@ -525,7 +593,7 @@ test('a tab whose url is in keepUrls → the toggle renders already on (aria-pre
   expect(screen.getAllByRole('button', { name: /đóng.*giữ/i })).toHaveLength(1);
 });
 
-test('clicking a cross-session search result switches the active session, then reveals the row', async () => {
+test('clicking a dormant search hit previews a load, then reveals after confirm (W17)', async () => {
   const redirect = {
     id: 'tb',
     title: 'Wiki',
@@ -545,30 +613,42 @@ test('clicking a cross-session search result switches the active session, then r
       },
     ],
   };
-  // GET_SESSION answers per requested id: s1 keeps the Dev Task header until the
-  // click really switches activeId to s2. Returning sessionB for every id would
-  // show Research from the first fetch, making the switch assertion vacuous.
-  // The header is queried as a heading because the rail's own "Research" label
-  // makes findByText('Research') ambiguous (2 matches, guaranteed).
+  const calls: any[] = [];
+  // GET_SESSION answers per requested id, so the header really switches to Research only when
+  // the reveal set activeId to s2 (returning sessionB for every id would make the pin vacuous).
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    calls.push(msg);
     if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
     else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: msg.sessionId === 's2' ? sessionB : session });
     else if (msg.type === 'SEARCH') cb?.({ ok: true, data: [redirect] });
+    else if (msg.type === 'LOAD_PREVIEW')
+      cb?.({
+        ok: true,
+        data: { targetName: 'Research', close: 0, open: 1, strays: 0, targetEmpty: false, alreadyLoaded: false },
+      });
     else cb?.({ ok: true });
     return true;
   });
   render(<App />);
-  const input = await screen.findByRole('searchbox', { name: 'Tìm tab' });
+  const input = await screen.findByRole('searchbox', { name: translate('vi', 'search.aria') });
   fireEvent.change(input, { target: { value: 'wiki' } });
   fireEvent.click(await screen.findByText('Wiki'));
 
-  // The session switched: the detail header now shows the target session's name.
-  await screen.findByRole('heading', { name: 'Research' });
-  // The reveal fired on the arrived session: the owning group auto-expanded and the row flashed.
+  // W17: a dormant hit previews the load and does not touch the window directly.
+  await waitFor(() => expect(calls.some((m) => m.type === 'LOAD_PREVIEW' && m.sessionId === 's2')).toBe(true));
+  expect(calls.some((m) => m.type === 'ACTIVATE_TAB')).toBe(false);
+
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: translate('vi', 'load.confirm') }),
+  );
+  await waitFor(() => expect(calls.some((m) => m.type === 'LOAD_SESSION' && m.sessionId === 's2')).toBe(true));
+
+  // The reveal fires only once the session is live: the owning group auto-expands and the row flashes.
   await waitFor(() => {
     const row = document.querySelector('[data-tab-id="tb"]');
     expect(row?.closest('.tab-row')?.classList.contains('flash')).toBe(true);
   });
+  expect(await screen.findByRole('heading', { name: 'Research' })).toBeInTheDocument();
 });
 
 test('clicking a hit from a session that was deleted meanwhile keeps the current session', async () => {

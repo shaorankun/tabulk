@@ -23,6 +23,10 @@ const ERROR_KEYS: Record<string, MessageKey | undefined> = {
   'split-failed': 'error.splitFailed',
   'tab-not-open': 'error.tabNotOpen',
   'group-not-found': 'error.groupNotFound',
+  'session-not-loaded': 'error.sessionNotLoaded',
+  'window-gone': 'error.windowGone',
+  'load-capture-failed': 'error.loadCaptureFailed',
+  'no-tabs': 'error.noTabs',
   'unknown message': 'error.unknownMessage',
 };
 

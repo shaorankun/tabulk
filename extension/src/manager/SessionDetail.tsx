@@ -10,12 +10,15 @@ export function SessionDetail({
   keepUrls = [],
   revealTabId = '',
   revealNonce = 0,
+  live = true,
 }: {
   session: BackendSession;
   openUrls: string[];
   keepUrls?: string[];
   revealTabId?: string;
   revealNonce?: number;
+  /** False when the session is not the one loaded in this window (W2). */
+  live?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const { t } = useI18n();
@@ -39,6 +42,7 @@ export function SessionDetail({
           keepUrls={keepUrls}
           revealTabId={revealTabId}
           revealNonce={revealNonce}
+          live={live}
         />
       ))}
       <div className="add-group">

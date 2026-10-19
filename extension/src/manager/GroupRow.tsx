@@ -21,6 +21,7 @@ export function GroupRow({
   keepUrls = [],
   revealTabId = '',
   revealNonce = 0,
+  live = true,
 }: {
   group: BackendGroup;
   sessionId: string;
@@ -29,6 +30,8 @@ export function GroupRow({
   keepUrls?: string[];
   revealTabId?: string;
   revealNonce?: number;
+  /** False when the session is not the one loaded in this window (W2). */
+  live?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
@@ -38,7 +41,7 @@ export function GroupRow({
   const [targetGroup, setTargetGroup] = useState('');
   const [flashId, setFlashId] = useState<string | null>(null);
   const { t } = useI18n();
-  const live = group.tabs.some((tab) => openUrls.includes(tab.url));
+  const openInWindow = group.tabs.some((tab) => openUrls.includes(tab.url));
 
   useEffect(() => {
     if (!revealTabId) return;
@@ -186,9 +189,9 @@ export function GroupRow({
         </span>
         <span className="status">
           <span
-            className={`dot pulse${live ? ' live' : ''}`}
-            style={!live ? { color: 'var(--muted)' } : undefined}
-            title={live ? 'live' : undefined}
+            className={`dot pulse${openInWindow ? ' live' : ''}`}
+            style={!openInWindow ? { color: 'var(--muted)' } : undefined}
+            title={openInWindow ? 'live' : undefined}
           />
         </span>
         <span className="count">{group.tabs.length}</span>
@@ -196,8 +199,9 @@ export function GroupRow({
           <button
             type="button"
             className="icon-btn"
-            aria-label={t('group.closeAria')}
-            title={t('group.closeAria')}
+            aria-label={live ? t('group.closeAria') : t('error.sessionNotLoaded')}
+            title={live ? t('group.closeAria') : t('error.sessionNotLoaded')}
+            disabled={!live}
             onClick={(e) => {
               e.stopPropagation();
               setPending('close');
@@ -211,8 +215,9 @@ export function GroupRow({
           <button
             type="button"
             className="icon-btn"
-            aria-label={t('group.restoreAria')}
-            title={t('group.restoreAria')}
+            aria-label={live ? t('group.restoreAria') : t('error.sessionNotLoaded')}
+            title={live ? t('group.restoreAria') : t('error.sessionNotLoaded')}
+            disabled={!live}
             onClick={(e) => {
               e.stopPropagation();
               void send({ type: 'RESTORE', sessionId, mode: 'missing' });
@@ -318,6 +323,7 @@ export function GroupRow({
               keep={keepUrls.includes(tab.url)}
               groupId={group.id}
               groups={groups}
+              live={live}
               moving={moving}
               checked={selected.includes(tab.id)}
               onCheck={toggleSelected}

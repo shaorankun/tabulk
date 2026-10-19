@@ -18,6 +18,7 @@ export function TabRow({
   onCheck,
   flash = false,
   keep = false,
+  live = true,
 }: {
   tab: BackendTab;
   open: boolean;
@@ -29,6 +30,8 @@ export function TabRow({
   onCheck?: (id: string) => void;
   flash?: boolean;
   keep?: boolean;
+  /** False when the session is not loaded in this window: window actions are unavailable. */
+  live?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const { t } = useI18n();
@@ -94,8 +97,9 @@ export function TabRow({
           // The url, not a description of the action: the row prints the url inline but caps
           // it at 220px, so this is the only place the rest of it can be read. The action is
           // already conveyed by the button itself and by the aria-label below.
-          title={tab.url}
-          aria-label={t('tab.activateAria', { title: tab.title })}
+          title={live ? tab.url : t('error.sessionNotLoaded')}
+          aria-label={live ? t('tab.activateAria', { title: tab.title }) : t('error.sessionNotLoaded')}
+          disabled={!live}
           onClick={activate}
         >
           {tab.title}
@@ -121,8 +125,9 @@ export function TabRow({
           <button
             type="button"
             className="icon-btn"
-            aria-label={t('tab.restoreAria')}
-            title={t('tab.restoreAria')}
+            aria-label={live ? t('tab.restoreAria') : t('error.sessionNotLoaded')}
+            title={live ? t('tab.restoreAria') : t('error.sessionNotLoaded')}
+            disabled={!live}
             onClick={() =>
               void send({ type: 'RESTORE_TABS', urls: [tab.url], sessionId })
                 .then((res) => {
@@ -158,8 +163,9 @@ export function TabRow({
           <button
             type="button"
             className="icon-btn"
-            aria-label={t('tab.closeAndKeepAria')}
-            title={t('tab.closeAndKeepTitle')}
+            aria-label={live ? t('tab.closeAndKeepAria') : t('error.sessionNotLoaded')}
+            title={live ? t('tab.closeAndKeepTitle') : t('error.sessionNotLoaded')}
+            disabled={!live}
             onClick={() => void send({ type: 'TAB_CLOSE_KEEP', url: tab.url, sessionId })}
           >
             <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">

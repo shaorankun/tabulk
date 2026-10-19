@@ -192,8 +192,35 @@ describe('clicking the tab title', () => {
   });
 });
 
-describe('removing a tab', () => {
+describe('a dormant session (not loaded in this window)', () => {
   beforeEach(() => {
+    (chrome.runtime.sendMessage as jest.Mock).mockReset();
+    document.querySelectorAll('[data-toast-root]').forEach((el) => el.remove());
+  });
+
+  test('an open tab: Activate and Close-and-keep off, Keep and Remove still on', () => {
+    render(<TabRow sessionId="s1" tab={tab} open={true} live={false} groupId="g1" groups={groups} />);
+    const windowActions = screen.getAllByRole('button', {
+      name: translate('vi', 'error.sessionNotLoaded'),
+    });
+    expect(windowActions).toHaveLength(2);
+    windowActions.forEach((b) => expect(b).toBeDisabled());
+    expect(screen.getByRole('button', { name: translate('vi', 'tab.keepOn') })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: translate('vi', 'tab.removeAria') })).not.toBeDisabled();
+  });
+
+  test('a closed tab: Restore off, Keep still on', () => {
+    render(<TabRow sessionId="s1" tab={tab} open={false} live={false} groupId="g1" groups={groups} />);
+    const windowActions = screen.getAllByRole('button', {
+      name: translate('vi', 'error.sessionNotLoaded'),
+    });
+    expect(windowActions).toHaveLength(2);
+    windowActions.forEach((b) => expect(b).toBeDisabled());
+    expect(screen.getByRole('button', { name: translate('vi', 'tab.keepOn') })).not.toBeDisabled();
+  });
+});
+
+describe('removing a tab', () => {  beforeEach(() => {
     (chrome.runtime.sendMessage as jest.Mock).mockReset();
     document.querySelectorAll('[data-toast-root]').forEach((el) => el.remove());
   });

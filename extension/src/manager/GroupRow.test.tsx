@@ -41,6 +41,17 @@ test('Close → Cancel → does NOT dispatch', () => {
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });
 
+test('a dormant session disables Close and Restore but leaves Split and Delete usable', () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} live={false} />);
+  const windowActions = screen.getAllByRole('button', {
+    name: translate('vi', 'error.sessionNotLoaded'),
+  });
+  expect(windowActions).toHaveLength(2);
+  windowActions.forEach((b) => expect(b).toBeDisabled());
+  expect(screen.getByRole('button', { name: translate('vi', 'group.splitAria') })).not.toBeDisabled();
+  expect(screen.getByRole('button', { name: translate('vi', 'group.deleteAria') })).not.toBeDisabled();
+});
+
 test('Split button → dialog → confirming → GROUP_SPLIT + a toast showing the mode', async () => {
   (chrome.runtime.sendMessage as jest.Mock).mockImplementation((m: unknown, cb?: (r: unknown) => void) => {
     void m;
