@@ -20,14 +20,16 @@ export async function validateBindings(
     kept.push(b);
   }
   if (kept.length !== bindings.length) {
-    const doomed = new Set(
-      bindings.filter((b) => !kept.some((k) => k.windowId === b.windowId)).map((b) => b.windowId),
-    );
+    // Key on both fields: a window rebound to a different session while we were reading must
+    // survive, even though its old binding is doomed.
+    const key = (b: WindowBinding) => `${b.windowId}:${b.sessionId}`;
+    const keep = new Set(kept.map(key));
+    const doomed = new Set(bindings.filter((b) => !keep.has(key(b))).map(key));
     await updateBindings((list) => {
       // A startup reset that landed while we were reading has cleared the store on purpose:
       // pruning a stale snapshot must never put the old bindings back (W10).
       if (list.length === 0) return list;
-      const next = list.filter((b) => !doomed.has(b.windowId));
+      const next = list.filter((b) => !doomed.has(key(b)));
       return next.length === list.length ? list : next;
     });
   }
