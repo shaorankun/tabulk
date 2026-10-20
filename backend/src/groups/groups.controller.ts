@@ -5,13 +5,14 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Put,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { GroupsService } from './groups.service.js';
-import { GroupNameDto } from './dto/group.dto.js';
+import { GroupNameDto, GroupOrderDto } from './dto/group.dto.js';
 
 @ApiTags('groups')
 @ApiBearerAuth()
@@ -44,6 +45,17 @@ export class GroupsController {
   @ApiOperation({ summary: 'Delete a group' })
   remove(@Param('id') id: string, @CurrentUser() user: { id: string }) {
     return this.groups.remove(id, user.id);
+  }
+
+  @Patch('groups/:id/order')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Reorder the tabs of a group' })
+  reorder(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string },
+    @Body() dto: GroupOrderDto,
+  ) {
+    return this.groups.reorder(id, user.id, dto.tabIds);
   }
 
   @Post('groups/:id/split')

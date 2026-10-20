@@ -144,4 +144,99 @@ describe('Groups (e2e)', () => {
         .expect(403);
     });
   });
+
+  describe('PATCH /groups/:id/order', () => {
+    it('204 and the stored order follows the request', async () => {
+      const sess = await request(app.getHttpServer())
+        .post('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Order group' });
+      const sid = sess.body.id as string;
+      const grp = await request(app.getHttpServer())
+        .post(`/sessions/${sid}/groups`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Order' });
+      const gid = grp.body.id as string;
+      const ids: string[] = [];
+      for (const title of ['One', 'Two', 'Three']) {
+        const t = await request(app.getHttpServer())
+          .post(`/groups/${gid}/tabs`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ title, url: `https://example.com/${title.toLowerCase()}` });
+        ids.push(t.body.id);
+      }
+
+      await request(app.getHttpServer())
+        .patch(`/groups/${gid}/order`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ tabIds: [ids[2], ids[0], ids[1]] })
+        .expect(204);
+
+      const read = await request(app.getHttpServer())
+        .get(`/sessions/${sid}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(read.body.groups[0].tabs.map((t: any) => t.title)).toEqual([
+        'Three',
+        'One',
+        'Two',
+      ]);
+      expect(read.body.groups[0].tabs.map((t: any) => t.position)).toEqual([0, 1, 2]);
+    });
+
+    it('400 order-mismatch on a missing, duplicated or foreign id, and the order is untouched', async () => {
+      const sess = await request(app.getHttpServer())
+        .post('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Order mismatch' });
+      const sid = sess.body.id as string;
+      const grp = await request(app.getHttpServer())
+        .post(`/sessions/${sid}/groups`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Order' });
+      const gid = grp.body.id as string;
+      const a = await request(app.getHttpServer())
+        .post(`/groups/${gid}/tabs`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title: 'A', url: 'https://example.com/om-a' });
+      const b = await request(app.getHttpServer())
+        .post(`/groups/${gid}/tabs`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title: 'B', url: 'https://example.com/om-b' });
+
+      for (const tabIds of [[a.body.id], [a.body.id, a.body.id], [a.body.id, 'nope']]) {
+        const res = await request(app.getHttpServer())
+          .patch(`/groups/${gid}/order`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ tabIds })
+          .expect(400);
+        expect(res.body.message).toBe('order-mismatch');
+      }
+
+      const read = await request(app.getHttpServer())
+        .get(`/sessions/${sid}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(read.body.groups[0].tabs.map((t: any) => t.title)).toEqual(['A', 'B']);
+      expect(b.body.id).toBeDefined();
+    });
+
+    it('403 when another user reorders the group', async () => {
+      const sess = await request(app.getHttpServer())
+        .post('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Order 403' });
+      const grp = await request(app.getHttpServer())
+        .post(`/sessions/${sess.body.id}/groups`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Order' });
+      const tab = await request(app.getHttpServer())
+        .post(`/groups/${grp.body.id}/tabs`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title: 'Mine', url: 'https://example.com/order-403' });
+      await request(app.getHttpServer())
+        .patch(`/groups/${grp.body.id}/order`)
+        .set('Authorization', `Bearer ${otherToken}`)
+        .send({ tabIds: [tab.body.id] })
+        .expect(403);
+    });
+  });
 });

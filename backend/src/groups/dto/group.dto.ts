@@ -1,4 +1,4 @@
-import { IsString, MinLength } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsString, MinLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class GroupNameDto {
@@ -6,4 +6,13 @@ export class GroupNameDto {
   @IsString()
   @MinLength(1)
   name: string;
+}
+
+export class GroupOrderDto {
+  @ApiProperty({ example: ['cmt1', 'cmt2'], type: [String] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  tabIds: string[];
 }

@@ -1,5 +1,6 @@
 import {
   Injectable,
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -62,6 +63,32 @@ export class GroupsService {
           tabs: group.tabs.map((t) => this.snapshotTab(t)),
         } satisfies GroupDeletePayload,
       });
+    });
+  }
+
+  async reorder(id: string, userId: string, tabIds: string[]) {
+    await this.prisma.$transaction(async (tx) => {
+      const group = await tx.group.findUnique({
+        where: { id },
+        include: { session: true, tabs: { select: { id: true } } },
+      });
+      if (!group) throw new NotFoundException('Group not found');
+      if (group.session.userId !== userId) throw new ForbiddenException();
+
+      // A permutation of exactly this group's tabs, or nothing at all: a client that
+      // saw a stale list must not be able to drop or duplicate a row (TO4).
+      const current = group.tabs.map((t) => t.id);
+      const unique = new Set(tabIds).size === tabIds.length;
+      const belong = tabIds.every((tid) => current.includes(tid));
+      if (!unique || !belong || tabIds.length !== current.length) {
+        throw new BadRequestException('order-mismatch');
+      }
+
+      // updateMany cannot set a different value per row; groups are small (hundreds at
+      // worst) and this runs inside one transaction.
+      for (let i = 0; i < tabIds.length; i++) {
+        await tx.tab.update({ where: { id: tabIds[i] }, data: { position: i } });
+      }
     });
   }
 

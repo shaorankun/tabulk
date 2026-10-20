@@ -424,4 +424,36 @@ describe('GroupsService', () => {
       expect(operations.log).not.toHaveBeenCalled();
     });
   });
+
+  describe('reorder', () => {
+    it('reorder writes 0..n-1 in the requested order', async () => {
+      tx.group.findUnique.mockResolvedValue({
+        id: 'g1',
+        sessionId: 's1',
+        session: { userId: 'u1' },
+        tabs: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+      });
+      tx.tab.update.mockResolvedValue({});
+
+      await service.reorder('g1', 'u1', ['c', 'a', 'b']);
+
+      expect(tx.tab.update.mock.calls.map((c: any[]) => c[0])).toEqual([
+        { where: { id: 'c' }, data: { position: 0 } },
+        { where: { id: 'a' }, data: { position: 1 } },
+        { where: { id: 'b' }, data: { position: 2 } },
+      ]);
+    });
+
+    it('reorder rejects a list that is not a permutation and writes nothing', async () => {
+      tx.group.findUnique.mockResolvedValue({
+        id: 'g1',
+        sessionId: 's1',
+        session: { userId: 'u1' },
+        tabs: [{ id: 'a' }, { id: 'b' }],
+      });
+
+      await expect(service.reorder('g1', 'u1', ['a'])).rejects.toThrow('order-mismatch');
+      expect(tx.tab.update).not.toHaveBeenCalled();
+    });
+  });
 });
