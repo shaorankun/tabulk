@@ -42,8 +42,11 @@ export function LoadDialog({ preview, onConfirm, onCancel, onShowWindow }: LoadD
           <>
             <p className="load-note">{t('load.nothing')}</p>
             <div className="dialog-actions">
-              <button type="button" className="primary" onClick={onCancel}>
-                {t('common.close')}
+              <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
+              {/* W3: an empty session in an empty window still binds - the dialog must offer it,
+                  or the window is never a workspace for that session and its hits cannot reveal. */}
+              <button type="button" className="primary" onClick={() => onConfirm('discard')}>
+                {t('load.confirm')}
               </button>
             </div>
           </>

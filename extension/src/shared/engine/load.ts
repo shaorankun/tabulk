@@ -28,6 +28,7 @@ export function planLoad(input: {
   const strays: number[] = [];
   const close: number[] = [];
   const seen = new Set<string>();
+  const closedUrls = new Set<string>();
 
   for (const tab of input.windowTabs) {
     if (typeof tab.id !== 'number' || !isHttpUrl(tab.url)) continue;
@@ -40,6 +41,10 @@ export function planLoad(input: {
       continue;
     }
     strays.push(tab.id);
+    // W2: the session holds one row per url, so closing a second copy of the same url (another
+    // account, say) would be silent data loss. Only the first copy is a close target.
+    if (closedUrls.has(tab.url)) continue;
+    closedUrls.add(tab.url);
     close.push(tab.id);
   }
 

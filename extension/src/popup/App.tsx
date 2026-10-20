@@ -123,13 +123,16 @@ export function App() {
               {pending.preview.loadedInWindowId !== undefined ? (
                 <>
                   <p>{t('load.loadedElsewhere')}</p>
-                  <button
-                    onClick={() =>
-                      void send({ type: 'FOCUS_WINDOW', windowId: pending.preview.loadedInWindowId! })
-                    }
-                  >
-                    {t('load.showWindow')}
-                  </button>
+                  <div className="dialog-actions">
+                    <button
+                      onClick={() =>
+                        void send({ type: 'FOCUS_WINDOW', windowId: pending.preview.loadedInWindowId! })
+                      }
+                    >
+                      {t('load.showWindow')}
+                    </button>
+                    <button onClick={() => setPending(null)}>{t('common.cancel')}</button>
+                  </div>
                 </>
               ) : (
                 <>

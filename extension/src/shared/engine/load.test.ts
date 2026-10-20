@@ -14,7 +14,8 @@ test('a bound window reuses shared urls, opens missing ones and closes every non
     windowTabs: tabs,
     fromBound: true,
   })).toEqual({
-    close: [3, 5],
+    // W2: only the first copy of a url is a close target, so account tab 5 stays open.
+    close: [3],
     keep: [1, 2],
     open: ['https://new.com'],
     strays: [],
@@ -26,7 +27,7 @@ test('an unbound window reports strays but keeps them out of the close set decis
     targetUrls: ['https://shared.com'],
     windowTabs: tabs,
     fromBound: false,
-  })).toMatchObject({ close: [2, 3, 5], keep: [1], open: [], strays: [2, 3, 5] });
+  })).toMatchObject({ close: [2, 3], keep: [1], open: [], strays: [2, 3, 5] });
 });
 
 test('a second copy of a target url is neither reused nor closed', () => {

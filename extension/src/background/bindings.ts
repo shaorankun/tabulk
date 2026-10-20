@@ -1,4 +1,4 @@
-import { getBindings, setBindings, getRestoreCursor, setRestoreCursor } from '../shared/storage';
+import { getBindings, updateBindings, getRestoreCursor, setRestoreCursor } from '../shared/storage';
 import type { WindowBinding } from '../shared/types';
 
 /**
@@ -19,13 +19,24 @@ export async function validateBindings(
     seen.add(b.sessionId);
     kept.push(b);
   }
-  if (kept.length !== bindings.length) await setBindings(kept);
+  if (kept.length !== bindings.length) {
+    const doomed = new Set(
+      bindings.filter((b) => !kept.some((k) => k.windowId === b.windowId)).map((b) => b.windowId),
+    );
+    await updateBindings((list) => {
+      // A startup reset that landed while we were reading has cleared the store on purpose:
+      // pruning a stale snapshot must never put the old bindings back (W10).
+      if (list.length === 0) return list;
+      const next = list.filter((b) => !doomed.has(b.windowId));
+      return next.length === list.length ? list : next;
+    });
+  }
   return kept;
 }
 
 /** A fresh browser session means no window is bound and no restore is in flight (W10). */
 export async function resetOnStartup(): Promise<void> {
-  await setBindings([]);
+  await updateBindings(() => []);
   await setRestoreCursor(null);
 }
 

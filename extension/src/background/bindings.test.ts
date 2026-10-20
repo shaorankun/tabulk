@@ -20,6 +20,37 @@ test('validation drops dead windows, sessions bound twice, and empty ids', async
   expect(await getBindings()).toEqual(kept);
 });
 
+test('a startup reset wins over a validation that read the old bindings (W10)', async () => {
+  // Both run at worker load, unawaited and concurrent. Validation measured the pre-restart
+  // store; its write must not put those bindings back after the reset cleared them.
+  await setBindings([
+    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: 10 },
+    { windowId: 2, sessionId: 's2', dirty: false, lastSyncAt: 20 },
+  ]);
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const validating = validateBindings(async (id) => {
+    await gate;
+    return id === 2 ? Promise.reject(new Error('gone')) : { id };
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  await resetOnStartup();
+  release();
+  await validating;
+  expect(await getBindings()).toEqual([]);
+});
+
+test('validation still prunes when the store was not reset', async () => {
+  await setBindings([
+    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: 10 },
+    { windowId: 2, sessionId: 's2', dirty: false, lastSyncAt: 20 },
+  ]);
+  await validateBindings(async (id) => (id === 2 ? Promise.reject(new Error('gone')) : { id }));
+  expect(await getBindings()).toEqual([
+    { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: 10 },
+  ]);
+});
+
 test('forgetWindow clears a restore cursor only for the window that closed', async () => {
   await setRestoreCursor({
     sessionId: 's1',

@@ -59,10 +59,11 @@ test('offers to show the other window instead of loading twice', () => {
   expect(onShowWindow).toHaveBeenCalled();
 });
 
-test('a window that already matches the session only offers Close', () => {
-  show({ close: 0, open: 0, strays: 0 });
+test('a window that already matches the session still binds it (W3)', () => {
+  const { onConfirm } = show({ close: 0, open: 0, strays: 0 });
   expect(screen.getByText(translate('vi', 'load.nothing'))).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: translate('vi', 'load.confirm') })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'load.confirm') }));
+  expect(onConfirm).toHaveBeenCalledWith('discard');
 });
 
 test('Cancel calls onCancel and sends nothing', () => {

@@ -1293,6 +1293,24 @@ describe('operations handlers', () => {
     );
   });
 
+  it('SESSION_DELETE drops the binding that named the deleted session (W10)', async () => {
+    const { handleMessage } = await import('./handlers');
+    const client = (await import('../shared/apiClient')).apiClientFor('') as any;
+    client.getOperations.mockResolvedValueOnce([]);
+    await chrome.storage.local.set({
+      windowBindings: [
+        { windowId: 3, sessionId: 's1', dirty: false, lastSyncAt: null },
+        { windowId: 4, sessionId: 's2', dirty: false, lastSyncAt: null },
+      ],
+    });
+    const res = await handleMessage({ type: 'SESSION_DELETE', id: 's1' });
+    expect(res).toMatchObject({ ok: true });
+    // A binding to a deleted session would make the window "loaded" into nothing: the next load
+    // would fail its outgoing capture on a 404 and no session could be loaded there again.
+    const stored = (await chrome.storage.local.get('windowBindings')).windowBindings;
+    expect(stored).toEqual([{ windowId: 4, sessionId: 's2', dirty: false, lastSyncAt: null }]);
+  });
+
   it('OPERATIONS_LIST returns the rows', async () => {
     const { handleMessage } = await import('./handlers');
     const client = (await import('../shared/apiClient')).apiClientFor('') as any;
@@ -1431,6 +1449,45 @@ test('CLIENT_UNDO refuses a malformed entry instead of closing a stale tab (P5f-
   expect((await getClientHistory())?.cursor).toBe(1);
 });
 
+test('CLIENT_UNDO resolves tabs inside the session window only (W2)', async () => {
+  // The session is loaded in window 2; a same-url tab in window 3 belongs to another session.
+  // Treating it as "the" tab would close a window this action must never touch.
+  await setClientHistory({
+    entries: [
+      { id: 'a', kind: 'restore', tabIds: [99], tabs: [{ url: 'https://x.com', windowId: 2 }], createdAt: 1, sessionId: 's1' },
+    ],
+    cursor: 1,
+  });
+  const { getBindingForSession } = jest.requireMock('../shared/storage');
+  getBindingForSession.mockResolvedValueOnce({
+    windowId: 2, sessionId: 's1', dirty: false, lastSyncAt: null,
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 5, windowId: 3, url: 'https://x.com' }]);
+  (chrome.tabs.remove as jest.Mock).mockClear();
+  const res = await handleMessage({ type: 'CLIENT_UNDO' });
+  expect(res).toEqual({ ok: false, error: 'undo-failed' });
+  expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  (chrome.tabs.query as jest.Mock).mockResolvedValue(undefined);
+});
+
+test('CLIENT_HISTORY_LIST does not repoint an entry at another session window (W2)', async () => {
+  await setClientHistory({
+    entries: [
+      { id: 'a', kind: 'restore', tabIds: [99], tabs: [{ url: 'https://x.com', windowId: 2 }], createdAt: 1, sessionId: 's1' },
+    ],
+    cursor: 1,
+  });
+  const { getBindings } = jest.requireMock('../shared/storage');
+  getBindings.mockResolvedValueOnce([{ windowId: 2, sessionId: 's1', dirty: false, lastSyncAt: null }]);
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 5, windowId: 3, url: 'https://x.com' }]);
+  const res = await handleMessage({ type: 'CLIENT_HISTORY_LIST' });
+  const row = (res as any).data.entries[0];
+  expect((res as any).data.found.a).toBe(0);
+  expect(row.tabIds).toEqual([99]);
+  expect(row.tabs[0].windowId).toBe(2);
+  (chrome.tabs.query as jest.Mock).mockResolvedValue(undefined);
+});
+
 test('CLIENT_HISTORY_STEP redo applies forward and rewrites tabIds (Review Focus 1)', async () => {
   await setClientHistory({
     entries: [{ id: 'a', kind: 'restore', tabIds: [1], tabs: [{ url: 'https://x.com', windowId: 2 }], createdAt: 1 }],
@@ -1461,14 +1518,14 @@ test('CLIENT_HISTORY_LIST repairs ids by url after a restart (Review Focus 2, 3)
   // The live tab has a different id; one entry in the query has no numeric id and must be ignored.
   (chrome.tabs.query as jest.Mock).mockResolvedValue([
     { url: 'https://ignored.com', windowId: 9 },
-    { id: 99, url: 'https://x.com', windowId: 4 },
+    { id: 99, url: 'https://x.com', windowId: 1 },
   ]);
   const res = await handleMessage({ type: 'CLIENT_HISTORY_LIST' });
   expect(res).toEqual({
     ok: true,
     data: {
       entries: [
-        { id: 'a', kind: 'close-to-save', tabIds: [99], tabs: [{ url: 'https://x.com', windowId: 4 }], createdAt: 1, sessionId: 's1' },
+        { id: 'a', kind: 'close-to-save', tabIds: [99], tabs: [{ url: 'https://x.com', windowId: 1 }], createdAt: 1, sessionId: 's1' },
       ],
       cursor: 1,
       found: { a: 1 },
@@ -1544,6 +1601,8 @@ test('RESTORE appends the created tabs to the client history', async () => {
     kind: 'restore',
     tabIds: [100],
     tabs: [{ url: 'https://r1.com', windowId: 5 }],
+    // W11: without it the row is permanently needsLoad, so its Undo is disabled.
+    sessionId: 's1',
   });
 });
 
@@ -1790,6 +1849,18 @@ describe('LOAD_SESSION', () => {
     const res = await handleMessage({ type: 'LOAD_SESSION', sessionId: 's2', strays: 'discard' }, 1);
     expect(res).toEqual({ ok: false, error: 'load-capture-failed' });
     expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  });
+
+  test('proceeds when the outgoing capture was queued in the buffer (W3)', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    (client.getSession as jest.Mock).mockResolvedValue(target);
+    (client.syncMerge as jest.Mock).mockRejectedValueOnce({ kind: 'network' });
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, url: 'https://old.com' }]);
+    (chrome.tabs.remove as jest.Mock).mockClear();
+    const res = await handleMessage({ type: 'LOAD_SESSION', sessionId: 's2', strays: 'discard' }, 1);
+    // The payload is safely in syncBuffer, so the swap may go ahead (the spec's W3 wording).
+    expect(res).toMatchObject({ ok: true });
+    expect(chrome.tabs.remove).toHaveBeenCalledWith([1]);
   });
 
   test('saves strays as a new session, then loads the target', async () => {

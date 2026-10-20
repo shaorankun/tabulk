@@ -196,7 +196,7 @@ export const en = {
     'Press the bookmark icon to keep a tab when it closes — it stays in the session and cleanup never removes it, no matter how long it has been closed.',
   'help.bindTitle': 'Bind window ↔ session',
   'help.bindBody':
-    'Each Chrome window is bound to one session. Sync now always captures into the bound session. Change the binding (the link icon) to move the window to a different session.',
+    'Each Chrome window holds one loaded session. Sync now always captures into it. Load another session from the manager, or save this window as a session from the popup.',
   'help.paletteTitle': 'Command palette',
   'help.paletteBody':
     'Everything from the keyboard: {key} P opens the command palette. Type to filter, the arrow keys to move, Enter to run, Escape to dismiss.',
@@ -453,7 +453,7 @@ export const vi: Record<MessageKey, MessageValue> = {
     'Bấm biểu tượng bookmark để giữ tab khi đóng — tab vẫn nằm trong session, không bị cleanup dọn đi dù đã đóng lâu.',
   'help.bindTitle': 'Bind window ↔ session',
   'help.bindBody':
-    'Mỗi cửa sổ Chrome gắn với 1 session. "Sync now" luôn chụp vào session đang bind. Đổi bind (biểu tượng nối) để chuyển cửa sổ sang session khác.',
+    'Mỗi cửa sổ Chrome giữ một session đã tải. "Sync now" luôn chụp vào session đó. Tải session khác từ manager, hoặc lưu cửa sổ này thành session từ popup.',
   'help.paletteTitle': 'Bảng lệnh',
   'help.paletteBody':
     'Mọi thứ bằng bàn phím: {key} P mở bảng lệnh. Gõ để lọc, dùng phím mũi tên để chọn, Enter để chạy, Escape để đóng.',

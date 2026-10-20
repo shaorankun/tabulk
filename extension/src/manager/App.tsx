@@ -265,6 +265,7 @@ export function App() {
     void send({ type: 'LOAD_PREVIEW', sessionId })
       .then((res) => {
         if (!res.ok) {
+          pendingReveal.current = null;
           setLoadPreview(null);
           toast(errorMessage(res.error, t), 'error');
           return;
@@ -274,7 +275,10 @@ export function App() {
         if (!preview || preview.alreadyLoaded) return;
         setLoadPreview({ sessionId, preview });
       })
-      .catch((e) => toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error'));
+      .catch((e) => {
+        pendingReveal.current = null;
+        toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error');
+      });
   };
 
   const confirmLoad = (strays: StrayChoice) => {

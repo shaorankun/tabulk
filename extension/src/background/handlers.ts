@@ -40,6 +40,7 @@ import {
   clearToken,
   getBindings,
   setBindings,
+  updateBindings,
   getBindingForSession,
   removeBindingForWindow,
   getBuffer,
@@ -552,7 +553,7 @@ export async function handleMessage(
         if (mine?.sessionId) {
           try {
             const outcome = await captureIntoSession(token, client, windowId, mine.sessionId);
-            if (outcome.error) return { ok: false, error: 'load-capture-failed' };
+            if (outcome.error === 'session-expired') return { ok: false, error: 'load-capture-failed' };
           } catch {
             return { ok: false, error: 'load-capture-failed' };
           }
@@ -788,7 +789,7 @@ export async function handleMessage(
         await setRestoreCursor(final);
         if (final.status === 'done') await setRestoreCursor(null);
         if (createdIds.length) {
-          await appendClientAction({ kind: 'restore', tabIds: createdIds, tabs: createdTabs });
+          await appendClientAction({ kind: 'restore', tabIds: createdIds, tabs: createdTabs, sessionId: msg.sessionId });
         }
         return { ok: true, data: { created: final.tabCursor, status: final.status } };
       }
@@ -919,6 +920,11 @@ export async function handleMessage(
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         await client.deleteSession(token, msg.id);
+        // A binding to a session that no longer exists would make the window loaded into nothing.
+        await updateBindings((list) => {
+          const next = list.filter((b) => b.sessionId !== msg.id);
+          return next.length === list.length ? list : next;
+        });
         const operationId = await borrowOperationId(client, token, 'session-delete');
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: operationId ? { operationId } : {} };
@@ -1120,9 +1126,16 @@ export async function handleMessage(
         const history = (await getClientHistory()) ?? { entries: [], cursor: 0 };
         const { entry, next: moved } = stepClientHistory(history, direction);
         if (!entry) return { ok: false, error: 'undo-failed' };
+        const binding = entry.sessionId ? await getBindingForSession(entry.sessionId) : null;
         let resolved = { entry, found: 0 };
         try {
-          resolved = resolveEntryTabs(entry, await liveTabsSnapshot());
+          const live = await liveTabsSnapshot();
+          // W2: resolve inside the session's own window. A same-url tab in another window
+          // belongs to another session, and this action must never touch it.
+          resolved = resolveEntryTabs(
+            entry,
+            binding ? live.filter((t) => t.windowId === binding.windowId) : live,
+          );
         } catch {
           resolved = { entry, found: 0 };
         }
@@ -1130,7 +1143,6 @@ export async function handleMessage(
         // dormant session has no window, and a legacy entry (written before W6) has no session
         // at all, so its stored window may now belong to a different session. This runs before
         // the live-id check: a dormant session cannot be stepped whether or not its tabs exist.
-        const binding = entry.sessionId ? await getBindingForSession(entry.sessionId) : null;
         if (entry.sessionId && !binding) return { ok: false, error: 'session-not-loaded' };
         if (!entry.sessionId && needsLiveIds(entry.kind, direction)) {
           return { ok: false, error: 'session-not-loaded' };
@@ -1170,9 +1182,21 @@ export async function handleMessage(
           liveTabs = [];
         }
         const found: Record<string, number> = {};
+        const bindings = await getBindings();
+        const windowOf = new Map(
+          bindings
+            .filter((b) => b.sessionId)
+            .map((b) => [b.sessionId as string, b.windowId]),
+        );
         const entries = history.entries.map((entry) => {
           try {
-            const resolved = resolveEntryTabs(entry, liveTabs);
+            // W2: an entry is resolved inside its own session's window only, so a same-url tab
+            // in another window can never be adopted (and then closed) by an undo or redo.
+            const windowId = entry.sessionId ? windowOf.get(entry.sessionId) : undefined;
+            const pool = windowId === undefined
+              ? liveTabs
+              : liveTabs.filter((t) => t.windowId === windowId);
+            const resolved = resolveEntryTabs(entry, pool);
             found[entry.id] = resolved.found;
             return resolved.entry;
           } catch {
@@ -1183,7 +1207,6 @@ export async function handleMessage(
         });
         // A client action can only be stepped while its session is loaded somewhere: the
         // history survives a restart, the in-memory binding does not (W11).
-        const bindings = await getBindings();
         const loaded = new Set(
           bindings.map((b) => b.sessionId).filter((id): id is string => Boolean(id)),
         );
