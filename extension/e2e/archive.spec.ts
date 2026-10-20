@@ -201,3 +201,150 @@ test('live duplicates close for real and a stale ungrouped tab lands in the Arch
     rmSync(profileDir, { recursive: true, force: true });
   }
 });
+
+/**
+ * The manual half: with auto-archive off the sweep leaves the stale row alone, and the panel's
+ * Archive button moves the open tab into the Archived group (W18: archive never deletes the row).
+ */
+test('the panel Archive button moves an open stale tab into Archived and keeps its row', async () => {
+  test.setTimeout(240_000);
+
+  const uid = Date.now();
+  const email = `arch_manual_${uid}@test.com`;
+  const password = 'password123';
+  const reg = await api('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+  const auth = { Authorization: `Bearer ${(reg.body as { accessToken: string }).accessToken}` };
+  const sess = await api('/sessions', {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ name: 'Manual archive spec' }),
+  });
+  const sid = (sess.body as { id: string }).id;
+
+  const sixtyDaysAgo = new Date(Date.now() - 60 * 86_400_000).toISOString();
+  const staleUrl = 'https://example.com/arch-manual-stale';
+  const ghostUrl = 'https://example.com/arch-manual-ghost';
+  const sync = await api(`/sessions/${sid}/sync`, {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({
+      tabs: [
+        { title: 'Manual stale row', url: staleUrl, lastAccessedAt: sixtyDaysAgo },
+        { title: 'Manual ghost row', url: ghostUrl, lastAccessedAt: sixtyDaysAgo },
+      ],
+    }),
+  });
+  expect(sync.status).toBe(200);
+
+  const dist = path.resolve(__dirname, '../dist');
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), 'tabmanager-arch-manual-'));
+  const context: BrowserContext = await chromium.launchPersistentContext(profileDir, {
+    channel: 'chromium',
+    headless: false,
+    reducedMotion: 'reduce',
+    args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
+    viewport: { width: 1280, height: 800 },
+  });
+
+  try {
+    const [sw] = context.serviceWorkers();
+    const worker = sw ?? (await context.waitForEvent('serviceworker', { timeout: 30_000 }));
+    const extId = new URL(worker.url()).host;
+
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${extId}/src/popup/index.html`);
+    const login = await popup.evaluate(
+      async ({ email, password }) =>
+        new Promise<any>((r) => chrome.runtime.sendMessage({ type: 'AUTH_LOGIN', email, password } as any, r)),
+      { email, password },
+    );
+    expect(login).toMatchObject({ ok: true });
+
+    // Off BEFORE the manager mounts: the sweep runs inside its mount-time GET_SESSION.
+    const disabled = await popup.evaluate(
+      async () =>
+        new Promise<any>((r) =>
+          chrome.runtime.sendMessage({ type: 'SET_SETTING', key: 'autoArchiveStale', value: false } as any, r),
+        ),
+    );
+    expect(disabled).toMatchObject({ ok: true });
+    await seedBinding(popup, sid);
+
+    const staleTab = await context.newPage();
+    await staleTab.goto(staleUrl);
+
+    const manager = await context.newPage();
+    const pageErrors: string[] = [];
+    manager.on('pageerror', (e) => pageErrors.push(e.message));
+    manager.on('console', (m) => {
+      if (m.type() === 'error') pageErrors.push(m.text());
+    });
+    await manager.goto(`chrome-extension://${extId}/src/manager/index.html`);
+    await manager.waitForSelector('.manager', { timeout: 20_000 });
+
+    await manager.getByRole('button', { name: /bảo trì/i }).click();
+    const panel = manager.locator('.maintenance-panel');
+    await expect(panel).toBeVisible({ timeout: 10_000 });
+    // Both stale rows are listed and nothing was auto-archived.
+    await expect(manager.locator('.maintenance-tab--stale')).toHaveCount(2, { timeout: 20_000 });
+    expect(await manager.evaluate(() => chrome.tabGroups.query({}))).toEqual(
+      expect.not.arrayContaining([expect.objectContaining({ title: 'Archived' })]),
+    );
+
+    // The live row archives, the ghost's button is disabled (there is nothing to move).
+    const staleRow = manager
+      .locator('.maintenance-tab--stale')
+      .filter({ hasText: 'Manual stale row' });
+    await expect(staleRow.getByRole('button')).toBeEnabled();
+    const ghostRow = manager
+      .locator('.maintenance-tab--stale')
+      .filter({ hasText: 'Manual ghost row' });
+    await expect(ghostRow.getByRole('button')).toBeDisabled();
+
+    await staleRow.getByRole('button').click();
+    await expect
+      .poll(
+        async () =>
+          manager.evaluate(async (url) => {
+            const groups = await chrome.tabGroups.query({});
+            const g = groups.find((x) => x.title === 'Archived');
+            if (!g) return false;
+            const inGroup = await chrome.tabs.query({ groupId: g.id });
+            return inGroup.some((t) => t.url === url);
+          }, staleUrl),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+
+    // Moved, not closed - and the row survives the sweep that follows.
+    expect(
+      await manager.evaluate(
+        async (url) => (await chrome.tabs.query({ url })).length,
+        staleUrl,
+      ),
+    ).toBe(1);
+    await expect
+      .poll(
+        async () =>
+          manager.evaluate(async (sessionId) => {
+            const map = (await chrome.storage.local.get('maintenanceBySession')).maintenanceBySession as
+              | Record<string, { staleTabs?: { url: string; live?: boolean }[] }>
+              | undefined;
+            const rows = map?.[sessionId]?.staleTabs;
+            if (!Array.isArray(rows)) return false;
+            const row = rows.find((r) => r.url.endsWith('/arch-manual-stale'));
+            return Boolean(row) && row?.live !== false;
+          }, sid),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await context.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});

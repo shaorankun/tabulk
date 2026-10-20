@@ -104,7 +104,7 @@ describe('MaintenancePanel', () => {
     expect(ids).not.toContain('k2');
   });
 
-  it('lists stale tabs with their last-accessed date and archives one at a time', async () => {
+  it('archives a stale tab into the Archived group instead of deleting its row (W18)', async () => {
     const onRefresh = jest.fn();
     render(
       <MaintenancePanel sessionId="s1" report={{ ...base, staleTabs: [staleTab] }} onRefresh={onRefresh} />,
@@ -113,24 +113,41 @@ describe('MaintenancePanel', () => {
     expect(screen.getByText('Truy cập lần cuối: 2026-08-01')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Lưu trữ' }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    // W18: archive moves the open tab into the Archived Chrome group. It must never delete the
+    // session row - a stale row is kept data, not garbage.
     expect(send.mock.calls[0][0]).toEqual({
-      type: 'TAB_DELETE',
-      id: 's1',
+      type: 'ARCHIVE_STALE',
       sessionId: 's1',
-      url: 'https://old.example.com',
+      urls: ['https://old.example.com'],
     });
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
   });
 
-  it('"Archive all" deletes every stale tab and nothing else', async () => {
+  it('"Archive all" sends every archivable url once and skips ghosts with no live copy (W18)', async () => {
     const other = { ...staleTab, id: 's2', title: 'Second old', url: 'https://old2.example.com' };
+    const ghost = { ...staleTab, id: 's3', title: 'Ghost', url: 'https://ghost.example.com', live: false };
     render(
-      <MaintenancePanel sessionId="s1" report={{ ...base, staleTabs: [staleTab, other] }} onRefresh={jest.fn()} />,
+      <MaintenancePanel
+        sessionId="s1"
+        report={{ ...base, staleTabs: [staleTab, other, ghost] }}
+        onRefresh={jest.fn()}
+      />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Lưu trữ tất cả' }));
-    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
-    const ids = send.mock.calls.map((c: [{ type: string; id: string }]) => c[0].id);
-    expect(ids.sort()).toEqual(['s1', 's2']);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const msg = send.mock.calls[0][0] as { type: string; urls: string[] };
+    expect(msg.type).toBe('ARCHIVE_STALE');
+    expect([...msg.urls].sort()).toEqual(['https://old.example.com', 'https://old2.example.com']);
+    expect(msg.urls).not.toContain('https://ghost.example.com');
+  });
+
+  it('disables the per-row Archive button when the row has no live copy (W18)', () => {
+    const ghost = { ...staleTab, id: 's3', title: 'Ghost', url: 'https://ghost.example.com', live: false };
+    render(
+      <MaintenancePanel sessionId="s1" report={{ ...base, staleTabs: [ghost] }} onRefresh={jest.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: 'Lưu trữ' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Lưu trữ tất cả' })).toBeDisabled();
   });
 
   it('renders the live block: own count, keeper badge, close-extras button', () => {

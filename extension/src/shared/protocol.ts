@@ -31,6 +31,10 @@ export type UiToSw =
   // M3 keeper. Url, not id - same rationale as ACTIVATE_TAB, and TAB_CLOSE_KEEP already
   // matches live tabs by url.
   | { type: 'TAB_CLOSE_DUPES'; url: string; sessionId: string }
+  // Manual stale-archive from the maintenance panel: move the open copies of these urls into
+  // the session window's `Archived` group. The rows stay in the session - archive is not
+  // delete (W18).
+  | { type: 'ARCHIVE_STALE'; sessionId: string; urls: string[] }
   // Sent by URL, not by tab id: the id in the backend is a database id, not the one Chrome
   // assigned, so there is nothing to send but the url. The background matches it against the
   // live tabs and activates the winner.

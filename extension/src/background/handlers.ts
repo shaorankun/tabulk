@@ -19,7 +19,6 @@ import {
   TAB_GROUP_ID_NONE,
   type LiveTab,
   type LiveDuplicateCluster,
-  type ArchivePlan,
 } from '../shared/engine/maintenance';
 import type {
   BackendTab,
@@ -275,12 +274,12 @@ async function appendClientAction(entry: Omit<ClientHistoryEntry, 'id' | 'create
  * per run (the run-local Map is the cache), created through tabs.group - chrome.tabGroups
  * has no create method (P2b) - and titled through tabGroups.update. A failed title write
  * ungroups what it just grouped so no half-created untitled group survives, and the row
- * comes back in failedRows (M7) instead of vanishing from the panel.
+ * url comes back in failedUrls (M7) instead of vanishing from the panel.
  */
 async function executeArchivePlan(
-  entries: ArchivePlan['archive'],
-): Promise<{ failed: BackendTab[]; archived: { id: number; url: string; windowId: number }[] }> {
-  const failed: BackendTab[] = [];
+  entries: { url: string; tabs: LiveTab[] }[],
+): Promise<{ failedUrls: string[]; archived: { id: number; url: string; windowId: number }[] }> {
+  const failedUrls: string[] = [];
   const archived: { id: number; url: string; windowId: number }[] = [];
   const windowArchivedId = new Map<number, number>();
   for (const entry of entries) {
@@ -320,9 +319,9 @@ async function executeArchivePlan(
         entryFailed = true;
       }
     }
-    if (entryFailed) failed.push(entry.row);
+    if (entryFailed) failedUrls.push(entry.url);
   }
-  return { failed, archived };
+  return { failedUrls, archived };
 }
 
 /**
@@ -375,10 +374,21 @@ async function sweepAndStoreReport(
       const plan = planStaleArchive(
         rowReport.staleTabs, live, titles, settings.autoArchiveStale,
       );
-      const { failed: failedRows, archived } = plan.archive.length
-        ? await executeArchivePlan(plan.archive)
-        : { failed: [] as BackendTab[], archived: [] as { id: number; url: string; windowId: number }[] };
-      staleTabs = [...plan.listed, ...failedRows];
+      const archiveEntries = plan.archive.map((entry) => ({
+        url: entry.row.url,
+        tabs: entry.tabs,
+      }));
+      const { failedUrls, archived } = archiveEntries.length
+        ? await executeArchivePlan(archiveEntries)
+        : {
+            failedUrls: [] as string[],
+            archived: [] as { id: number; url: string; windowId: number }[],
+          };
+      const failedSet = new Set(failedUrls);
+      staleTabs = [
+        ...plan.listed,
+        ...plan.archive.filter((entry) => failedSet.has(entry.row.url)).map((entry) => entry.row),
+      ];
       if (archived.length) {
         await appendClientAction({
           kind: 'stale-archive',
@@ -388,6 +398,11 @@ async function sweepAndStoreReport(
         });
       }
     }
+
+    // An archived or user-grouped stale row has live copies; a ghost does not. The panel uses
+    // this to disable its Archive button instead of offering an action with nothing to move.
+    const liveUrls = new Set(live.map((t) => t.url));
+    staleTabs = staleTabs.map((row) => ({ ...row, live: liveUrls.has(row.url) }));
 
     await setSessionReport(sessionId, { ...rowReport, staleTabs, liveDuplicates });
   } catch {
@@ -1079,6 +1094,32 @@ export async function handleMessage(
         // refetches, which reruns the sweep and drops this cluster from the open panel.
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: { closed } };
+      }
+      case 'ARCHIVE_STALE': {
+        const binding = await loadedBinding(msg.sessionId);
+        if (!binding) return { ok: false, error: 'session-not-loaded' };
+        const wanted = new Set(msg.urls);
+        if (!wanted.size) return { ok: true, data: { archived: 0 } };
+        const live = (await chrome.tabs.query({ windowId: binding.windowId }).catch(() => []))
+          .map(toLiveTab)
+          .filter((t): t is LiveTab => t !== null);
+        const entries = [...wanted]
+          .map((url) => ({ url, tabs: live.filter((t) => t.url === url) }))
+          .filter((entry) => entry.tabs.length > 0);
+        if (!entries.length) return { ok: true, data: { archived: 0 } };
+        // The same grouping the sweep uses (one Archived group per window, titled through
+        // tabGroups.update); the rows stay in the session - archive never deletes (W19).
+        const { archived } = await executeArchivePlan(entries);
+        if (archived.length) {
+          await appendClientAction({
+            kind: 'stale-archive',
+            tabIds: archived.map((a) => a.id),
+            tabs: archived.map((a) => ({ url: a.url, windowId: a.windowId })),
+            sessionId: msg.sessionId,
+          });
+          await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        }
+        return { ok: true, data: { archived: archived.length } };
       }
       case 'GROUP_SPLIT': {
         const token = await getToken();

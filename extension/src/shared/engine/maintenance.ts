@@ -139,7 +139,8 @@ export interface DuplicateCluster {
 
 export interface MaintenanceReport {
   duplicates: DuplicateCluster[];
-  staleTabs: BackendTab[];
+  /** `live` is set by the sweep: does the session window currently hold a copy of this url? */
+  staleTabs: (BackendTab & { live?: boolean })[];
   staleThresholdDays: number;
   generatedAt: number;
   /** Filled by the sweep from the currently open tabs; [] at the row level (M6). */

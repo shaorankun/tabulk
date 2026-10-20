@@ -359,8 +359,12 @@ test('TAB_DELETE closes the open copy in the loaded session window (W18)', async
 });
 
 test('TAB_DELETE leaves live tabs alone when the session is not loaded (W18)', async () => {
-  const { getBindings } = await import('../shared/storage');
-  (getBindings as jest.Mock).mockResolvedValue([]);
+  const storage = await import('../shared/storage');
+  // loadedBinding reads getBindingForSession, not the whole binding list.
+  (storage.getBindingForSession as jest.Mock).mockResolvedValue(undefined);
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    { id: 11, url: 'https://t.com', windowId: 1 },
+  ]);
   (chrome.tabs.remove as jest.Mock).mockClear();
   try {
     const res = await handleMessage({
@@ -369,9 +373,9 @@ test('TAB_DELETE leaves live tabs alone when the session is not loaded (W18)', a
     expect(res.ok).toBe(true);
     expect(chrome.tabs.remove).not.toHaveBeenCalled();
   } finally {
-    (getBindings as jest.Mock).mockResolvedValue([
-      { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
-    ]);
+    (storage.getBindingForSession as jest.Mock).mockResolvedValue({
+      windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: [],
+    });
   }
 });
 
@@ -1165,6 +1169,60 @@ test('auto-archive: an ungrouped stale copy is grouped, titled Archived, and the
   expect(tg.update).toHaveBeenCalledWith(7, { title: 'Archived' });
   const stored = await chrome.storage.local.get('maintenanceBySession');
   expect(stored.maintenanceBySession.s1.staleTabs).toEqual([]);
+});
+
+test('ARCHIVE_STALE moves the open copies into the Archived group and records an undoable entry (W18)', async () => {
+  await setClientHistory({ entries: [], cursor: 0 });
+  const tg = stubTabGroups();
+  const { group } = stubTabsGroup();
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    liveTab(21, 'https://old.example.com'),
+    liveTab(22, 'https://other.example.com'),
+  ]);
+  (chrome.storage.local.set as jest.Mock).mockClear();
+
+  const res = await handleMessage({
+    type: 'ARCHIVE_STALE',
+    sessionId: 's1',
+    urls: ['https://old.example.com'],
+  });
+  expect(res).toMatchObject({ ok: true, data: { archived: 1 } });
+  expect(group).toHaveBeenCalledWith({ tabIds: [21], createProperties: { windowId: 1 } });
+  expect(tg.update).toHaveBeenCalledWith(7, { title: 'Archived' });
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+  const history = await getClientHistory();
+  expect(history?.cursor).toBe(1);
+  expect(history?.entries[0]).toMatchObject({
+    kind: 'stale-archive',
+    tabIds: [21],
+    sessionId: 's1',
+  });
+});
+
+test('ARCHIVE_STALE needs the session loaded and never groups in a foreign window (W18)', async () => {
+  const storage = await import('../shared/storage');
+  (storage.getBindingForSession as jest.Mock).mockResolvedValue(undefined);
+  const tg = stubTabGroups();
+  const { group } = stubTabsGroup();
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    liveTab(21, 'https://old.example.com'),
+  ]);
+  try {
+    const res = await handleMessage({
+      type: 'ARCHIVE_STALE',
+      sessionId: 's1',
+      urls: ['https://old.example.com'],
+    });
+    expect(res).toEqual({ ok: false, error: 'session-not-loaded' });
+    expect(group).not.toHaveBeenCalled();
+    expect(tg.update).not.toHaveBeenCalled();
+  } finally {
+    (storage.getBindingForSession as jest.Mock).mockResolvedValue({
+      windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: [],
+    });
+  }
 });
 
 test('a stale copy the user grouped under Work is never touched: the row stays listed (Review Focus 2)', async () => {
