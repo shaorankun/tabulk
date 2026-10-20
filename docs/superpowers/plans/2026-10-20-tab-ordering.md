@@ -401,21 +401,21 @@ git commit -m "feat(backend): tab position column, append-only sync and ordered 
 
 - [ ] **Step 1: Write the failing unit test**
 
-Add to `backend/src/groups/groups.service.spec.ts` (the file already builds a `TestingModule`; add `tab: { update: vi.fn() }` to its mock `prisma` and keep the `$transaction` passthrough it already uses):
+Add to `backend/src/groups/groups.service.spec.ts` (the file already builds a `TestingModule` with a DISTINCT `tx` client and a `$transaction` that passes it; write against `tx`, not `prisma`, because the service must reorder inside the transaction):
 
 ```ts
   it('reorder writes 0..n-1 in the requested order', async () => {
-    mockPrisma.group.findUnique.mockResolvedValue({
+    tx.group.findUnique.mockResolvedValue({
       id: 'g1',
       sessionId: 's1',
       session: { userId: 'u1' },
       tabs: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
     });
-    mockPrisma.tab.update.mockResolvedValue({});
+    tx.tab.update.mockResolvedValue({});
 
     await service.reorder('g1', 'u1', ['c', 'a', 'b']);
 
-    expect(mockPrisma.tab.update.mock.calls.map((c: any[]) => c[0])).toEqual([
+    expect(tx.tab.update.mock.calls.map((c: any[]) => c[0])).toEqual([
       { where: { id: 'c' }, data: { position: 0 } },
       { where: { id: 'a' }, data: { position: 1 } },
       { where: { id: 'b' }, data: { position: 2 } },
@@ -423,7 +423,7 @@ Add to `backend/src/groups/groups.service.spec.ts` (the file already builds a `T
   });
 
   it('reorder rejects a list that is not a permutation and writes nothing', async () => {
-    mockPrisma.group.findUnique.mockResolvedValue({
+    tx.group.findUnique.mockResolvedValue({
       id: 'g1',
       sessionId: 's1',
       session: { userId: 'u1' },
@@ -431,7 +431,7 @@ Add to `backend/src/groups/groups.service.spec.ts` (the file already builds a `T
     });
 
     await expect(service.reorder('g1', 'u1', ['a'])).rejects.toThrow('order-mismatch');
-    expect(mockPrisma.tab.update).not.toHaveBeenCalled();
+    expect(tx.tab.update).not.toHaveBeenCalled();
   });
 ```
 
