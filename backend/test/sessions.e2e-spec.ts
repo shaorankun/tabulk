@@ -216,5 +216,26 @@ describe('Sessions (e2e)', () => {
         .set('Authorization', `Bearer ${otherToken}`)
         .expect(403);
     });
+
+    it('returns groups and tabs in a stable order (TO9)', async () => {
+      const sess = await request(app.getHttpServer())
+        .post('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Order read' });
+      const id = sess.body.id as string;
+      for (const name of ['Zeta', 'Alpha', 'Mid']) {
+        await request(app.getHttpServer())
+          .post(`/sessions/${id}/groups`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ name });
+      }
+      const res = await request(app.getHttpServer())
+        .get(`/sessions/${id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      // Creation order, not name order: the user's groups are created in the order they
+      // chose, and restore uses this array as its plan.
+      expect(res.body.groups.map((g: any) => g.name)).toEqual(['Zeta', 'Alpha', 'Mid']);
+    });
   });
 });

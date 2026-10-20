@@ -46,10 +46,13 @@ model Tab {
   groupId        String
   group          Group                       @relation(fields: [groupId], references: [id], onDelete: Cascade)
   embedding      Unsupported("vector(384)")?
-  createdAt      DateTime                    @default(now())
-  lastAccessedAt DateTime?
-  accessCount    Int                         @default(0)
-}
+    createdAt      DateTime                    @default(now())
+    lastAccessedAt DateTime?
+    accessCount    Int                         @default(0)
+    position       Int                         @default(0)
+
+    @@index([groupId, position])
+  }
 
 model OperationLog {
   id        String    @id @default(cuid())

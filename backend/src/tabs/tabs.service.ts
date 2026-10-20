@@ -1,4 +1,4 @@
-﻿import { Injectable, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -20,7 +20,16 @@ export class TabsService {
     if (!group) throw new NotFoundException('Group not found');
     if (group.session.userId !== userId) throw new ForbiddenException();
 
-    const tab = await this.prisma.tab.create({ data: { title, url, groupId } });
+    // Append, never insert: creation has no position information, and a concurrent
+    // create can therefore land on the same number - the read's createdAt/id tie-break
+    // keeps the order total anyway (TO1).
+    const last = await this.prisma.tab.aggregate({
+      where: { groupId },
+      _max: { position: true },
+    });
+    const tab = await this.prisma.tab.create({
+      data: { title, url, groupId, position: (last._max.position ?? -1) + 1 },
+    });
     await this.embedQueue.add('embed', { tabId: tab.id, title, url }); // fire and forget
     return tab;
   }

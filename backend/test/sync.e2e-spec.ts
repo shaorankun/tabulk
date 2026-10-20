@@ -546,4 +546,56 @@ describe('Sync (e2e)', () => {
     expect(tab.lastAccessedAt).toBe(iso);
     expect(tab.accessCount).toBe(1);
   });
+
+  it('appends new tabs and never reorders known ones (TO3)', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Order sync' });
+    const id = sess.body.id as string;
+
+    const first = await request(app.getHttpServer())
+      .post(`/sessions/${id}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        tabs: [
+          { title: 'A', url: `https://a-${uid}.example.com/a`, groupTitle: 'Work' },
+          { title: 'B', url: `https://b-${uid}.example.com/b`, groupTitle: 'Work' },
+        ],
+      });
+    expect(first.status).toBe(200);
+
+    const read = await request(app.getHttpServer())
+      .get(`/sessions/${id}`)
+      .set('Authorization', `Bearer ${token}`);
+    const group = read.body.groups.find((g: any) => g.name === 'Work');
+    expect(group.tabs.map((t: any) => [t.title, t.position])).toEqual([
+      ['A', 0],
+      ['B', 1],
+    ]);
+
+    // A tab moved in Chrome to another group goes to the END of the target group,
+    // and the known tabs keep their positions.
+    await request(app.getHttpServer())
+      .post(`/sessions/${id}/sync`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        tabs: [
+          { title: 'A', url: `https://a-${uid}.example.com/a`, groupTitle: 'Work' },
+          { title: 'B', url: `https://b-${uid}.example.com/b`, groupTitle: 'Archive' },
+          { title: 'C', url: `https://c-${uid}.example.com/c`, groupTitle: 'Work' },
+        ],
+      })
+      .expect(200);
+
+    const again = await request(app.getHttpServer())
+      .get(`/sessions/${id}`)
+      .set('Authorization', `Bearer ${token}`);
+    const work = again.body.groups.find((g: any) => g.name === 'Work');
+    const archive = again.body.groups.find((g: any) => g.name === 'Archive');
+    expect(work.tabs.map((t: any) => t.title)).toEqual(['A', 'C']);
+    expect(work.tabs.map((t: any) => t.position)).toEqual([0, 1]);
+    expect(archive.tabs.map((t: any) => t.title)).toEqual(['B']);
+    expect(archive.tabs[0].position).toBe(0);
+  });
 });
