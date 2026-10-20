@@ -236,11 +236,44 @@ describe('removing a tab', () => {  beforeEach(() => {
     );
     render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} />);
     fireEvent.click(screen.getByRole('button', { name: translate('vi', 'tab.removeAria') }));
+    // A closed row has no live copy, so no url travels: nothing to close, and an undo must
+    // leave it closed (only an open row is reopened - see the W18 test below).
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      { type: 'TAB_DELETE', id: 't1', sessionId: 's1' },
+      expect.any(Function),
+    );
     const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
     fireEvent.click(undo);
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
       { type: 'OPERATION_UNDO', id: 'op1' },
       expect.any(Function),
+    );
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'RESTORE_TABS' }),
+      expect.any(Function),
+    );
+  });
+
+  test('removing an open tab closes it and a successful undo reopens it (W18)', async () => {
+    (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+      (_msg: unknown, cb?: (res: unknown) => void) => {
+        cb?.({ ok: true, data: { operationId: 'op1' } });
+        return true;
+      },
+    );
+    render(<TabRow sessionId="s1" tab={tab} open={true} groupId="g1" groups={groups} />);
+    fireEvent.click(screen.getByRole('button', { name: translate('vi', 'tab.removeAria') }));
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      { type: 'TAB_DELETE', id: 't1', sessionId: 's1', url: tab.url },
+      expect.any(Function),
+    );
+    const undo = await screen.findByRole('button', { name: translate('vi', 'history.undo') });
+    fireEvent.click(undo);
+    await waitFor(() =>
+      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        { type: 'RESTORE_TABS', urls: [tab.url], sessionId: 's1' },
+        expect.any(Function),
+      ),
     );
   });
 

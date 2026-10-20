@@ -20,8 +20,10 @@ export type UiToSw =
   | { type: 'SESSION_RENAME'; id: string; name: string }
   | { type: 'GROUP_CREATE'; sessionId: string; name: string }
   | { type: 'GROUP_RENAME'; id: string; name: string }
-  | { type: 'GROUP_DELETE'; id: string }
-  | { type: 'TAB_DELETE'; id: string }
+  | { type: 'GROUP_DELETE'; id: string; sessionId?: string; urls?: string[] }
+  // `url`/`sessionId` are what let the background close the open copy too (W18): a row deleted
+  // while its tab is open would otherwise be re-captured by the next sync.
+  | { type: 'TAB_DELETE'; id: string; sessionId?: string; url?: string }
   | { type: 'TAB_MOVE'; id: string; groupId: string }
   | { type: 'TAB_KEEP'; url: string; keep: boolean; sessionId: string }
   | { type: 'TAB_CLOSE_KEEP'; url: string; sessionId: string }

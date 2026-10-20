@@ -29,17 +29,27 @@ export function MaintenancePanel({
 }) {
   const { t } = useI18n();
 
-  const removeIds = (ids: string[]) => {
-    if (!ids.length) return;
+  const removeRows = (rows: { id: string; url?: string }[]) => {
+    if (!rows.length) return;
     // The deletes go one at a time: borrowOperationId (D4) reads the newest log row, so two
     // deletes in flight can each observe the other's row and hand back the same (or a wrong)
     // operationId, making the aggregated Undo restore fewer tabs than it claims. Serialising
     // keeps the newest row the one just performed - the premise D4 was written against.
     void (async () => {
       const responses: SwResponse[] = [];
-      for (const id of ids) {
+      for (const row of rows) {
         try {
-          responses.push(await send({ type: 'TAB_DELETE', id }));
+          // A stale row may still be open (it was auto-archived), and a row deleted while its
+          // tab stays open is re-added by the next capture (W18). Duplicates deliberately pass
+          // no url: they share the keeper's url, so closing by url would take the keeper too.
+          responses.push(
+            await send({
+              type: 'TAB_DELETE',
+              id: row.id,
+              sessionId,
+              ...(row.url ? { url: row.url } : {}),
+            }),
+          );
         } catch (e) {
           // A rejected send (dead SW / lastError) is a failed delete, exactly like { ok: false }.
           responses.push({ ok: false, error: e instanceof Error ? e.message : String(e) });
@@ -70,7 +80,7 @@ export function MaintenancePanel({
           }
         : undefined;
       if (failed.length) {
-        toast(t('undo.toast.bulkPartial', { done, total: ids.length }), {
+        toast(t('undo.toast.bulkPartial', { done, total: rows.length }), {
           kind: 'error',
           action: undoAction,
           duration: 5000,
@@ -120,7 +130,7 @@ export function MaintenancePanel({
               <span className="maintenance-count">
                 {t('maintenance.duplicatesCount', { count: duplicateIds.length })}
               </span>
-              <button type="button" onClick={() => removeIds(duplicateIds)}>
+              <button type="button" onClick={() => removeRows(duplicateIds.map((id) => ({ id })))}>
                 {t('maintenance.removeAll')}
               </button>
             </>
@@ -144,7 +154,7 @@ export function MaintenancePanel({
                 ))}
                 <button
                   type="button"
-                  onClick={() => removeIds(cluster.duplicates.map((d) => d.id))}
+                  onClick={() => removeRows(cluster.duplicates.map((d) => ({ id: d.id })))}
                 >
                   {t('maintenance.removeDuplicates', { count: cluster.duplicates.length })}
                 </button>
@@ -190,7 +200,7 @@ export function MaintenancePanel({
               <span className="maintenance-count">
                 {t('maintenance.staleCount', { count: staleIds.length })}
               </span>
-              <button type="button" onClick={() => removeIds(staleIds)}>
+              <button type="button" onClick={() => removeRows(report.staleTabs)}>
                 {t('maintenance.archiveAll')}
               </button>
             </>
@@ -209,7 +219,7 @@ export function MaintenancePanel({
                     {t('maintenance.lastAccessed', { date })}
                   </span>
                 )}
-                <button type="button" onClick={() => removeIds([tab.id])}>
+                <button type="button" onClick={() => removeRows([tab])}>
                   {t('maintenance.archive')}
                 </button>
               </div>

@@ -42,6 +42,9 @@ export function GroupRow({
   const [flashId, setFlashId] = useState<string | null>(null);
   const { t } = useI18n();
   const openInWindow = group.tabs.some((tab) => openUrls.includes(tab.url));
+  // W18 closes only what is open in this window, so Undo reopens exactly that (a row that was
+  // already closed must stay closed after an undo).
+  const openGroupUrls = group.tabs.map((tab) => tab.url).filter((url) => openUrls.includes(url));
 
   useEffect(() => {
     if (!revealTabId) return;
@@ -115,7 +118,12 @@ export function GroupRow({
       confirmLabel: t('group.deleteConfirmLabel'),
       danger: true,
       onConfirm: () =>
-        void send({ type: 'GROUP_DELETE', id: group.id })
+        void send({
+          type: 'GROUP_DELETE',
+          id: group.id,
+          sessionId,
+          urls: openGroupUrls,
+        })
           .then((res) => {
             if (!res.ok) {
               // Same guard as the split branch: a response with no `error` code must render a
@@ -124,7 +132,14 @@ export function GroupRow({
               return;
             }
             const operationId = (res.data as { operationId?: string } | undefined)?.operationId;
-            showUndoToast(t('undo.toast.groupDeleted'), operationId, t);
+            showUndoToast(t('undo.toast.groupDeleted'), operationId, t, () => {
+              // W18: the delete closed the group's open tabs too, so undo reopens them.
+              void send({
+                type: 'RESTORE_TABS',
+                urls: openGroupUrls,
+                sessionId,
+              });
+            });
           })
           .catch((e) => toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error')),
     };

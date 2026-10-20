@@ -81,6 +81,9 @@ describe('MaintenancePanel', () => {
     const ids = send.mock.calls.map((c: [{ type: string; id: string }]) => c[0].id);
     expect(ids.sort()).toEqual(['d1', 'd2']);
     expect(ids).not.toContain('k1');
+    // W18: a duplicate row shares the keeper's url, so it must never carry a url - closing by
+    // url from here would take the keeper's live tab with it.
+    send.mock.calls.forEach((c: [{ url?: string }]) => expect(c[0].url).toBeUndefined());
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
   });
 
@@ -110,7 +113,12 @@ describe('MaintenancePanel', () => {
     expect(screen.getByText('Truy cập lần cuối: 2026-08-01')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Lưu trữ' }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    expect(send.mock.calls[0][0]).toEqual({ type: 'TAB_DELETE', id: 's1' });
+    expect(send.mock.calls[0][0]).toEqual({
+      type: 'TAB_DELETE',
+      id: 's1',
+      sessionId: 's1',
+      url: 'https://old.example.com',
+    });
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
   });
 

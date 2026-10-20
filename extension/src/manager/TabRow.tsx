@@ -181,13 +181,24 @@ export function TabRow({
           aria-label={t('tab.removeAria')}
           title={t('tab.removeAria')}
           onClick={() =>
-            void send({ type: 'TAB_DELETE', id: tab.id })
+            void send({
+              type: 'TAB_DELETE',
+              id: tab.id,
+              sessionId,
+              // W18: only an open row has a copy to close (and to reopen on undo).
+              ...(open ? { url: tab.url } : {}),
+            })
               .then((res) => {
                 if (res.ok) {
                   showUndoToast(
                     t('undo.toast.tabDeleted'),
                     (res.data as { operationId?: string } | undefined)?.operationId,
                     t,
+                    open
+                      ? () => {
+                          void send({ type: 'RESTORE_TABS', urls: [tab.url], sessionId });
+                        }
+                      : undefined,
                   );
                 } else {
                   toast(errorMessage(res.error, t), 'error');

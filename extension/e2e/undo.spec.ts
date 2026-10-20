@@ -131,6 +131,11 @@ test('removing a tab offers Undo and restores it', async () => {
       timeout: 15_000,
     });
 
+    // W18: the row was open in the loaded window, so removing it closes the tab too. Without
+    // that, the next auto-capture would re-add the row a sync later.
+    const probePages = () => context.pages().filter((p) => p.url().endsWith('/undo-toast-probe'));
+    await expect.poll(() => probePages().length, { timeout: 15_000 }).toBe(0);
+
     // The borrowed operation id turns the success toast into an actionable Undo toast. Waiting
     // for the action button (not just any toast) is the assertion that the borrow worked.
     const toastAction = manager.locator('.toast-action');
@@ -142,6 +147,8 @@ test('removing a tab offers Undo and restores it', async () => {
     await expect(manager.locator('[data-tab-id]', { hasText: 'Undo probe' })).toBeVisible({
       timeout: 15_000,
     });
+    // ...and the tab the delete closed is opened again (W18), not just its row.
+    await expect.poll(() => probePages().length, { timeout: 15_000 }).toBe(1);
 
     expect(pageErrors).toEqual([]);
   } finally {

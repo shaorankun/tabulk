@@ -41,6 +41,21 @@ describe('showUndoToast', () => {
     expect(document.querySelector('.toast')).toBeNull();
   });
 
+  it('runs the onUndone callback only after a successful undo (W18 reopens the closed tab)', async () => {
+    const onUndone = jest.fn();
+    (send as jest.Mock).mockResolvedValue({ ok: false, error: 'already undone' });
+    showUndoToast('Tab removed', 'op1', t, onUndone);
+    (document.querySelector('.toast button') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onUndone).not.toHaveBeenCalled();
+    document.body.innerHTML = '';
+    (send as jest.Mock).mockResolvedValue({ ok: true });
+    showUndoToast('Tab removed', 'op2', t, onUndone);
+    (document.querySelector('.toast button') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onUndone).toHaveBeenCalledTimes(1);
+  });
+
   it('shows an error toast when the undo is refused', async () => {
     (send as jest.Mock).mockResolvedValue({ ok: false, error: 'already undone' });
     showUndoToast('Tab removed', 'op1', t);

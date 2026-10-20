@@ -1,4 +1,4 @@
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { GroupRow } from './GroupRow';
 import { translate } from '../shared/i18n/translate';
 import { chrome } from 'jest-chrome';
@@ -200,12 +200,19 @@ test('the Split dialog shows the "into several topic-based groups" copy', async 
 });
 
 test('Delete group → dialog → confirming → GROUP_DELETE', () => {
-  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  // One of the two tabs is open in the window: only that url travels, because only it has a
+  // live copy to close (W18).
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[g1.tabs[0].url]} />);
   fireEvent.click(screen.getByRole('button', { name: /delete group/i }));
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /xóa group/i }));
   expect(lastMsg()).toEqual(
-    expect.objectContaining({ type: 'GROUP_DELETE', id: 'g1' }),
+    expect.objectContaining({
+      type: 'GROUP_DELETE',
+      id: 'g1',
+      sessionId: 's1',
+      urls: ['https://developer.mozilla.org'],
+    }),
   );
 });
 
@@ -215,7 +222,7 @@ test('offers Undo on the group-delete toast', async () => {
     else cb?.({ ok: true });
     return true;
   });
-  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[g1.tabs[1].url]} />);
   fireEvent.click(screen.getByRole('button', { name: translate('vi', 'group.deleteAria') }));
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: translate('vi', 'group.deleteConfirmLabel') }));
@@ -225,6 +232,17 @@ test('offers Undo on the group-delete toast', async () => {
   expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
     { type: 'OPERATION_UNDO', id: 'opG' },
     expect.any(Function),
+  );
+  // W18: confirming the delete closed the group's open tabs, so a successful undo reopens them.
+  await waitFor(() =>
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      {
+        type: 'RESTORE_TABS',
+        urls: ['https://prisma.io'],
+        sessionId: 's1',
+      },
+      expect.any(Function),
+    ),
   );
 });
 
@@ -352,7 +370,7 @@ test('a failed group delete with no error code falls back to a real message, not
     else cb?.({ ok: true });
     return true;
   });
-  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} />);
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[g1.tabs[1].url]} />);
   fireEvent.click(screen.getByRole('button', { name: translate('vi', 'group.deleteAria') }));
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: translate('vi', 'group.deleteConfirmLabel') }));

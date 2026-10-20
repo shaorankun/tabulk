@@ -345,6 +345,50 @@ test('TAB_DELETE calls apiClient.deleteTab and writes sessionTouchedAt (triggers
   );
 });
 
+test('TAB_DELETE closes the open copy in the loaded session window (W18)', async () => {
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    { id: 11, url: 'https://t.com', windowId: 1 },
+    { id: 12, url: 'https://other.com', windowId: 1 },
+  ]);
+  (chrome.tabs.remove as jest.Mock).mockClear();
+  const res = await handleMessage({
+    type: 'TAB_DELETE', id: 't1', sessionId: 's1', url: 'https://t.com',
+  });
+  expect(res).toMatchObject({ ok: true, data: { closed: 1 } });
+  expect(chrome.tabs.remove).toHaveBeenCalledWith([11]);
+});
+
+test('TAB_DELETE leaves live tabs alone when the session is not loaded (W18)', async () => {
+  const { getBindings } = await import('../shared/storage');
+  (getBindings as jest.Mock).mockResolvedValue([]);
+  (chrome.tabs.remove as jest.Mock).mockClear();
+  try {
+    const res = await handleMessage({
+      type: 'TAB_DELETE', id: 't1', sessionId: 's2', url: 'https://t.com',
+    });
+    expect(res.ok).toBe(true);
+    expect(chrome.tabs.remove).not.toHaveBeenCalled();
+  } finally {
+    (getBindings as jest.Mock).mockResolvedValue([
+      { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+    ]);
+  }
+});
+
+test('GROUP_DELETE closes the open tabs of that group in the loaded window (W18)', async () => {
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    { id: 11, url: 'https://a.com', windowId: 1 },
+    { id: 12, url: 'https://b.com', windowId: 1 },
+    { id: 13, url: 'https://c.com', windowId: 1 },
+  ]);
+  (chrome.tabs.remove as jest.Mock).mockClear();
+  const res = await handleMessage({
+    type: 'GROUP_DELETE', id: 'g1', sessionId: 's1', urls: ['https://a.com', 'https://b.com'],
+  });
+  expect(res).toMatchObject({ ok: true, data: { closed: 2 } });
+  expect(chrome.tabs.remove).toHaveBeenCalledWith([11, 12]);
+});
+
 test('TAB_MOVE calls apiClient.moveTab(token, id, groupId) and writes sessionTouchedAt', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');

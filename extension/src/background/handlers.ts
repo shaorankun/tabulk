@@ -119,6 +119,30 @@ async function loadedBinding(sessionId: string): Promise<WindowBinding | null> {
   return binding?.sessionId ? binding : null;
 }
 
+/**
+ * W18: deleting a row of a loaded session removes its open copy from that session's window.
+ * Otherwise the tab stays open and the next capture re-adds the row, so the delete looks
+ * undone a sync later. Best effort: the backend delete already happened, so a failure here
+ * must not turn the response into an error.
+ */
+async function closeUrlsInSessionWindow(sessionId: string, urls: string[]): Promise<number> {
+  if (!sessionId || !urls.length) return 0;
+  const binding = await loadedBinding(sessionId);
+  if (!binding) return 0;
+  const wanted = new Set(urls);
+  const open = await chrome.tabs.query({ windowId: binding.windowId }).catch(() => []);
+  const ids = open
+    .filter((t) => typeof t.id === 'number' && t.url && wanted.has(t.url))
+    .map((t) => t.id as number);
+  if (!ids.length) return 0;
+  try {
+    await chrome.tabs.remove(ids);
+  } catch {
+    return 0;
+  }
+  return ids.length;
+}
+
 async function cleanupSession(
   token: string,
   client: ApiClient,
@@ -963,8 +987,12 @@ export async function handleMessage(
         const client = apiClientFor(settings.apiBaseUrl);
         await client.deleteGroup(token, msg.id);
         const operationId = await borrowOperationId(client, token, 'group-delete');
+        const closed = await closeUrlsInSessionWindow(msg.sessionId ?? '', msg.urls ?? []);
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
-        return { ok: true, data: operationId ? { operationId } : {} };
+        return {
+          ok: true,
+          data: { ...(operationId ? { operationId } : {}), ...(closed ? { closed } : {}) },
+        };
       }
       case 'TAB_DELETE': {
         const token = await getToken();
@@ -973,8 +1001,15 @@ export async function handleMessage(
         const client = apiClientFor(settings.apiBaseUrl);
         await client.deleteTab(token, msg.id);
         const operationId = await borrowOperationId(client, token, 'tab-delete');
+        const closed = await closeUrlsInSessionWindow(
+          msg.sessionId ?? '',
+          msg.url ? [msg.url] : [],
+        );
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
-        return { ok: true, data: operationId ? { operationId } : {} };
+        return {
+          ok: true,
+          data: { ...(operationId ? { operationId } : {}), ...(closed ? { closed } : {}) },
+        };
       }
       case 'TAB_MOVE': {
         const token = await getToken();
