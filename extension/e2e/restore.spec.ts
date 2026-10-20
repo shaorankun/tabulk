@@ -3,6 +3,7 @@ import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { mkdtempSync, rmSync } from 'fs';
+import { loadSession } from './support';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -89,12 +90,12 @@ async function api(path: string, init?: RequestInit) {
       await tabs[i].goto(FIXTURE[i].url);
     }
 
-    const captured = await popup.evaluate(async ({ sessionId }) => {
-      return await new Promise((resolve) => {
-        chrome.runtime.sendMessage({ type: 'CAPTURE_NOW', sessionId } as any, (res: any) => resolve(res));
-      });
-    }, { sessionId });
-    expect(captured).toMatchObject({ ok: true });
+    // Loading the session replaces the old `CAPTURE_NOW { sessionId }`: a load captures the
+    // outgoing window and binds the session (W2/W3), and CAPTURE_NOW no longer takes a session
+    // id. The three fixture URLs are already the session's rows, so the load keeps every tab,
+    // closes none and opens none - it only binds and captures the window into the session.
+    const load = await loadSession(popup, sessionId, 'merge');
+    expect(load).toMatchObject({ closed: 0, opened: 0, reused: FIXTURE.length });
 
     const afterSave = (await api(`/sessions/${sessionId}`, { headers: auth })).body as {
       groups: { tabs: { url: string }[] }[];
@@ -229,12 +230,11 @@ async function api(path: string, init?: RequestInit) {
         'the other two tabs are ungrouped, so their groupId is TAB_GROUP_ID_NONE',
       ).toEqual([-1, -1]);
 
-      const captured = await popup.evaluate(async ({ sessionId }) => {
-        return await new Promise((resolve) => {
-          chrome.runtime.sendMessage({ type: 'CAPTURE_NOW', sessionId } as any, (res: any) => resolve(res));
-        });
-      }, { sessionId });
-      expect(captured).toMatchObject({ ok: true, data: { added: FIXTURE.length, duplicates: 0 } });
+      // The empty session is bound and the outgoing window captured in one step: with no target
+      // urls yet, all three tabs are strays and 'merge' saves them into this session (W3),
+      // carrying each tab's Chrome group title. This replaces `CAPTURE_NOW { sessionId }`.
+      const load = await loadSession(popup, sessionId, 'merge');
+      expect(load).toMatchObject({ closed: 0, opened: 0 });
 
       // One read is enough, and this is why: CAPTURE_NOW awaits the backend's
       // transaction before it answers, and nothing after it can move a row between
@@ -275,11 +275,11 @@ async function api(path: string, init?: RequestInit) {
         'Chrome destroys a group whose last tab left, so Research is gone there',
       ).not.toContain('Research');
 
-      const captured2 = await popup.evaluate(async ({ sessionId }) => {
+      const captured2 = await popup.evaluate(async () => {
         return await new Promise((resolve) => {
-          chrome.runtime.sendMessage({ type: 'CAPTURE_NOW', sessionId } as any, (res: any) => resolve(res));
+          chrome.runtime.sendMessage({ type: 'CAPTURE_NOW' } as any, (res: any) => resolve(res));
         });
-      }, { sessionId });
+      });
       // added 0 proves all three URLs were already known, so the tab can only have
       // arrived at Docs through the move path and not by being re-added. The backend
       // answers duplicates = (known rows it was given) = exactly the one moved tab;
@@ -343,11 +343,11 @@ async function api(path: string, init?: RequestInit) {
         }, { timeout: 10_000, message: 'Chrome must report the renamed tab before capture' })
         .toBe(RENAMED);
 
-      const captured3 = await popup.evaluate(async ({ sessionId }) => {
+      const captured3 = await popup.evaluate(async () => {
         return await new Promise((resolve) => {
-          chrome.runtime.sendMessage({ type: 'CAPTURE_NOW', sessionId } as any, (res: any) => resolve(res));
+          chrome.runtime.sendMessage({ type: 'CAPTURE_NOW' } as any, (res: any) => resolve(res));
         });
-      }, { sessionId });
+      });
       // The changed title makes this a known row being refreshed, not a no-op: it is
       // sent with the groupTitle key OMITTED (capture drops it for an ungrouped tab),
       // so `target` on the backend is genuinely undefined here.

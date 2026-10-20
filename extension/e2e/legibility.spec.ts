@@ -275,11 +275,24 @@ test('the popup fits 320px, and every text colour clears WCAG AA', async () => {
 
     // --- 2b. the kept-tab dot -------------------------------------------------------------
     // The dot is a 6px graphical object with no text, so neither sweep above looks at it and
-    // jsdom resolves no colour at all. Mark tab b as kept (it is closed here - no Chrome tab has
-    // that url), reload so GET_STATE hands the manager its keepUrls, and read the two dots: the
-    // kept one must be the --keep blue, the plain closed one the muted grey. Literal rgb values,
-    // not the token read back, so a token that stops being applied fails this.
-    await popup.evaluate(() => chrome.storage.local.set({ keepTabUrls: ['https://example.com/b'] }));
+    // jsdom resolves no colour at all. The session load above opened both fixture tabs, so close
+    // them first - the kept state only exists on a *closed* row (an open one stays live, N3) -
+    // then keep only b, which leaves a kept-closed dot and a plain-closed dot to compare.
+    // Keeps are per session since W6, and the legacy global set is only migrated once, when the
+    // session's keep set is first read, so writing `keepTabUrls` here is ignored.
+    await popup.evaluate(
+      (urls) =>
+        Promise.all(
+          urls.map((url) =>
+            chrome.tabs.query({ url }).then((ts) => Promise.all(ts.map((t) => chrome.tabs.remove(t.id!)))),
+          ),
+        ),
+      ['https://example.com/a', 'https://example.com/b'],
+    );
+    await popup.evaluate(
+      (sessionId) => chrome.storage.local.set({ keepBySession: { [sessionId]: ['https://example.com/b'] } }),
+      sid,
+    );
     await manager.reload();
     await manager.waitForSelector('.group-title', { timeout: 20_000 });
     await manager.locator('.group-title').first().click();

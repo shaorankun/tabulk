@@ -3,6 +3,7 @@ import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { mkdtempSync, rmSync } from 'fs';
+import { seedBinding } from './support';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API = 'http://localhost:3000';
@@ -95,6 +96,11 @@ test('the maintenance panel: real sweep on open, real duplicate removal, live st
     );
     expect(login).toMatchObject({ ok: true });
 
+    // Seed the binding directly instead of loading the session: a real load would close the
+    // window's other pages and open the fixture URLs, which changes what the live sweep sees.
+    // The subject here is the sweep the mount-time GET_SESSION runs for the bound window.
+    await seedBinding(popup, sid);
+
     const manager = await context.newPage();
     const pageErrors: string[] = [];
     manager.on('pageerror', (e) => pageErrors.push(e.message));
@@ -110,12 +116,13 @@ test('the maintenance panel: real sweep on open, real duplicate removal, live st
     await expect
       .poll(
         async () =>
-          manager.evaluate(async () => {
-            const r = (await chrome.storage.local.get('maintenanceReport')).maintenanceReport as
-              | { duplicates?: unknown[]; staleTabs?: unknown[] }
+          manager.evaluate(async (sessionId) => {
+            const map = (await chrome.storage.local.get('maintenanceBySession')).maintenanceBySession as
+              | Record<string, { duplicates?: unknown[]; staleTabs?: unknown[] }>
               | undefined;
+            const r = map?.[sessionId];
             return Array.isArray(r?.duplicates) && Array.isArray(r?.staleTabs);
-          }),
+          }, sid),
         { timeout: 20_000 },
       )
       .toBe(true);
@@ -142,11 +149,13 @@ test('the maintenance panel: real sweep on open, real duplicate removal, live st
     await expect(manager.locator('.maintenance-tab--stale .maintenance-tab-title')).toHaveText('Old article');
 
     // The live path: a report written while the modal is open repaints it in place.
-    await worker.evaluate(() => {
+    await worker.evaluate((sessionId) => {
       chrome.storage.local.set({
-        maintenanceReport: { duplicates: [], staleTabs: [], staleThresholdDays: 30, generatedAt: Date.now() },
+        maintenanceBySession: {
+          [sessionId]: { duplicates: [], staleTabs: [], staleThresholdDays: 30, generatedAt: Date.now() },
+        },
       });
-    });
+    }, sid);
     await expect(manager.locator('.maintenance-empty')).toHaveCount(2, { timeout: 10_000 });
     await expect(manager.locator('.maintenance-cluster')).toHaveCount(0);
     await expect(panel).toBeVisible();

@@ -3,6 +3,7 @@ import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { mkdtempSync, rmSync } from 'fs';
+import { loadSession, seedBinding } from './support';
 import { translate } from '../src/shared/i18n/translate';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -40,11 +41,11 @@ async function seed(
     body: JSON.stringify({ tabs: tabs.map((t) => ({ ...t, lastAccessedAt: t.lastAccessedAt ?? nowIso })) }),
   });
   expect(sync.status).toBe(200);
-  return { email, password };
+  return { email, password, sid };
 }
 
 /** Boots a fresh profile with the built extension and logs the popup into the backend. */
-async function openManager(email: string, password: string) {
+async function openManager(email: string, password: string, sessionId: string) {
   const dist = path.resolve(__dirname, '../dist');
   const profileDir = mkdtempSync(path.join(os.tmpdir(), 'tabmanager-undo-'));
   const context: BrowserContext = await chromium.launchPersistentContext(profileDir, {
@@ -66,6 +67,10 @@ async function openManager(email: string, password: string) {
     { email, password },
   );
   expect(login).toMatchObject({ ok: true });
+
+  // The seeded tabs are not open yet, so the load opens them into this window and they become
+  // the live rows the UI acts on. Without a binding the live actions answer session-not-loaded.
+  await loadSession(popup, sessionId);
 
   const manager = await context.newPage();
   const pageErrors: string[] = [];
@@ -106,12 +111,12 @@ test('removing a tab offers Undo and restores it', async () => {
   test.setTimeout(180_000);
 
   const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const { email, password } = await seed(`undo_toast_${uid}@test.com`, 'Undo toast', [
+  const { email, password, sid } = await seed(`undo_toast_${uid}@test.com`, 'Undo toast', [
     { title: 'Undo probe', url: 'https://example.com/undo-toast-probe' },
     { title: 'Undo keeper', url: 'https://example.com/undo-toast-keeper' },
   ]);
 
-  const { context, profileDir, manager, pageErrors } = await openManager(email, password);
+  const { context, profileDir, manager, pageErrors } = await openManager(email, password, sid);
   try {
     await expect(manager.locator('h1')).toHaveText('Undo toast', { timeout: 15_000 });
 
@@ -149,12 +154,12 @@ test('undoes a delete from the History panel', async () => {
   test.setTimeout(180_000);
 
   const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const { email, password } = await seed(`undo_history_${uid}@test.com`, 'Undo history', [
+  const { email, password, sid } = await seed(`undo_history_${uid}@test.com`, 'Undo history', [
     { title: 'History probe', url: 'https://example.com/undo-history-probe' },
     { title: 'History keeper', url: 'https://example.com/undo-history-keeper' },
   ]);
 
-  const { context, profileDir, manager, pageErrors } = await openManager(email, password);
+  const { context, profileDir, manager, pageErrors } = await openManager(email, password, sid);
   try {
     await expect(manager.locator('h1')).toHaveText('Undo history', { timeout: 15_000 });
 
@@ -191,7 +196,7 @@ test('undoes a delete from the History panel', async () => {
 });
 
 /** Boots a fresh profile with the extension, logs in, opens the given urls, then the manager. */
-async function openWithTabs(email: string, password: string, urls: string[]) {
+async function openWithTabs(email: string, password: string, sessionId: string, urls: string[]) {
   const dist = path.resolve(__dirname, '../dist');
   const profileDir = mkdtempSync(path.join(os.tmpdir(), 'tabmanager-undo-b-'));
   const context: BrowserContext = await chromium.launchPersistentContext(profileDir, {
@@ -219,6 +224,11 @@ async function openWithTabs(email: string, password: string, urls: string[]) {
     await p.goto(url);
   }
 
+  // The opened urls are strays for this unbound window: 'merge' saves them into the seeded
+  // session (a duplicate pair stays two copies - extras of a target url are never closed) and
+  // binds the window, so the live rows and the sweep have a window to work with.
+  await loadSession(popup, sessionId);
+
   const manager = await context.newPage();
   const pageErrors: string[] = [];
   manager.on('pageerror', (e) => pageErrors.push(e.message));
@@ -231,11 +241,11 @@ test('closing duplicate tabs offers Undo and reopens them', async () => {
   test.setTimeout(240_000);
   const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const dupUrl = 'https://example.com/round-b-dup-live';
-  const { email, password } = await seed(`undo_dup_${uid}@test.com`, 'Undo dupes', [
+  const { email, password, sid } = await seed(`undo_dup_${uid}@test.com`, 'Undo dupes', [
     { title: 'Dup seed', url: dupUrl },
   ]);
 
-  const { context, profileDir, manager, pageErrors } = await openWithTabs(email, password, [
+  const { context, profileDir, manager, pageErrors } = await openWithTabs(email, password, sid, [
     dupUrl,
     dupUrl,
   ]);
@@ -277,7 +287,7 @@ test('auto-archiving a stale tab offers Undo and ungroups it', async () => {
   test.setTimeout(240_000);
   const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const staleUrl = 'https://example.com/round-b-stale-live';
-  const { email, password } = await seed(`undo_stale_${uid}@test.com`, 'Undo stale', [
+  const { email, password, sid } = await seed(`undo_stale_${uid}@test.com`, 'Undo stale', [
     {
       title: 'Stale live',
       url: staleUrl,
@@ -287,7 +297,7 @@ test('auto-archiving a stale tab offers Undo and ungroups it', async () => {
     },
   ]);
 
-  const { context, profileDir, manager, pageErrors } = await openWithTabs(email, password, [staleUrl]);
+  const { context, profileDir, manager, pageErrors } = await openWithTabs(email, password, sid, [staleUrl]);
   try {
     await expect(manager.locator('h1')).toHaveText('Undo stale', { timeout: 15_000 });
 
@@ -331,11 +341,11 @@ test('redoes a reopened duplicate from the History panel', async () => {
   test.setTimeout(240_000);
   const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const dupUrl = 'https://example.com/round-c-redo-dup';
-  const { email, password } = await seed(`undo_redo_${uid}@test.com`, 'Undo redo', [
+  const { email, password, sid } = await seed(`undo_redo_${uid}@test.com`, 'Undo redo', [
     { title: 'Redo seed', url: dupUrl },
   ]);
 
-  const { context, profileDir, manager, pageErrors } = await openWithTabs(email, password, [
+  const { context, profileDir, manager, pageErrors } = await openWithTabs(email, password, sid, [
     dupUrl,
     dupUrl,
   ]);
@@ -388,12 +398,12 @@ test('redoes a server undo from the History panel', async () => {
   test.setTimeout(180_000);
 
   const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const { email, password } = await seed(`undo_server_redo_${uid}@test.com`, 'Server redo', [
+  const { email, password, sid } = await seed(`undo_server_redo_${uid}@test.com`, 'Server redo', [
     { title: 'Redo probe', url: 'https://example.com/server-redo-probe' },
     { title: 'Redo keeper', url: 'https://example.com/server-redo-keeper' },
   ]);
 
-  const { context, profileDir, manager, pageErrors } = await openManager(email, password);
+  const { context, profileDir, manager, pageErrors } = await openManager(email, password, sid);
   try {
     await expect(manager.locator('h1')).toHaveText('Server redo', { timeout: 15_000 });
 
@@ -437,7 +447,7 @@ test('client history survives a restart and a dedupe-close undoes by url', async
   test.setTimeout(300_000);
   const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const dupUrl = 'https://example.com/round-f-restart-dup';
-  const { email, password } = await seed(`undo_restart_${uid}@test.com`, 'Undo restart', [
+  const { email, password, sid } = await seed(`undo_restart_${uid}@test.com`, 'Undo restart', [
     { title: 'Restart seed', url: dupUrl },
   ]);
   const dist = path.resolve(__dirname, '../dist');
@@ -467,6 +477,10 @@ test('client history survives a restart and a dedupe-close undoes by url', async
       { email, password },
     );
     expect(login).toMatchObject({ ok: true });
+    // Seeded rather than loaded: the two copies below are created by hand and the sweep only
+    // clusters live tabs of a bound window. A load would also open the seeded row, making three
+    // copies instead of the pair this test's relative count is written against.
+    await seedBinding(popup, sid);
     const a = await first.context.newPage();
     await a.goto(dupUrl);
     const b = await first.context.newPage();
@@ -489,6 +503,12 @@ test('client history survives a restart and a dedupe-close undoes by url', async
   // Second launch, same profile: the entry must be listed and undo must reopen the copy by url.
   const second = await launch();
   try {
+    // onStartup clears the bindings, so the session is dormant again and W11 hides the row's
+    // actions (needsLoad). Loading it is also what the user would do, and the undo itself is
+    // url-based: the tab the load opens is the copy the entry reopens next to.
+    const popup = await second.context.newPage();
+    await popup.goto(`chrome-extension://${second.extId}/src/popup/index.html`);
+    await loadSession(popup, sid);
     const manager = await second.context.newPage();
     const pageErrors: string[] = [];
     manager.on('pageerror', (e) => pageErrors.push(e.message));
@@ -524,12 +544,12 @@ test('deleting a group offers Undo and restores the group and its tabs', async (
   test.setTimeout(180_000);
 
   const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const { email, password } = await seed(`undo_group_delete_${uid}@test.com`, 'Undo group delete', [
+  const { email, password, sid } = await seed(`undo_group_delete_${uid}@test.com`, 'Undo group delete', [
     { title: 'Group probe one', url: 'https://example.com/undo-group-probe-one' },
     { title: 'Group probe two', url: 'https://example.com/undo-group-probe-two' },
   ]);
 
-  const { context, profileDir, manager, pageErrors } = await openManager(email, password);
+  const { context, profileDir, manager, pageErrors } = await openManager(email, password, sid);
   try {
     await expect(manager.locator('h1')).toHaveText('Undo group delete', { timeout: 15_000 });
 
@@ -586,11 +606,11 @@ test('deleting a session offers Undo and restores it', async () => {
 
   const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const sessionName = 'Undo session delete';
-  const { email, password } = await seed(`undo_session_delete_${uid}@test.com`, sessionName, [
+  const { email, password, sid } = await seed(`undo_session_delete_${uid}@test.com`, sessionName, [
     { title: 'Session probe', url: 'https://example.com/undo-session-probe' },
   ]);
 
-  const { context, profileDir, manager, pageErrors } = await openManager(email, password);
+  const { context, profileDir, manager, pageErrors } = await openManager(email, password, sid);
   try {
     await expect(manager.locator('h1')).toHaveText(sessionName, { timeout: 15_000 });
 
@@ -615,9 +635,10 @@ test('deleting a session offers Undo and restores it', async () => {
     await toastAction.click();
 
     // sessionTouchedAt brings the session back to the rail (and the refetch re-derives the
-    // active session), so the same name returns to the rail.
+    // active session), so the same name returns to the rail. 25s: under the full six-worker
+    // suite this refetch once took longer than the 15s used elsewhere in this file.
     await expect(manager.locator('.rail-name-label', { hasText: sessionName })).toBeVisible({
-      timeout: 15_000,
+      timeout: 25_000,
     });
 
     expect(pageErrors).toEqual([]);

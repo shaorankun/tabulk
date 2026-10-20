@@ -3,6 +3,8 @@ import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { mkdtempSync, rmSync } from 'fs';
+import { loadSession } from './support';
+import { translate } from '../src/shared/i18n/translate';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API = 'http://localhost:3000';
@@ -94,6 +96,11 @@ test('cross-session search: scope switch, time filter, and switch-then-reveal', 
     );
     expect(login).toMatchObject({ ok: true });
 
+    // Load the active session (Main) for real so its rows are the live ones in this window:
+    // the cross-session reveal in step 4 then has a bound window to leave, which is the
+    // W2/W17 swap - the dormant session opens the LoadDialog and the load runs first.
+    await loadSession(popup, sidA, 'merge');
+
     const manager = await context.newPage();
     const pageErrors: string[] = [];
     manager.on('pageerror', (e) => pageErrors.push(e.message));
@@ -129,13 +136,22 @@ test('cross-session search: scope switch, time filter, and switch-then-reveal', 
     await expect(manager.locator('.search-results li', { hasText: 'Aged article' })).toHaveCount(0);
 
     // 4. Back to Any time, search the other session's tab and click its title button: the
-    // active session switches and the row is revealed. The flash class only lives 1500 ms
-    // (GroupRow clears it), so existence and flash are one poll - a visible-then-flash pair
-    // can lose the race against that timer.
+    // active session switches and the row is revealed. The other session is dormant (only Main
+    // is loaded here), so W17 makes this a two-step: the click opens the load dialog and the
+    // reveal is armed until the load confirms. The flash class only lives 1500 ms (GroupRow
+    // clears it), so existence and flash are one poll - a visible-then-flash pair can lose the
+    // race against that timer.
     await manager.getByRole('combobox', { name: 'Lọc theo thời gian' }).selectOption('none');
     await search.fill('cornerstone');
     await expect(manager.locator('.search-results li', { hasText: 'Cornerstone research' })).toBeVisible({ timeout: 15_000 });
     await manager.locator('.search-results li', { hasText: 'Cornerstone research' }).locator('.search-title').click();
+    await expect(manager.getByRole('dialog')).toBeVisible({ timeout: 10_000 });
+    // Scoped to the dialog and exact: the Vietnamese confirm label is a substring of the rail's
+    // load-hint labels, so an unscoped name match resolves to four buttons.
+    await manager
+      .getByRole('dialog')
+      .getByRole('button', { name: translate('vi', 'load.confirm'), exact: true })
+      .click();
 
     const row = manager.locator('[data-tab-id]', { hasText: 'Cornerstone research' });
     await expect(row).toHaveClass(/flash/, { timeout: 15_000 });

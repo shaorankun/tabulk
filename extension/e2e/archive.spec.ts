@@ -3,6 +3,7 @@ import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { mkdtempSync, rmSync } from 'fs';
+import { seedBinding } from './support';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API = 'http://localhost:3000';
@@ -89,6 +90,11 @@ test('live duplicates close for real and a stale ungrouped tab lands in the Arch
     );
     expect(login).toMatchObject({ ok: true });
 
+    // Seed the binding directly: a real load would open the stale row's URL (that is fine) but
+    // would also save or close the window's other pages, changing which live copies the sweep
+    // sees. The subject here is the sweep, not the load.
+    await seedBinding(popup, sid);
+
     // Three real tabs: a duplicate pair and the stale row's live copy.
     const dup1 = await context.newPage();
     await dup1.goto(dupUrl);
@@ -129,17 +135,18 @@ test('live duplicates close for real and a stale ungrouped tab lands in the Arch
     await expect
       .poll(
         async () =>
-          manager.evaluate(async () => {
-            const r = (await chrome.storage.local.get('maintenanceReport')).maintenanceReport as
-              | { staleTabs?: { url: string }[]; liveDuplicates?: { url: string }[] }
+          manager.evaluate(async (sessionId) => {
+            const map = (await chrome.storage.local.get('maintenanceBySession')).maintenanceBySession as
+              | Record<string, { staleTabs?: { url: string }[]; liveDuplicates?: { url: string }[] }>
               | undefined;
+            const r = map?.[sessionId];
             if (!Array.isArray(r?.staleTabs) || !Array.isArray(r?.liveDuplicates)) return false;
             return (
               r.staleTabs.length === 1 &&
               r.staleTabs[0].url.endsWith('/arch-ghost-row') &&
               r.liveDuplicates.length === 1
             );
-          }),
+          }, sid),
         { timeout: 30_000 },
       )
       .toBe(true);
