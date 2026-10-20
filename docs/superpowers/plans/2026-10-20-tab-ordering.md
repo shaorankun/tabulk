@@ -52,12 +52,16 @@ Add to `backend/src/tabs/tabs.service.spec.ts` inside `describe('TabsService')`:
 
 ```ts
   it('create appends at max(position) + 1 inside the group', async () => {
-    mockPrisma.group = {
+    // The spec's mock object has no group/ggregate members yet; assign them through
+    // index access so the file type-checks without widening the fixture for every test.
+    (mockPrisma as any).group = {
       findUnique: vi.fn().mockResolvedValue({
         id: 'g1', sessionId: 's1', session: { userId: 'u1' },
       }),
     };
-    mockPrisma.tab.aggregate = vi.fn().mockResolvedValue({ _max: { position: 4 } });
+    Object.assign(mockPrisma.tab, {
+      aggregate: vi.fn().mockResolvedValue({ _max: { position: 4 } }),
+    });
     mockPrisma.tab.create = vi.fn().mockResolvedValue({ id: 't-new', position: 5 });
 
     await service.create('g1', 'u1', 'New', 'https://new.com');
@@ -68,12 +72,14 @@ Add to `backend/src/tabs/tabs.service.spec.ts` inside `describe('TabsService')`:
   });
 
   it('create starts a group at 0 when it has no tabs yet', async () => {
-    mockPrisma.group = {
+    (mockPrisma as any).group = {
       findUnique: vi.fn().mockResolvedValue({
         id: 'g1', sessionId: 's1', session: { userId: 'u1' },
       }),
     };
-    mockPrisma.tab.aggregate = vi.fn().mockResolvedValue({ _max: { position: null } });
+    Object.assign(mockPrisma.tab, {
+      aggregate: vi.fn().mockResolvedValue({ _max: { position: null } }),
+    });
     mockPrisma.tab.create = vi.fn().mockResolvedValue({ id: 't-first', position: 0 });
 
     await service.create('g1', 'u1', 'First', 'https://first.com');
