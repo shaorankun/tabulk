@@ -1834,6 +1834,20 @@ describe('LOAD_SESSION', () => {
     expect(chrome.tabs.remove).not.toHaveBeenCalled();
   });
 
+  test('clears the target session closedSince, so switching back does not delete its rows', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    (client.getSession as jest.Mock).mockResolvedValue(target);
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+    // A row closed in an earlier life of this window is past the grace period. Reloading the
+    // session reopens it, so its timestamp must not survive to the sweep that runs next.
+    await chrome.storage.local.set({
+      closedSinceBySession: { s2: { 'https://a.com': Date.now() - 500_000 } },
+    });
+    await handleMessage({ type: 'LOAD_SESSION', sessionId: 's2', strays: 'discard' }, 1);
+    const cs = (await chrome.storage.local.get('closedSinceBySession')).closedSinceBySession;
+    expect(cs.s2 ?? {}).toEqual({});
+  });
+
   test('loading the already-bound session is a no-op', async () => {
     const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
     (client.getSession as jest.Mock).mockResolvedValue({
