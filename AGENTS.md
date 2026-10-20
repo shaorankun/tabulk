@@ -129,11 +129,12 @@ History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a
 - New backlog at the time: the BullMQ failed list had 156 old jobs (embed 401) + ~74k tabs awaiting backfill → **resolved by the separate backfill plan, Owed item 2** (embedded 74,310/74,310, wait=0 failed=0).
 
 ## Owed / not done yet (priority order)
-(The most recent round of work is the 2026-10-13 HelpPanel emphasis round, which closes the last
-open item, H13; its History block is the last one in this file. Item 0e's P5 rounds are all
-COMPLETED (round A, round B, round C, then item 1, item 2 and item 3 of 2026-10-11), so P5 has no
-remaining non-goal. Item 6, the old Playwright flake, is closed; its evidence stays below as the
-regression alarm it now is. With H13 restored (items 3/4 below) **nothing is owed at all**.)
+(The most recent round of work is the **2026-10-19 session-workspace round** — not a roadmap item;
+its History block is the last one in this file. It has no open item: the W16 non-goals are
+deliberate, not owed. The round before it was the 2026-10-13 HelpPanel emphasis round, which closed
+H13. Item 0e's P5 rounds are all COMPLETED (round A, round B, round C, then item 1, item 2 and item
+3 of 2026-10-11), so P5 has no remaining non-goal. Item 6, the old Playwright flake, is closed; its
+evidence stays below as the regression alarm it now is.)
 0. **P1 of the 5-feature roadmap COMPLETED 2026-10-01** — the Command Palette round (`Ctrl/Cmd+P`).
    Plan: docs/superpowers/plans/2026-10-01-command-palette.md (read its Outcome table first), ledger:
    .superpowers/sdd/2026-10-01-command-palette/progress.md.
@@ -446,3 +447,69 @@ History of the 2026-10-19 topbar shortcut and toast legibility round (a bounded 
 - Pins: `styles.test.ts` reads the sheet for the three declarations and computes the text/action contrast in both themes (mutation: deleting the dark `.toast-action` rule fails it with "the toast action has no colour in the dark theme"); `e2e/legibility.spec.ts` measures the badge/input centre distance (<=2px) and the real computed toast pair in dark (1.26:1 before, >=4.5 after). The pre-fix e2e runs were the mutation proof for both.
 - Environment: the engine had stopped (the symptom was `fetch failed` in the e2e, which reads like a spec bug and is not one). Started Docker Desktop, `docker compose up -d`, `/api` returned 200, then the specs ran; no source change was involved.
 - Verified (commands run, output read): extension `npx jest` **564/564 (55 suites)** (= 563 before + the new sheet guard), `npx tsc --noEmit` **0**, `npm run build` **OK**, `npx playwright test` **20/20**; `node scripts/check-english.mjs` **clean (257 files)** + `node scripts/check-english.test.mjs` all rules pass. `backend/` and `ai-service/` untouched and not re-run.
+
+History of the 2026-10-19 session-workspace round (a spec + 17-task plan, executed inline per task;
+decisions W1-W17 in `docs/decisions.md`, spec
+`docs/superpowers/specs/2026-10-19-session-workspace-design.md`, plan
+`docs/superpowers/plans/2026-10-19-session-workspace.md`; ledger
+`.superpowers/sdd/2026-10-19-session-workspace/progress.md`; Tasks 1-15 `d5b484b..94372a8`, then the
+W10 fix `af7d2a0`, the e2e migration `d093eee` and the docs commit that follows):
+- Skills: `writing-plans` (spec + a 2642-line plan), `executing-plans` + `test-driven-development`
+  (RED -> GREEN -> mutation -> commit per task, 17 tasks), `verification-before-completion` (every
+  count below was read from output), `chrome-extensions` (the `tabs`/`windows`/`storage` semantics
+  behind W7/W9/W10), `systematic-debugging` (the W10 binding race and the e2e page-event race).
+- **What shipped** (W1-W17): a binding now means "this session is *loaded* here", so loading a
+  session makes the window an exclusive workspace - close what the target does not have, reuse what
+  it does, open the rest - and the outgoing session is captured before anything closes. Cleanup is
+  observed-set based (a row must have been seen open in *this* window) instead of "not open
+  anywhere"; keep sets and closed timestamps are per session; capture, open state, restore, reveal,
+  maintenance and close-to-save all resolve the session's bound window instead of the focused one;
+  bindings never survive a restart (`onStartup` clears, a wake validates) and nothing auto-loads;
+  `BIND_SESSION` is gone, replaced by `LOAD_PREVIEW`/`LOAD_SESSION`/`FOCUS_WINDOW`/
+  `SESSION_SAVE_WINDOW`; the manager's rail row has a Load action behind a preview dialog, the popup
+  confirms instead of binding and offers "Save this window"; client history records a `sessionId`
+  and a dormant row is read-only (`history.needsLoad`); a search hit in a dormant session loads it
+  first (W17). `backend/` and `ai-service/` untouched (`git diff --stat` empty on both).
+- **The defect the new spec found (W10)**: closing a window did not reliably drop its binding. Chrome
+  fires `tabs.onRemoved` for every tab of the closing window *before* `windows.onRemoved`, and
+  `badge.markDirty` and `badge.cleanupWindow` each read-modify-wrote `windowBindings`, so the later
+  write put the closed window back (observed: window A gone, its binding present with `dirty: true`).
+  Fixed by `storage.updateBindings`, a module-level promise chain that also skips the write when the
+  change returns the same array; the pin starts both passes concurrently and asserts `[1,2,3]`, and
+  it fails (`[1,3]`) without the chain.
+- **Three e2e traps, each recorded because they read as product bugs**: `openWindow` waited for the
+  next `page` event, and a tab opened by the load satisfied it first, so the "manager" under test was
+  an `example.com` page (now a helper resolves the page whose URL matches); a manager page's
+  `sender.tab.windowId` resolved to the focused window once two windows existed, so captures pass
+  `windowId` explicitly; and `tabs.create` resolves before the navigation commits, so a capture must
+  be preceded by a poll on the committed `http` URLs. `legibility.spec.ts` needed two migrations the
+  round's plan missed: its kept-dot pin now writes `keepBySession` (the legacy `keepTabUrls` is
+  migrated once, so a later write is ignored) and closes both fixtures, because the load now really
+  opens them (an open kept tab stays `live`, N3).
+- **Mutation proofs actually run** (each: break the line, watch the named pin fail, restore green):
+  dropping the `observed` guard in `planCleanup` -> "a row that was never observed in this window is
+  never deleted"; capturing the focused window instead of the sender's -> "CAPTURE_NOW uses the
+  sender window, not the focused window" (**the two-window e2e stayed green** - the capturing window
+  happened to be focused, so the unit test is the pin, not the e2e the plan named); skipping the
+  final capture in `LOAD_SESSION` -> "captures the outgoing session before closing anything";
+  `windows.getCurrent()` inside `RESTORE` -> "RESTORE opens in the binding window even when another
+  window is focused" (created in 9 instead of 1); global keeps -> both `TAB_KEEP` per-session tests;
+  and dropping the `sessionId` check from the history gate -> "CLIENT_HISTORY_LIST marks a dormant
+  and a legacy entry as needing a load". The seventh proof had no pin at all: nothing asserted that
+  a load clears the target's `closedSince`, so that test was **written in this task** and then
+  mutation-proved by deleting the line.
+- Traps: PowerShell's multi-line `Replace` silently did nothing because the files mix CRLF with a
+  BOM-free UTF-8 tail (single-line replacements, or `edit`, work) - the same family as the earlier
+  `Set-Content`/`Add-Content` damage; the English guard caught a Vietnamese word left inside a new
+  e2e comment (`check-english.mjs` is right to scan comments), and `check-english.test.mjs` must run
+  from the repo root (it resolves `extension/...` itself); one 15s post-undo rail wait in
+  `undo.spec.ts` missed under the six-worker suite once and now allows 25s.
+- Verified (commands run, output read): extension `npx jest` **617/617 (58 suites)**, `npx tsc
+  --noEmit` **0**, `npm run build` **OK**, `npx playwright test` **21/21** (20 existing tests + the
+  new `workspace.spec.ts`; the full suite also passed 42/42 over `--repeat-each=2`, and
+  `workspace.spec.ts` alone 3/3 in parallel); `node scripts/check-english.mjs` **clean (265 files)**
+  + `node scripts/check-english.test.mjs` all rules pass; `git diff --stat` over `backend/` and
+  `ai-service/` empty. `ai-service/` was not touched and was not run.
+- Deliberately not done (W16): restoring pinned state/tab order/active tab, re-grouping reused tabs,
+  more than one session per window, auto-load after a restart, per-tab stray selection, and undo for
+  a load (switching back is the undo).
