@@ -1,4 +1,4 @@
-import { getSettings, getBindings, setBindings } from '../shared/storage';
+import { getSettings, getBindings, updateBindings } from '../shared/storage';
 
 export async function syncBadge(): Promise<void> {
   const bindings = await getBindings();
@@ -10,17 +10,23 @@ export async function syncBadge(): Promise<void> {
 export async function markDirty(windowId: number): Promise<void> {
   const settings = await getSettings();
   if (settings.captureMode !== 'auto') return;
-  const bindings = await getBindings();
-  const idx = bindings.findIndex((b) => b.windowId === windowId);
-  if (idx === -1) return;
-  bindings[idx] = { ...bindings[idx], dirty: true };
-  await setBindings(bindings);
+  let present = false;
+  await updateBindings((list) => {
+    const idx = list.findIndex((b) => b.windowId === windowId);
+    if (idx === -1) return list;
+    present = true;
+    const next = [...list];
+    next[idx] = { ...next[idx], dirty: true };
+    return next;
+  });
+  if (!present) return;
   void chrome.action.setBadgeText({ text: '●' });
 }
 
 export async function cleanupWindow(windowId: number): Promise<void> {
-  const bindings = await getBindings();
-  const next = bindings.filter((b) => b.windowId !== windowId);
-  if (next.length !== bindings.length) await setBindings(next);
+  await updateBindings((list) => {
+    const next = list.filter((b) => b.windowId !== windowId);
+    return next.length === list.length ? list : next;
+  });
   await syncBadge();
 }

@@ -4,9 +4,9 @@ import {
   getClientHistory, setClientHistory,
   getBindingForWindow, getBindingForSession, clearAllBindings, getSessionKeep,
   setSessionKeep, seedSessionKeep, getSessionClosedSince, setSessionClosedSince,
-  getMaintenanceBySession, setSessionReport,
+  getMaintenanceBySession, setSessionReport, updateBindings,
 } from './storage';
-
+import type { WindowBinding } from './types';
 beforeEach(async () => {
   await chrome.storage.sync.clear();
   await chrome.storage.local.clear();
@@ -121,6 +121,23 @@ test('binding lookups ignore a null sessionId and clearAllBindings empties the s
   expect(await getBindingForSession('nope')).toBeNull();
   await clearAllBindings();
   expect((await chrome.storage.local.get('windowBindings')).windowBindings).toEqual([]);
+});
+
+test('updateBindings serialises concurrent passes so neither write is lost', async () => {
+  await chrome.storage.local.set({
+    windowBindings: [{ windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null }],
+  });
+  const add = (windowId: number) => (list: WindowBinding[]) => [
+    ...list,
+    { windowId, sessionId: `s${windowId}`, dirty: false, lastSyncAt: null },
+  ];
+  // Two writers moments apart: Chrome fires every tabs.onRemoved of a closing window before
+  // windows.onRemoved, and both read-modify-write the same list.
+  await Promise.all([updateBindings(add(2)), updateBindings(add(3))]);
+  const stored = (await chrome.storage.local.get('windowBindings')).windowBindings as {
+    windowId: number;
+  }[];
+  expect(stored.map((b) => b.windowId)).toEqual([1, 2, 3]);
 });
 
 test('clientHistory persists in storage.local, never storage.session (P5f-D1)', async () => {

@@ -39,6 +39,25 @@ export const getBindings = async (): Promise<WindowBinding[]> =>
 export const setBindings = async (b: WindowBinding[]) =>
   chrome.storage.local.set({ windowBindings: b });
 
+// Read-modify-write passes run one after another: Chrome fires every tabs.onRemoved of a
+// closing window before windows.onRemoved, and without one chain the later write puts back the
+// binding the other pass just dropped (W10).
+let bindingUpdates: Promise<unknown> = Promise.resolve();
+
+export const updateBindings = (
+  change: (current: WindowBinding[]) => WindowBinding[],
+): Promise<WindowBinding[]> => {
+  const next = bindingUpdates.then(async () => {
+    const list = await getBindings();
+    const changed = change(list);
+    // Returning the same array means "nothing to do": no write, so no storage.onChanged event.
+    if (changed !== list) await setBindings(changed);
+    return changed;
+  });
+  bindingUpdates = next.catch(() => undefined);
+  return next;
+};
+
 export const getBindingForWindow = async (windowId: number): Promise<WindowBinding | null> =>
   (await getBindings()).find((b) => b.windowId === windowId) ?? null;
 
