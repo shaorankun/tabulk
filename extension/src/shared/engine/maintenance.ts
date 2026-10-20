@@ -141,9 +141,14 @@ export interface MaintenanceReport {
   duplicates: DuplicateCluster[];
   /**
    * Set by the sweep: `live` = the session window holds a copy of this url;
-   * `archivable` = at least one copy sits outside the `Archived` group.
+   * `archivable` = at least one copy sits outside the `Archived` group;
+   * `archived` = every open copy already sits in the `Archived` group.
    */
-  staleTabs: (BackendTab & { live?: boolean; archivable?: boolean })[];
+  staleTabs: (BackendTab & {
+    live?: boolean;
+    archivable?: boolean;
+    archived?: boolean;
+  })[];
   staleThresholdDays: number;
   generatedAt: number;
   /** Filled by the sweep from the currently open tabs; [] at the row level (M6). */

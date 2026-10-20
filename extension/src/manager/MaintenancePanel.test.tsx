@@ -159,6 +159,25 @@ describe('MaintenancePanel', () => {
     expect(screen.getByRole('button', { name: 'Lưu trữ tất cả' })).toBeDisabled();
   });
 
+  it('counts only rows still waiting to be archived (W19)', () => {
+    const archived = {
+      ...staleTab,
+      id: 's9',
+      title: 'Archived old',
+      archivable: false,
+      archived: true,
+    };
+    render(
+      <MaintenancePanel
+        sessionId="s1"
+        report={{ ...base, staleTabs: [staleTab, archived] }}
+        onRefresh={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('1 tab cũ')).toBeInTheDocument();
+    expect(screen.getByText('Old tab')).toBeInTheDocument();
+  });
+
   it('renders the live block: own count, keeper badge, close-extras button', () => {
     render(<MaintenancePanel sessionId="s1" report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
     const live = document.querySelector('.maintenance-live');

@@ -34,6 +34,15 @@ test('network reject → {kind:"network"}', async () => {
   await expect(client.getSessions('t')).rejects.toMatchObject({ kind: 'network' });
 });
 
+test('an API error carries the HTTP status, so a 404 can be told from a 500', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({ message: 'Session not found' }) });
+  const client = createApiClient('http://x', fetchMock);
+  await expect(client.getSession('tok', 'gone')).rejects.toMatchObject({
+    kind: 'server',
+    status: 404,
+  });
+});
+
 test('an API error throws an Error carrying a message and keeping .kind (avoiding String(e) → "[object Object]")', async () => {
   const fetchMock = jest.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
   const client = createApiClient('http://x', fetchMock);

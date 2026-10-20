@@ -349,6 +349,40 @@ test('deleting a session → the custom dialog appears → Delete → dispatches
   expect(calls.some((m) => (m as any)?.type === 'SESSION_DELETE' && (m as any)?.id === 's2')).toBe(true);
 });
 
+test('deleting the active session falls back to the remaining one instead of the ErrorState', async () => {
+  let deleted = false;
+  const remaining = {
+    ...mockState().data,
+    currentWindowId: 1,
+    bindings: [],
+    sessions: [{ id: 's2', name: 'Research', updatedAt: 1758412800000, tabCount: 12, groupCount: 1 }],
+  };
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: deleted ? remaining : twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') {
+      if (msg.sessionId === 's1') cb?.({ ok: false, error: 'session-not-found' });
+      else cb?.({ ok: true, data: { ...session, id: 's2', name: 'Research' } });
+    } else if (msg.type === 'SESSION_DELETE') {
+      deleted = true;
+      cb?.({ ok: true, data: { operationId: 'opS' } });
+    } else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+
+  fireEvent.click(screen.getByRole('button', { name: /delete session.*dev task/i }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^xóa$/i }));
+  });
+
+  // The delete refetch races the selection change; a dead id must never reach the detail fetch
+  // and paint the ErrorState over the whole manager (this is what made the e2e flake).
+  await waitFor(() => expect(document.querySelector('.error-state')).toBeNull());
+  expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Research');
+  expect(screen.queryByRole('heading', { level: 1, name: 'Dev Task' })).toBeNull();
+});
+
 test('a session delete offers Undo on the toast', async () => {
   (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
     if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });

@@ -124,6 +124,9 @@ export function MaintenancePanel({
 
   const duplicateIds = report.duplicates.flatMap((c) => c.duplicates.map((d) => d.id));
   const staleIds = report.staleTabs.map((s) => s.id);
+  // Rows already moved into the Archived group are not waiting for anything: counting them
+  // would claim work that is already done (W19).
+  const staleCount = report.staleTabs.filter((s) => !s.archived).length;
   const archivableUrls = report.staleTabs
     .filter((s) => s.live !== false && s.archivable !== false)
     .map((s) => s.url);
@@ -205,9 +208,11 @@ export function MaintenancePanel({
           <h3 className="maintenance-section-title">{t('maintenance.stale')}</h3>
           {staleIds.length > 0 && (
             <>
-              <span className="maintenance-count">
-                {t('maintenance.staleCount', { count: staleIds.length })}
-              </span>
+              {staleCount > 0 && (
+                <span className="maintenance-count">
+                  {t('maintenance.staleCount', { count: staleCount })}
+                </span>
+              )}
               <button
                 type="button"
                 disabled={archivableUrls.length === 0}

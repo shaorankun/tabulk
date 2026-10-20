@@ -108,7 +108,11 @@ export function App() {
           const bound = s.bindings.find((b) => b.windowId === s.currentWindowId)?.sessionId;
           if (bound && s.sessions.some((x) => x.id === bound)) return bound;
         }
-        return cur ?? s.sessions[0]?.id ?? null;
+        // A selection is only kept while the session still exists: deleting the active session
+        // (here or in another window) would otherwise leave the dead id selected, its detail
+        // fetch would 404 and the ErrorState would replace the whole manager.
+        if (cur && s.sessions.some((x) => x.id === cur)) return cur;
+        return s.sessions[0]?.id ?? null;
       });
     }
   }, []);
@@ -165,14 +169,20 @@ export function App() {
       .then((res) => {
         if (cancelled) return;
         if (res.ok && res.data) setSession(res.data as BackendSession);
-        else setError(res.ok ? '' : res.error);
+        else if (!res.ok && res.error === 'session-not-found') {
+          // The session was deleted while it was selected (the delete refetch can race the
+          // selection change). Drop the dead selection and re-derive instead of replacing the
+          // manager with an error screen the user cannot act on.
+          setSession(null);
+          void refreshState();
+        } else setError(res.ok ? '' : res.error);
       })
       .catch(() => !cancelled && setError('session-load-failed'))
       .finally(() => !cancelled && setSessionLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [activeId, state?.tokenPresent, sessionTick]);
+  }, [activeId, state?.tokenPresent, sessionTick, refreshState]);
 
   // Derived above the early returns so the hook order never changes. The bound session is read
   // from state here, not from the shell's own `liveSessionId` below, which is computed after the

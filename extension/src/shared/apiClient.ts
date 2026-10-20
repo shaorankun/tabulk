@@ -3,6 +3,8 @@ import type { SessionMeta } from './protocol';
 
 export interface ApiError {
   kind: 'network' | 'auth' | 'server';
+  /** The HTTP status, when the failure came from a response (absent for network errors). */
+  status?: number;
   message?: string;
 }
 
@@ -68,7 +70,9 @@ export function createApiClient(
         ? (Array.isArray(body.message) ? body.message.join(', ') : body.message)
         : undefined;
     if (res.status === 401 || res.status === 403) throw err('auth', detail ?? `HTTP ${res.status}`);
-    throw err('server', detail ?? `HTTP ${res.status}`);
+    const failure = err('server', detail ?? `HTTP ${res.status}`);
+    failure.status = res.status;
+    throw failure;
   };
 
   const authHeaders = (token: string) => ({

@@ -336,7 +336,7 @@ test('the panel Archive button moves an open stale tab into Archived and keeps i
             const rows = map?.[sessionId]?.staleTabs;
             if (!Array.isArray(rows)) return false;
             const row = rows.find((r) => r.url.endsWith('/arch-manual-stale'));
-            return Boolean(row) && row?.live !== false && row?.archivable === false;
+            return Boolean(row) && row?.live !== false && row?.archivable === false && row?.archived === true;
           }, sid),
         { timeout: 30_000 },
       )

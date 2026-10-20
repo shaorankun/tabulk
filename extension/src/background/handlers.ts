@@ -4,7 +4,7 @@ import { mergeTabs } from '../shared/engine/merge';
 import { planRestore, executeRestore, RestoreAdapter } from '../shared/engine/restore';
 import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
-import type { ApiClient } from '../shared/apiClient';
+import type { ApiClient, ApiError } from '../shared/apiClient';
 import { planCleanup } from '../shared/engine/cleanup';
 import { observeWindow, isHttpUrl, planLoad } from '../shared/engine/load';
 import { applyClientAction, ChromeUndoAdapter } from '../shared/engine/clientUndo';
@@ -414,6 +414,10 @@ async function sweepAndStoreReport(
         ...row,
         live: copies.length > 0,
         archivable: copies.some((t) => titles.get(t.groupId) !== ARCHIVED_GROUP_TITLE),
+        // Every open copy already sits in Archived: the row is done, not pending (W19).
+        archived:
+          copies.length > 0 &&
+          copies.every((t) => titles.get(t.groupId) === ARCHIVED_GROUP_TITLE),
       };
     });
 
@@ -906,7 +910,16 @@ export async function handleMessage(
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
         const binding = await getBindingForSession(msg.sessionId);
-        const session = await client.getSession(token, msg.sessionId);
+        let session: BackendSession;
+        try {
+          session = await client.getSession(token, msg.sessionId);
+        } catch (e) {
+          // A deleted session is an ordinary outcome of the refetch that races a delete, not
+          // a failure: hand the manager a stable code so it can drop the dead selection
+          // instead of painting the ErrorState over the whole page (W20).
+          if ((e as ApiError).status === 404) return { ok: false, error: 'session-not-found' };
+          throw e;
+        }
         await cleanupSession(token, client, session, binding);
         await sweepAndStoreReport(
           client, token, msg.sessionId, settings, binding?.windowId ?? null,

@@ -631,6 +631,19 @@ test('CAPTURE_NOW: sync adds new tabs but deletes none → sessionTouchedAt is s
   );
 });
 
+test('GET_SESSION maps a 404 to the stable session-not-found code, not the backend prose (W20)', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.getSession as jest.Mock).mockRejectedValueOnce(
+    Object.assign(new Error('Session not found'), { kind: 'server', status: 404 }),
+  );
+
+  const res = await handleMessage({ type: 'GET_SESSION', sessionId: 'gone' });
+  expect(res).toEqual({ ok: false, error: 'session-not-found' });
+  // The failure is not a report-worthy sweep either: no cleanup ran against a missing session.
+  expect(client.deleteTab).not.toHaveBeenCalled();
+});
+
 test('GET_SESSION: a tab closed past the grace period is deleted as soon as the manager opens', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
@@ -1367,7 +1380,7 @@ test('a stale row whose copy already sits in Archived is listed but not archivab
     expect(group).not.toHaveBeenCalled();
     const stored = await chrome.storage.local.get('maintenanceBySession');
     expect(stored.maintenanceBySession.s1.staleTabs).toMatchObject([
-      { id: 't1', live: true, archivable: false },
+      { id: 't1', live: true, archivable: false, archived: true },
     ]);
   } finally {
     await chrome.storage.sync.remove('settings');
