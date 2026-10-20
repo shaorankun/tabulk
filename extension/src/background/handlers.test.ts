@@ -1201,6 +1201,26 @@ test('ARCHIVE_STALE moves the open copies into the Archived group and records an
   });
 });
 
+test('ARCHIVE_STALE is idempotent: an already archived copy is never moved again (W19)', async () => {
+  await setClientHistory({ entries: [], cursor: 0 });
+  const tg = stubTabGroups();
+  tg.get = jest.fn().mockResolvedValue({ id: 9, title: 'Archived' });
+  const { group } = stubTabsGroup();
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([
+    liveTab(21, 'https://old.example.com', { groupId: 9 }),
+  ]);
+
+  const res = await handleMessage({
+    type: 'ARCHIVE_STALE',
+    sessionId: 's1',
+    urls: ['https://old.example.com'],
+  });
+  expect(res).toEqual({ ok: true, data: { archived: 0 } });
+  expect(group).not.toHaveBeenCalled();
+  expect(tg.update).not.toHaveBeenCalled();
+  expect((await getClientHistory())?.entries ?? []).toHaveLength(0);
+});
+
 test('ARCHIVE_STALE needs the session loaded and never groups in a foreign window (W18)', async () => {
   const storage = await import('../shared/storage');
   (storage.getBindingForSession as jest.Mock).mockResolvedValue(undefined);
@@ -1300,7 +1320,7 @@ test('a copy already inside the Archived group counts as handled: row gone, noth
   expect(stored.maintenanceBySession.s1.staleTabs).toEqual([]);
 });
 
-test('autoArchiveStale off: no group/title calls at all, every stale row stays (Review Focus 5)', async () => {
+test('autoArchiveStale off: nothing is grouped or re-titled, every stale row stays (Review Focus 5)', async () => {
   await chrome.storage.sync.set({ settings: { autoArchiveStale: false } });
   try {
     await chrome.storage.local.remove('maintenanceBySession');
@@ -1309,18 +1329,46 @@ test('autoArchiveStale off: no group/title calls at all, every stale row stays (
     const { group } = stubTabsGroup();
     const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
     queueStaleSession(client, 'https://old.example.com');
-    // The copy IS grouped: without the settings guard tabGroups.get would fire here,
-    // which is exactly the regression this test exists to catch.
+    // The copy IS grouped under Work: grouping or re-titling it would override the user's
+    // own grouping, which is exactly the regression this test exists to catch. The title is
+    // now read (the panel needs to know the row is not already Archived) but never written.
     (chrome.tabs.query as jest.Mock).mockResolvedValue([
       liveTab(42, 'https://old.example.com', { groupId: 5 }),
     ]);
 
     const res = await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
     expect(res.ok).toBe(true);
-    expect(tg.get).not.toHaveBeenCalled();
+    expect(tg.get).toHaveBeenCalledWith(5);
+    expect(group).not.toHaveBeenCalled();
+    expect(tg.update).not.toHaveBeenCalled();
+    const stored = await chrome.storage.local.get('maintenanceBySession');
+    expect(stored.maintenanceBySession.s1.staleTabs).toMatchObject([
+      { id: 't1', live: true, archivable: true },
+    ]);
+  } finally {
+    await chrome.storage.sync.remove('settings');
+  }
+});
+
+test('a stale row whose copy already sits in Archived is listed but not archivable (W19)', async () => {
+  await chrome.storage.sync.set({ settings: { autoArchiveStale: false } });
+  try {
+    await chrome.storage.local.remove('maintenanceBySession');
+    const tg = stubTabGroups();
+    tg.get = jest.fn().mockResolvedValue({ id: 9, title: 'Archived' });
+    const { group } = stubTabsGroup();
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    queueStaleSession(client, 'https://old.example.com');
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      liveTab(42, 'https://old.example.com', { groupId: 9 }),
+    ]);
+
+    await handleMessage({ type: 'GET_SESSION', sessionId: 's1' });
     expect(group).not.toHaveBeenCalled();
     const stored = await chrome.storage.local.get('maintenanceBySession');
-    expect(stored.maintenanceBySession.s1.staleTabs.map((t: { id: string }) => t.id)).toEqual(['t1']);
+    expect(stored.maintenanceBySession.s1.staleTabs).toMatchObject([
+      { id: 't1', live: true, archivable: false },
+    ]);
   } finally {
     await chrome.storage.sync.remove('settings');
   }

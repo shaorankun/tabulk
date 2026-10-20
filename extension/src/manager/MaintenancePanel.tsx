@@ -125,7 +125,7 @@ export function MaintenancePanel({
   const duplicateIds = report.duplicates.flatMap((c) => c.duplicates.map((d) => d.id));
   const staleIds = report.staleTabs.map((s) => s.id);
   const archivableUrls = report.staleTabs
-    .filter((s) => s.live !== false)
+    .filter((s) => s.live !== false && s.archivable !== false)
     .map((s) => s.url);
 
   return (
@@ -233,7 +233,7 @@ export function MaintenancePanel({
                 )}
                 <button
                   type="button"
-                  disabled={tab.live === false}
+                  disabled={tab.live === false || tab.archivable === false}
                   onClick={() => archiveUrls([tab.url])}
                 >
                   {t('maintenance.archive')}

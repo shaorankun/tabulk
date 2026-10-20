@@ -336,11 +336,24 @@ test('the panel Archive button moves an open stale tab into Archived and keeps i
             const rows = map?.[sessionId]?.staleTabs;
             if (!Array.isArray(rows)) return false;
             const row = rows.find((r) => r.url.endsWith('/arch-manual-stale'));
-            return Boolean(row) && row?.live !== false;
+            return Boolean(row) && row?.live !== false && row?.archivable === false;
           }, sid),
         { timeout: 30_000 },
       )
       .toBe(true);
+
+    // Already archived: the sweep re-listed the row, but the panel must not offer the action
+    // again and a second click must never create a second 'Archived' group.
+    await expect(staleRow.getByRole('button')).toBeDisabled();
+    await expect
+      .poll(
+        async () =>
+          manager.evaluate(
+            async () => (await chrome.tabGroups.query({ title: 'Archived' })).length,
+          ),
+        { timeout: 10_000 },
+      )
+      .toBe(1);
 
     expect(pageErrors).toEqual([]);
   } finally {

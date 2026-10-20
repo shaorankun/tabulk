@@ -150,6 +150,15 @@ describe('MaintenancePanel', () => {
     expect(screen.getByRole('button', { name: 'Lưu trữ tất cả' })).toBeDisabled();
   });
 
+  it('disables Archive for a row whose copy is already in the Archived group (W19)', () => {
+    const archived = { ...staleTab, archivable: false };
+    render(
+      <MaintenancePanel sessionId="s1" report={{ ...base, staleTabs: [archived] }} onRefresh={jest.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: 'Lưu trữ' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Lưu trữ tất cả' })).toBeDisabled();
+  });
+
   it('renders the live block: own count, keeper badge, close-extras button', () => {
     render(<MaintenancePanel sessionId="s1" report={{ ...base, liveDuplicates: [liveCluster] }} onRefresh={jest.fn()} />);
     const live = document.querySelector('.maintenance-live');
