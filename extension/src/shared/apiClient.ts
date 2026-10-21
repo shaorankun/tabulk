@@ -35,7 +35,8 @@ export interface ApiClient {
   deleteGroup(token: string, id: string): Promise<void>;
   createTab(token: string, groupId: string, title: string, url: string): Promise<{ id: string }>;
   deleteTab(token: string, id: string, source?: 'user' | 'cleanup'): Promise<void>;
-  moveTab(token: string, id: string, groupId: string): Promise<BackendTab>;
+  moveTab(token: string, id: string, groupId: string, position?: number): Promise<BackendTab>;
+  reorderGroup(token: string, groupId: string, tabIds: string[]): Promise<void>;
   splitGroup(token: string, sessionId: string, groupId: string): Promise<SplitResult>;
   getOperations(token: string, limit?: number): Promise<OperationRecord[]>;
   undoOperation(token: string, id: string): Promise<{ ok: boolean; kind?: string }>;
@@ -157,12 +158,19 @@ export function createApiClient(
       const q = source === 'cleanup' ? '?source=cleanup' : '';
       await req<unknown>(`/tabs/${id}${q}`, { method: 'DELETE', headers: authHeaders(token) });
     },
-    moveTab: async (token, id, groupId) =>
+    moveTab: async (token, id, groupId, position) =>
       req<BackendTab>(`/tabs/${id}`, {
         method: 'PATCH',
         headers: authHeaders(token),
-        body: JSON.stringify({ groupId }),
+        body: JSON.stringify(position == null ? { groupId } : { groupId, position }),
       }),
+    reorderGroup: async (token, groupId, tabIds) => {
+      await req<unknown>(`/groups/${groupId}/order`, {
+        method: 'PATCH',
+        headers: authHeaders(token),
+        body: JSON.stringify({ tabIds }),
+      });
+    },
     splitGroup: (token, _sessionId, groupId) =>
       req<SplitResult>(`/groups/${groupId}/split`, {
         method: 'POST',

@@ -193,3 +193,23 @@ describe('apiClient operations', () => {
     expect(res.ok).toBe(true);
   });
 });
+
+test('reorderGroup PATCHes the order and reads no body', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 204, json: async () => null });
+  const client = createApiClient('http://x', fetchMock as any);
+  await client.reorderGroup('tok', 'g1', ['b', 'a']);
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe('http://x/groups/g1/order');
+  expect(init.method).toBe('PATCH');
+  expect(JSON.parse(init.body)).toEqual({ tabIds: ['b', 'a'] });
+});
+
+test('moveTab sends the position only when it is given', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: 't1' }) });
+  const client = createApiClient('http://x', fetchMock as any);
+  await client.moveTab('tok', 't1', 'g2', 3);
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ groupId: 'g2', position: 3 });
+  fetchMock.mockClear();
+  await client.moveTab('tok', 't1', 'g2');
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ groupId: 'g2' });
+});

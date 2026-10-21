@@ -30,6 +30,7 @@ jest.mock('../shared/apiClient', () => ({
       groups: [{ id: 'g', name: 'G', tabs: [] }],
     }),
     moveTab: jest.fn().mockResolvedValue({ id: 't1', title: 'T', url: 'https://t.com', groupId: 'g2' }),
+    reorderGroup: jest.fn().mockResolvedValue(undefined),
     deleteTab: jest.fn().mockResolvedValue(undefined),
     getOperations: jest.fn().mockResolvedValue([]),
     undoOperation: jest.fn().mockResolvedValue({ ok: true, kind: 'tab-delete' }),
@@ -330,7 +331,32 @@ test('TAB_MOVE calls apiClient.moveTab(token, id, groupId)', async () => {
   const client = m('http://localhost:3000');
   const res = await handleMessage({ type: 'TAB_MOVE', id: 't1', groupId: 'g2' });
   expect(res).toEqual({ ok: true, data: { id: 't1', title: 'T', url: 'https://t.com', groupId: 'g2' } });
-  expect(client.moveTab).toHaveBeenCalledWith('tok', 't1', 'g2');
+  expect(client.moveTab).toHaveBeenCalledWith('tok', 't1', 'g2', undefined);
+});
+
+test('TAB_MOVE forwards the optional position', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.moveTab as jest.Mock).mockResolvedValueOnce({ id: 't1', groupId: 'g2', position: 1 });
+
+  await handleMessage({ type: 'TAB_MOVE', id: 't1', groupId: 'g2', position: 1 });
+
+  expect(client.moveTab).toHaveBeenCalledWith('tok', 't1', 'g2', 1);
+});
+
+test('GROUP_ORDER sends the id list and marks the session for a refetch', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.reorderGroup as jest.Mock).mockResolvedValueOnce(undefined);
+  (chrome.storage.local.set as jest.Mock).mockClear();
+
+  const res = await handleMessage({ type: 'GROUP_ORDER', groupId: 'g1', tabIds: ['b', 'a'] });
+
+  expect(client.reorderGroup).toHaveBeenCalledWith('tok', 'g1', ['b', 'a']);
+  expect(res).toEqual({ ok: true });
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
 });
 
 test('TAB_DELETE calls apiClient.deleteTab and writes sessionTouchedAt (triggers a manager re-fetch)', async () => {
@@ -399,7 +425,7 @@ test('TAB_MOVE calls apiClient.moveTab(token, id, groupId) and writes sessionTou
   (chrome.storage.local.set as jest.Mock).mockClear();
   const res = await handleMessage({ type: 'TAB_MOVE', id: 't1', groupId: 'g2' });
   expect(res).toEqual({ ok: true, data: { id: 't1', title: 'T', url: 'https://t.com', groupId: 'g2' } });
-  expect(client.moveTab).toHaveBeenCalledWith('tok', 't1', 'g2');
+  expect(client.moveTab).toHaveBeenCalledWith('tok', 't1', 'g2', undefined);
   expect(chrome.storage.local.set).toHaveBeenCalledWith(
     expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
   );

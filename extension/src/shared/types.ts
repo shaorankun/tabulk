@@ -17,6 +17,8 @@ export interface BackendTab {
   // JSON null, not omitted: Prisma's nullable column serialises to null.
   lastAccessedAt?: string | null;
   accessCount?: number;
+  /** Dense within its group; optional because a session stored by an older build lacks it. */
+  position?: number;
 }
 
 /** One row of /search. sessionId/sessionName are always present (even scoped search returns them). */

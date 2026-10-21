@@ -25,6 +25,8 @@ const ERROR_KEYS: Record<string, MessageKey | undefined> = {
   'group-not-found': 'error.groupNotFound',
   'session-not-loaded': 'error.sessionNotLoaded',
   'session-not-found': 'error.sessionNotFound',
+  'order-mismatch': 'error.orderMismatch',
+  'order-failed': 'error.orderFailed',
   'window-gone': 'error.windowGone',
   'load-capture-failed': 'error.loadCaptureFailed',
   'no-tabs': 'error.noTabs',

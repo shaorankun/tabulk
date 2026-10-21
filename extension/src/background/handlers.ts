@@ -1057,9 +1057,18 @@ export async function handleMessage(
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
-        const tab = await client.moveTab(token, msg.id, msg.groupId);
+        const tab = await client.moveTab(token, msg.id, msg.groupId, msg.position);
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: tab };
+      }
+      case 'GROUP_ORDER': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        await client.reorderGroup(token, msg.groupId, msg.tabIds);
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        return { ok: true };
       }
       case 'TAB_KEEP': {
         const keep = await getSessionKeep(msg.sessionId);

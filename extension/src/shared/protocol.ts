@@ -24,7 +24,8 @@ export type UiToSw =
   // `url`/`sessionId` are what let the background close the open copy too (W18): a row deleted
   // while its tab is open would otherwise be re-captured by the next sync.
   | { type: 'TAB_DELETE'; id: string; sessionId?: string; url?: string }
-  | { type: 'TAB_MOVE'; id: string; groupId: string }
+  | { type: 'TAB_MOVE'; id: string; groupId: string; position?: number }
+  | { type: 'GROUP_ORDER'; groupId: string; tabIds: string[] }
   | { type: 'TAB_KEEP'; url: string; keep: boolean; sessionId: string }
   | { type: 'TAB_CLOSE_KEEP'; url: string; sessionId: string }
   // Maintenance's live-duplicate block: close every extra copy of one exact url, keep the
