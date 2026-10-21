@@ -31,13 +31,13 @@ export class TabsController {
   }
 
   @Patch('tabs/:id')
-  @ApiOperation({ summary: 'Move a tab to another group (same session)' })
+  @ApiOperation({ summary: 'Move a tab, optionally to a position inside the target group' })
   move(
     @Param('id') id: string,
     @CurrentUser() user: { id: string },
     @Body() dto: MoveTabDto,
   ) {
-    return this.tabs.move(id, user.id, dto.groupId);
+    return this.tabs.move(id, user.id, dto.groupId, dto.position);
   }
 
   @Delete('tabs/:id')

@@ -69,7 +69,7 @@ export class TabsService {
     });
   }
 
-  async move(id: string, userId: string, targetGroupId: string) {
+  async move(id: string, userId: string, targetGroupId?: string, position?: number) {
     const tab = await this.prisma.tab.findUnique({
       where: { id },
       include: { group: { include: { session: true } } },
@@ -77,8 +77,9 @@ export class TabsService {
     if (!tab) throw new NotFoundException('Tab not found');
     if (tab.group.session.userId !== userId) throw new ForbiddenException();
 
+    const targetId = targetGroupId ?? tab.groupId;
     const target = await this.prisma.group.findUnique({
-      where: { id: targetGroupId },
+      where: { id: targetId },
       include: { session: true },
     });
     if (!target) throw new NotFoundException('Group not found');
@@ -87,6 +88,45 @@ export class TabsService {
       throw new ConflictException('Cannot move tab across sessions');
     }
 
-    return this.prisma.tab.update({ where: { id }, data: { groupId: targetGroupId } });
+    return this.prisma.$transaction(async (tx) => {
+      const order = [
+        { position: 'asc' as const },
+        { createdAt: 'asc' as const },
+        { id: 'asc' as const },
+      ];
+      const sourceIds = (
+        await tx.tab.findMany({
+          where: { groupId: tab.groupId },
+          orderBy: order,
+          select: { id: true },
+        })
+      )
+        .map((t) => t.id)
+        .filter((tid) => tid !== id);
+      const targetIds =
+        targetId === tab.groupId
+          ? [...sourceIds]
+          : (
+              await tx.tab.findMany({
+                where: { groupId: targetId },
+                orderBy: order,
+                select: { id: true },
+              })
+            ).map((t) => t.id);
+
+      const at = Math.min(Math.max(position ?? targetIds.length, 0), targetIds.length);
+      targetIds.splice(at, 0, id);
+
+      await tx.tab.update({ where: { id }, data: { groupId: targetId } });
+      for (let i = 0; i < targetIds.length; i++) {
+        await tx.tab.update({ where: { id: targetIds[i] }, data: { position: i } });
+      }
+      if (targetId !== tab.groupId) {
+        for (let i = 0; i < sourceIds.length; i++) {
+          await tx.tab.update({ where: { id: sourceIds[i] }, data: { position: i } });
+        }
+      }
+      return tx.tab.findUniqueOrThrow({ where: { id } });
+    });
   }
 }

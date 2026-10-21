@@ -91,4 +91,37 @@ describe('TabsService', () => {
       data: { title: 'First', url: 'https://first.com', groupId: 'g1', position: 0 },
     });
   });
+
+  it('move with a position inserts at that index and renumbers both groups', async () => {
+    mockPrisma.tab.findUnique.mockResolvedValue({
+      id: 't2',
+      title: 'Tab B',
+      url: 'https://b.com',
+      groupId: 'g1',
+      group: { id: 'g1', sessionId: 's1', session: { userId: 'u1' } },
+    });
+    (mockPrisma as any).group = {
+      findUnique: vi.fn().mockResolvedValue({ id: 'g2', sessionId: 's1', session: { userId: 'u1' } }),
+    };
+    Object.assign(mockPrisma.tab, {
+      findMany: vi
+        .fn()
+        .mockResolvedValueOnce([{ id: 't1' }, { id: 't2' }, { id: 't3' }]) // source
+        .mockResolvedValueOnce([{ id: 'x1' }, { id: 'x2' }]), // target
+      update: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn(),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 't2', position: 1 }),
+    });
+
+    const moved = await service.move('t2', 'u1', 'g2', 1);
+
+    const writes = mockPrisma.tab.update.mock.calls.map((c: any[]) => c[0]);
+    expect(writes).toContainEqual({ where: { id: 't2' }, data: { groupId: 'g2' } });
+    expect(writes).toContainEqual({ where: { id: 'x1' }, data: { position: 0 } });
+    expect(writes).toContainEqual({ where: { id: 't2' }, data: { position: 1 } });
+    expect(writes).toContainEqual({ where: { id: 'x2' }, data: { position: 2 } });
+    expect(writes).toContainEqual({ where: { id: 't1' }, data: { position: 0 } });
+    expect(writes).toContainEqual({ where: { id: 't3' }, data: { position: 1 } });
+    expect(moved).toEqual({ id: 't2', position: 1 });
+  });
 });

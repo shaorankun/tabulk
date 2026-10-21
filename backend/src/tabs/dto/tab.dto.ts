@@ -1,5 +1,5 @@
-import { IsString, IsUrl, MinLength } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsInt, IsOptional, IsString, IsUrl, Min, MinLength } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateTabDto {
   @ApiProperty({ example: 'YouTube' })
@@ -13,8 +13,15 @@ export class CreateTabDto {
 }
 
 export class MoveTabDto {
-  @ApiProperty({ example: 'cmuyz' })
+  @ApiPropertyOptional({ example: 'cmuyz', description: 'Omit to reorder inside the current group' })
+  @IsOptional()
   @IsString()
   @MinLength(1)
-  groupId: string;
+  groupId?: string;
+
+  @ApiPropertyOptional({ example: 2, description: 'Absent or too large means append' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  position?: number;
 }

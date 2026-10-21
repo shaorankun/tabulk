@@ -112,11 +112,16 @@ describe('Tabs (e2e)', () => {
       expect(res.body.groupId).toBe(group2Id);
     });
 
-    it('400 missing groupId', () => {
-      return request(app.getHttpServer())
+    it('400 empty groupId and negative position', async () => {
+      await request(app.getHttpServer())
         .patch(`/tabs/${tab1.body.id}`)
         .set('Authorization', `Bearer ${token}`)
-        .send({})
+        .send({ groupId: '' })
+        .expect(400);
+      await request(app.getHttpServer())
+        .patch(`/tabs/${tab1.body.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ groupId: group2Id, position: -1 })
         .expect(400);
     });
 
@@ -173,6 +178,93 @@ describe('Tabs (e2e)', () => {
         .delete(`/tabs/${tab.body.id}`)
         .set('Authorization', `Bearer ${otherToken}`)
         .expect(403);
+    });
+  });
+
+  describe('PATCH /tabs/:id with a position', () => {
+    it('inserts a tab across groups at the requested index and renumbers both', async () => {
+      const sess = await request(app.getHttpServer())
+        .post('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Move order' });
+      const sid = sess.body.id as string;
+      const from = await request(app.getHttpServer())
+        .post(`/sessions/${sid}/groups`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'From' });
+      const to = await request(app.getHttpServer())
+        .post(`/sessions/${sid}/groups`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'To' });
+      const mk = async (groupId: string, title: string) =>
+        (
+          await request(app.getHttpServer())
+            .post(`/groups/${groupId}/tabs`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ title, url: `https://example.com/mo-${title}` })
+        ).body.id as string;
+
+      const f1 = await mk(from.body.id, 'f1');
+      const f2 = await mk(from.body.id, 'f2');
+      const f3 = await mk(from.body.id, 'f3');
+      const t1 = await mk(to.body.id, 't1');
+      const t2 = await mk(to.body.id, 't2');
+
+      const moved = await request(app.getHttpServer())
+        .patch(`/tabs/${f2}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ groupId: to.body.id, position: 1 })
+        .expect(200);
+      expect(moved.body.position).toBe(1);
+
+      const read = await request(app.getHttpServer())
+        .get(`/sessions/${sid}`)
+        .set('Authorization', `Bearer ${token}`);
+      const readTo = read.body.groups.find((g: any) => g.id === to.body.id);
+      const readFrom = read.body.groups.find((g: any) => g.id === from.body.id);
+      expect(readTo.tabs.map((t: any) => t.title)).toEqual(['t1', 'f2', 't2']);
+      expect(readFrom.tabs.map((t: any) => t.title)).toEqual(['f1', 'f3']);
+      expect(readFrom.tabs.map((t: any) => t.position)).toEqual([0, 1]);
+      expect(f1 && f3 && t1 && t2).toBeTruthy();
+    });
+
+    it('appends when position is beyond the end and reorders within one group', async () => {
+      const sess = await request(app.getHttpServer())
+        .post('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Move within' });
+      const grp = await request(app.getHttpServer())
+        .post(`/sessions/${sess.body.id}/groups`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Within' });
+      const ids: string[] = [];
+      for (const title of ['one', 'two', 'three']) {
+        const r = await request(app.getHttpServer())
+          .post(`/groups/${grp.body.id}/tabs`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ title, url: `https://example.com/mw-${title}` });
+        ids.push(r.body.id);
+      }
+
+      await request(app.getHttpServer())
+        .patch(`/tabs/${ids[2]}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ position: 0 })
+        .expect(200);
+      await request(app.getHttpServer())
+        .patch(`/tabs/${ids[1]}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ position: 99 })
+        .expect(200);
+
+      const read = await request(app.getHttpServer())
+        .get(`/sessions/${sess.body.id}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(read.body.groups[0].tabs.map((t: any) => t.title)).toEqual([
+        'three',
+        'one',
+        'two',
+      ]);
     });
   });
 });
