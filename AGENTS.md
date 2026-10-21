@@ -129,9 +129,10 @@ History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a
 - New backlog at the time: the BullMQ failed list had 156 old jobs (embed 401) + ~74k tabs awaiting backfill → **resolved by the separate backfill plan, Owed item 2** (embedded 74,310/74,310, wait=0 failed=0).
 
 ## Owed / not done yet (priority order)
-(The most recent round of work is the **2026-10-19 session-workspace round** — not a roadmap item;
-its History block is the last one in this file. It has no open item: the W16 non-goals are
-deliberate, not owed. The round before it was the 2026-10-13 HelpPanel emphasis round, which closed
+(The most recent round of work is the **2026-10-20 tab-ordering round** — not a roadmap item;
+its History block is the last one in this file. It has no open item: the TO8/TO10 non-goals are
+deliberate, not owed. The round before it was the 2026-10-19 session-workspace round, whose W16
+non-goals are deliberate too. The round before it was the 2026-10-13 HelpPanel emphasis round, which closed
 H13. Item 0e's P5 rounds are all COMPLETED (round A, round B, round C, then item 1, item 2 and item
 3 of 2026-10-11), so P5 has no remaining non-goal. Item 6, the old Playwright flake, is closed; its
 evidence stays below as the regression alarm it now is.)
@@ -517,3 +518,68 @@ W10 fix `af7d2a0`, the e2e migration `d093eee` and the docs commit that follows)
 - Post-merge logic review found a pre-existing gap that the new model turns into a guaranteed self-undo (W18): deleting a row whose tab was still open in the loaded window only removed the backend row, and the next auto-capture re-added it a sync later. `TAB_DELETE` now carries optional `sessionId`/`url` and `GROUP_DELETE` carries `sessionId`/`urls`; the background closes the matching open copies in that session's window (best effort, after the backend delete, so a failure cannot turn the response into an error), and the Undo toast reopens those URLs once the backend accepts the undo (`showUndoToast` gained an `onUndone` callback). `MaintenancePanel` deliberately sends neither for duplicates (its rows share the keeper url, so closing by url would take the keeper with them), and its stale rows are not deletes at all (W19). Proof: 3 handler tests + the `onUndone` test + the MaintenancePanel payload pins (RED first), the TabRow and GroupRow payload/reopen assertions (a closed row sends no url and must not reopen), and `e2e/undo.spec.ts` now polls that the removed tab's page really disappears and comes back - mutation (short-circuiting the close) failed exactly that poll. **The dormant test was a false green at first**: it mocked `getBindings` while `loadedBinding` reads `getBindingForSession`, so it passed because no url matched rather than because the session was unloaded; it now mocks `getBindingForSession` and gives the window a matching url.
 - W19 correction, same day, after the user read the feature: "archive is moving the tab into a group named Archive, not deleting it". The W18 change had made the maintenance panel's Archive/Archive-all a row delete, which contradicts the feature's name. Now a new `ARCHIVE_STALE {sessionId, urls}` message resolves the loaded session's window, rebuilds `{url, tabs}` entries and runs the **same** `executeArchivePlan` the sweep uses (one `Archived` group per window, titled through `tabGroups.update`), appending a `stale-archive` client-history entry - so the move stays undoable. The row survives: `MaintenanceReport.staleTabs` gained `live` and `archivable` (set by the sweep; the group titles are now read even with auto-archive off) so the panel disables Archive for a ghost with no open copy and for a row already in `Archived`, and "Archive all" sends only archivable urls; `executeArchivePlan` takes `{url, tabs}[]` + the group-title map, returns `failedUrls` (it no longer invents a `BackendTab` for a failure) and skips copies already under `Archived` - a second click used to create a second `Archived` group. Auto-archive (M3) is unchanged. Proof: 3 handler tests (the archive itself asserting `tabs.group`/`tabGroups.update`/`sessionTouchedAt`/the history entry, the dormant guard, and idempotency: no `tabs.group`, `archived: 0`, no history row) + the sweep flags test (a copy under `Archived` is listed `live:true, archivable:false`) + 4 panel tests (send shape, ghost skipped, both buttons disabled for a ghost and for an archived row) + a new `e2e/archive.spec.ts` test that turns `autoArchiveStale` off, archives from the panel, polls the real `Archived` group, then asserts the row is no longer archivable and exactly one `Archived` group exists; mutations (deleting the tabs instead of grouping them; dropping the already-archived skip) failed the e2e poll and the idempotency test respectively. Gate after the change: jest **635/635 (58 suites)**, tsc **0**, build **OK**, Playwright **22/22**, check-english **clean (265 files)** + self-test.
 - W20, found while re-running the gate: the session-delete e2e was failing 4 of 5 runs, and the failure was a real UI bug, not a flake. The delete writes `sessionTouchedAt`, whose refetch races the `setActiveId(next)` in the delete handler, so `GET_SESSION` could still run with the just-deleted id; the background let the backend's 404 prose ("Session not found") through, the manager had no code to branch on, and `ErrorState` replaced the whole page (the rail never came back). Three changes: `refreshState` keeps a selection only while it still exists in the fetched list (the binding rule still wins when the user has not picked), `ApiError` gained `status` and `GET_SESSION` maps a 404 to the stable `session-not-found` code (new `error.sessionNotFound` in both catalogs), and the manager drops the dead selection and refetches instead of setting `error`. Proof: `App.test.tsx` "deleting the active session falls back to the remaining one instead of the ErrorState" (RED against both old behaviours - reverting both fixes makes it fail), the apiClient 404-`status` test and the handler `session-not-found` test; the e2e went from 4/5 failing to **3/3 then 18/18 at `--repeat-each=2`**, and the full suite **44/44 at `--repeat-each=2`** (the previous best was 42/42). Gate after it: jest **639/639 (58 suites)**, tsc **0**, build **OK**, Playwright **22/22**, check-english **clean (265 files)** + self-test.
+
+History of the 2026-10-20 tab-ordering round (spec + 11-task plan, executed inline per task;
+decisions TO1-TO10 + TO-R1/TO-R2 in `docs/decisions.md`, spec
+`docs/superpowers/specs/2026-10-20-tab-ordering-design.md`, plan
+`docs/superpowers/plans/2026-10-20-tab-ordering.md`; commits `08fa7c0` (spec) / `8114977` +
+`18a4370` (plan) / `433100b` (T1) / `c01c76d` (plan correction, T2) / `3a9ea87` (T2) /
+`ea0e388` (T3) / `d43966f` (T4) / `f81665b` (T5) / `11c56bc` (T6) / `12e9f56` (T7) /
+`97fca88` (T8) / `ac9b076` (T9) / `bdd2f93` (T10), then the docs commit):
+- Skills: `writing-plans` (spec + an 11-task plan written against the W-round code), `executing-plans`
+  + `test-driven-development` (RED -> GREEN -> mutation -> commit per task, 10 code/test tasks),
+  `verification-before-completion` (every count below read from output), `chrome-extensions`
+  (`chrome.tabs.query`/`tabs.group` semantics behind the ordering read and the load assertions),
+  `systematic-debugging` (the e2e locator trap below).
+- **What shipped.** Backend: `Tab.position` (dense inside a group, `@@index([groupId, position])`)
+  with a `ROW_NUMBER()` migration backfill (81,451 tabs, 0 shared slots); `tabs.create` appends;
+  sync appends and renumbers only; ordered reads everywhere (`position, createdAt, id`) and group
+  order pinned to `createdAt, id`; `PATCH /groups/:id/order` (permutation or 400 `order-mismatch`,
+  inside one transaction); `PATCH /tabs/:id` gained optional `position` (absent/out of range =
+  append, cross-session = 409); undo payloads carry `position` and the tab-delete inverse splices a
+  restored row back at its recorded index (an old log row without one restores at 0).
+  Extension: `GROUP_ORDER` message + `apiClient.reorderGroup`; `TAB_MOVE` forwards `position`;
+  pure `shared/engine/domain.ts` (`domainKey` over a 13-entry suffix list, `planDomainSort` by
+  first appearance, stable inside a domain); native HTML5 drag on a `.drag-handle` with
+  before/after edges (within a group and across groups at a chosen index) and a per-group Sort
+  button, both without optimistic state - `sessionTouchedAt` refetches and the stored order is what
+  repaints; four new catalog keys (`error.orderMismatch`, `error.orderFailed`, `tab.dragAria`,
+  `group.sortAria`) in both locales. `ai-service/` untouched.
+- **The e2e trap worth keeping.** `getByRole('button', { name: translate('vi', 'group.sortAria') })`
+  resolved the **accordion header**, not the Sort button: the header is itself `role=button` and
+  Chrome computes its accessible name from its contents, which include the action buttons' labels.
+  Playwright's actionability check passes (the click point is a descendant of the resolved element),
+  so the spec clicked the header, collapsed the group, and reported an empty `.tab-row` list. The
+  diagnosis needed instrumentation, not guessing: a temporary `console.log` in the header's
+  `onClick` printed `target=group-title` while the Sort handler never ran, and `evaluate` showed
+  `getByRole(...)` resolving `DIV.group-title`. The real drag, the real backend writes and the real
+  load were all fine. The locator is now scoped to `.group-title .actions` with `exact: true`, with
+  a comment saying why, so nobody "simplifies" it back.
+- **Other traps.** jsdom ships no `DragEvent`, so `fireEvent.dragOver(el, { clientY })` silently
+  drops `clientY` and every drop reads as `before`; the tests dispatch a real `MouseEvent` with a
+  defined `dataTransfer` (`mouseAt`), and `edgeFromPointer` treats a non-numeric `clientY` as
+  `before`. `operations.service.spec.ts` needed `mockResolvedValue([])` on `mockTx.tab.findMany`
+  and the first edit landed on `mockPrisma.tab` instead (reverted, then re-applied to `tx`).
+  The old e2e "400 missing groupId" was **replaced**, not deleted by accident: `groupId` is
+  optional now, so that contract no longer exists. PowerShell single-quoted strings do not expand
+  backticks and a multi-line `.Replace` on a CRLF/BOM-less mix fails silently; source edits go
+  through the editor tools. The backend container had to be rebuilt before the backend e2e ran.
+- **Mutation proofs (each: break the line, watch the named test fail, restore green).** T2 the
+  permutation check -> the 400 e2e with the order untouched; T3 `at = targetIds.length` -> the
+  insert-at-index e2e; T4 `siblings.unshift` -> the last-tab undo e2e; T5 dropping `msg.position`
+  -> 3 handler/apiClient tests; T7 dropping `- (from < to ? 1 : 0)` -> the downward-drag test that
+  was **added for this mutation** (the plan's own claim that `at = to` would fail it was wrong);
+  T8 dropping the `+1` -> the cross-group position test; T9 sending `group.tabs` -> both Sort
+  tests; T10 sending `group.tabs` from the Sort button -> `e2e/order.spec.ts` failed at the sorted
+  titles.
+- **Deliberate limitations (TO8/TO10).** Load opens only the tabs that are missing, so tabs already
+  open stay where Chrome has them; pinned state, tab order and the active tab are not restored.
+  There is no undo for reordering (the list is one drag away from its previous arrangement), no
+  group-level sort, no auto-sort and no cross-session order.
+- Verified (commands run, output read): backend `npx vitest run` **70/70 (7 files)**,
+  `npx vitest run --config vitest.config.e2e.ts` **104/104 (10 suites)**, `npm run lint` exit 0,
+  `npx tsc --noEmit` **0**; extension `npx jest` **660/660 (59 suites)**, `npx tsc --noEmit`
+  **0**, `npm run build` **OK**, `npx playwright test` **23/23** (22 existing tests + the new
+  `order.spec.ts`); `node scripts/check-english.mjs` **clean (269 files)** +
+  `node scripts/check-english.test.mjs` all rules pass. `ai-service/` was not touched and was not
+  run.
