@@ -64,6 +64,7 @@ export class TabsService {
           favIconUrl: tab.favIconUrl,
           lastAccessedAt: tab.lastAccessedAt ? tab.lastAccessedAt.toISOString() : null,
           accessCount: tab.accessCount,
+          position: tab.position,
         },
       });
     });

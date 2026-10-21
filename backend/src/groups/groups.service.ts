@@ -46,7 +46,10 @@ export class GroupsService {
     await this.prisma.$transaction(async (tx) => {
       const group = await tx.group.findUnique({
         where: { id },
-        include: { session: true, tabs: true },
+        include: {
+          session: true,
+          tabs: { orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] },
+        },
       });
       if (!group) throw new NotFoundException('Group not found');
       if (group.session.userId !== userId) throw new ForbiddenException();
@@ -100,6 +103,7 @@ export class GroupsService {
       favIconUrl: t.favIconUrl,
       lastAccessedAt: t.lastAccessedAt ? t.lastAccessedAt.toISOString() : null,
       accessCount: t.accessCount,
+      position: t.position,
       createdAt: t.createdAt.toISOString(),
     };
   }

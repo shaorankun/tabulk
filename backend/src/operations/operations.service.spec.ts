@@ -10,7 +10,14 @@ describe('OperationsService', () => {
 
   const mockTx = {
     operationLog: { create: vi.fn(), updateMany: vi.fn() },
-    tab: { create: vi.fn(), updateMany: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
+    tab: {
+      create: vi.fn(),
+      updateMany: vi.fn(),
+      count: vi.fn(),
+      deleteMany: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+      update: vi.fn(),
+    },
     group: { create: vi.fn(), delete: vi.fn(), findUnique: vi.fn(), deleteMany: vi.fn() },
     session: { create: vi.fn(), deleteMany: vi.fn() },
   };
@@ -190,6 +197,7 @@ describe('OperationsService', () => {
           groupId: 'g1',
           lastAccessedAt: new Date('2026-10-01T00:00:00.000Z'),
           accessCount: 4,
+          position: 0,
         },
       });
       expect(result).toMatchObject({

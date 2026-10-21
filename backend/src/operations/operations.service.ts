@@ -14,6 +14,7 @@ type TabDeletePayload = {
   favIconUrl: string | null;
   lastAccessedAt: string | null;
   accessCount: number | null;
+  position?: number;
 };
 
 export type TabSnapshot = {
@@ -24,6 +25,7 @@ export type TabSnapshot = {
   lastAccessedAt: string | null;
   accessCount: number;
   createdAt: string;
+  position?: number;
 };
 
 export type GroupDeletePayload = {
@@ -164,8 +166,26 @@ export class OperationsService {
             groupId: targetGroupId,
             lastAccessedAt: p.lastAccessedAt ? new Date(p.lastAccessedAt) : null,
             accessCount: p.accessCount ?? 0,
+            position: p.position ?? 0,
           },
         });
+
+        const order = [
+          { position: 'asc' as const },
+          { createdAt: 'asc' as const },
+          { id: 'asc' as const },
+        ];
+        const siblings = (
+          await tx.tab.findMany({
+            where: { groupId: targetGroupId, id: { not: p.tabId } },
+            orderBy: order,
+            select: { id: true },
+          })
+        ).map((r) => r.id);
+        siblings.splice(Math.min(Math.max(p.position ?? 0, 0), siblings.length), 0, p.tabId);
+        for (let i = 0; i < siblings.length; i++) {
+          await tx.tab.update({ where: { id: siblings[i] }, data: { position: i } });
+        }
 
         const undoOp = await tx.operationLog.create({
           data: { userId, kind: 'undo', payload: this.undoPayload(id, kind, payload, 'inverse') },
@@ -210,8 +230,8 @@ export class OperationsService {
             createdAt: new Date(p.groupCreatedAt),
           },
         });
-        for (const t of p.tabs) {
-          await tx.tab.create({ data: this.tabCreateData(t, p.groupId) });
+        for (const [i, t] of p.tabs.entries()) {
+          await tx.tab.create({ data: this.tabCreateData(t, p.groupId, i) });
         }
 
         return {
@@ -258,8 +278,8 @@ export class OperationsService {
               createdAt: new Date(g.createdAt),
             },
           });
-          for (const t of g.tabs) {
-            await tx.tab.create({ data: this.tabCreateData(t, g.id) });
+          for (const [i, t] of g.tabs.entries()) {
+            await tx.tab.create({ data: this.tabCreateData(t, g.id, i) });
           }
         }
 
@@ -377,13 +397,14 @@ export class OperationsService {
 
   // Maps a snapshot tab to the create data used by the group/session restore
   // branches. The id and createdAt are preserved (P5g-D3/D7).
-  private tabCreateData(t: TabSnapshot, groupId: string) {
+  private tabCreateData(t: TabSnapshot, groupId: string, position: number) {
     return {
       id: t.id,
       title: t.title,
       url: t.url,
       favIconUrl: t.favIconUrl,
       groupId,
+      position,
       lastAccessedAt: t.lastAccessedAt ? new Date(t.lastAccessedAt) : null,
       accessCount: t.accessCount,
       createdAt: new Date(t.createdAt),

@@ -63,7 +63,14 @@ export class SessionsService {
     await this.prisma.$transaction(async (tx) => {
       const session = await tx.session.findUnique({
         where: { id },
-        include: { groups: { include: { tabs: true } } },
+        include: {
+          groups: {
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            include: {
+              tabs: { orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] },
+            },
+          },
+        },
       });
       if (!session) throw new NotFoundException('Session not found');
       if (session.userId !== userId) throw new ForbiddenException();
@@ -87,6 +94,7 @@ export class SessionsService {
               favIconUrl: t.favIconUrl,
               lastAccessedAt: t.lastAccessedAt ? t.lastAccessedAt.toISOString() : null,
               accessCount: t.accessCount,
+              position: t.position,
               createdAt: t.createdAt.toISOString(),
             })),
           })),

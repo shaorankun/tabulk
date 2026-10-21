@@ -137,6 +137,53 @@ describe('Operations (e2e)', () => {
     expect(again.body.message).toBe('Operation has already been undone');
   });
 
+  it('undo restores a deleted tab at its old position', async () => {
+    const sess = await request(app.getHttpServer())
+      .post('/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Undo order' });
+    const sid = sess.body.id as string;
+    const grp = await request(app.getHttpServer())
+      .post(`/sessions/${sid}/groups`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Order' });
+    const gid = grp.body.id as string;
+    const ids: string[] = [];
+    for (const title of ['one', 'two', 'three']) {
+      const r = await request(app.getHttpServer())
+        .post(`/groups/${gid}/tabs`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title, url: `https://example.com/uo-${title}` });
+      ids.push(r.body.id);
+    }
+
+    // The LAST tab on purpose: it is the only slot that a default position of 0 cannot
+    // reproduce, so the RED run is a real failure rather than a tie-break accident.
+    const del = await request(app.getHttpServer())
+      .delete(`/tabs/${ids[2]}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+    expect(del.status).toBe(204);
+
+    const ops = await request(app.getHttpServer())
+      .get('/operations?limit=1')
+      .set('Authorization', `Bearer ${token}`);
+    await request(app.getHttpServer())
+      .post(`/operations/${ops.body[0].id}/undo`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    const read = await request(app.getHttpServer())
+      .get(`/sessions/${sid}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(read.body.groups[0].tabs.map((t: any) => t.title)).toEqual([
+      'one',
+      'two',
+      'three',
+    ]);
+    expect(read.body.groups[0].tabs.map((t: any) => t.position)).toEqual([0, 1, 2]);
+  });
+
   it('DELETE /tabs/:id?source=cleanup returns 204 and logs no operation', async () => {
     // A fresh user, so "the list stays empty" is assertable rather than relative.
     const reg = await request(app.getHttpServer())
