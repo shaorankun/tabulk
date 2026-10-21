@@ -454,3 +454,53 @@ test('dragging a tab downward lands before the row it was dropped on', async () 
     expect.any(Function),
   );
 });
+
+// jsdom ships no DragEvent, so fireEvent.dragOver/drop cannot carry `clientY` (it is dropped
+// from the init). A MouseEvent does carry it, and React reads `clientY` off the native event,
+// so the two drag events are dispatched as real MouseEvents with a hand-attached dataTransfer.
+function mouseAt(type: string, clientY: number, extra: Record<string, unknown> = {}) {
+  const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+  for (const [k, v] of Object.entries(extra)) Object.defineProperty(ev, k, { value: v });
+  return ev;
+}
+
+test('dragging a tab onto another group sends TAB_MOVE with the drop index', async () => {
+  const one = {
+    id: 'g1',
+    name: 'One',
+    tabs: [
+      { id: 'a', title: 'A', url: 'https://a.com', groupId: 'g1' },
+      { id: 'b', title: 'B', url: 'https://b.com', groupId: 'g1' },
+    ],
+  };
+  const two = {
+    id: 'g2',
+    name: 'Two',
+    tabs: [
+      { id: 'x', title: 'X', url: 'https://x.com', groupId: 'g2' },
+      { id: 'y', title: 'Y', url: 'https://y.com', groupId: 'g2' },
+    ],
+  };
+  render(<GroupRow group={one} sessionId="s1" groups={[one, two]} openUrls={[]} />);
+  render(<GroupRow group={two} sessionId="s1" groups={[one, two]} openUrls={[]} />);
+  const headers = document.querySelectorAll('.group-title');
+  fireEvent.click(headers[0]);
+  fireEvent.click(headers[1]);
+  (chrome.runtime.sendMessage as jest.Mock).mockClear();
+
+  const handleB = document.querySelector('[data-tab-id="b"] .drag-handle') as HTMLElement;
+  const rowY = document.querySelector('[data-tab-id="y"]') as HTMLElement;
+  fireEvent.dragStart(handleB, { dataTransfer: { setData: jest.fn(), effectAllowed: '' } });
+  // Lower half of Y: insert after it -> index 2 in the target group.
+  fireEvent(rowY, mouseAt('dragover', 999, { dataTransfer: { dropEffect: '' } }));
+  fireEvent(rowY, mouseAt('drop', 999, { dataTransfer: { getData: () => 'b' } }));
+
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'TAB_MOVE', id: 'b', groupId: 'g2', position: 2 },
+    expect.any(Function),
+  );
+  expect(chrome.runtime.sendMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'GROUP_ORDER' }),
+    expect.any(Function),
+  );
+});

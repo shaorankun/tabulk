@@ -107,6 +107,28 @@ export function GroupRow({
       .catch(() => toast(t('error.orderFailed'), 'error'));
   }
 
+  function dropOn(targetId: string, sourceId: string, dropAt?: 'before' | 'after') {
+    const source = groups.flatMap((g) => g.tabs).find((tab) => tab.id === sourceId);
+    if (!source) return;
+    if (source.groupId === group.id) {
+      dropWithin(sourceId, targetId, dropAt);
+      return;
+    }
+    const edge = dropAt ?? (dropEdge?.id === targetId ? dropEdge.edge : 'before');
+    const index = group.tabs.findIndex((tab) => tab.id === targetId);
+    const at = Math.min(
+      index < 0 ? group.tabs.length : index + (edge === 'after' ? 1 : 0),
+      group.tabs.length,
+    );
+    setDragId(null);
+    setDropEdge(null);
+    void send({ type: 'TAB_MOVE', id: sourceId, groupId: group.id, position: at })
+      .then((res) => {
+        if (!res.ok) toast(res.error ? errorMessage(res.error, t) : t('error.orderFailed'), 'error');
+      })
+      .catch(() => toast(t('error.orderFailed'), 'error'));
+  }
+
   // Derived here, not in the click handler: state holds only which action is pending, so a
   // language change re-derives the title, the message and the confirm label while the dialog
   // is open instead of leaving them in the language it was opened in.
@@ -378,7 +400,7 @@ export function GroupRow({
               dropEdge={dropEdge?.id === tab.id ? dropEdge.edge : null}
               onDragStartTab={setDragId}
               onDragOverTab={(id, edge) => setDropEdge({ id, edge })}
-              onDropTab={(targetId, sourceId, edge) => dropWithin(sourceId, targetId, edge)}
+              onDropTab={dropOn}
               onDragEndTab={() => {
                 setDragId(null);
                 setDropEdge(null);
