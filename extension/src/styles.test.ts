@@ -246,3 +246,9 @@ test('the toast text and its Undo action clear 4.5:1 in both themes', () => {
   });
   expect(problems).toEqual([]);
 });
+
+test('the drop indicator and the drag handle have their rules', () => {
+  expect(css).toMatch(/\.drag-handle\s*\{/);
+  expect(css).toMatch(/\.tab-row\.drop-before\s*\{/);
+  expect(css).toMatch(/\.tab-row\.drop-after\s*\{/);
+});

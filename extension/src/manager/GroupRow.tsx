@@ -40,6 +40,8 @@ export function GroupRow({
   const [selected, setSelected] = useState<string[]>([]);
   const [targetGroup, setTargetGroup] = useState('');
   const [flashId, setFlashId] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropEdge, setDropEdge] = useState<{ id: string; edge: 'before' | 'after' } | null>(null);
   const { t } = useI18n();
   const openInWindow = group.tabs.some((tab) => openUrls.includes(tab.url));
   // W18 closes only what is open in this window, so Undo reopens exactly that (a row that was
@@ -74,6 +76,35 @@ export function GroupRow({
     }
     setSelected([]);
     setMoving(false);
+  }
+
+  function dropWithin(sourceId: string, targetId: string, dropAt?: 'before' | 'after') {
+    const from = group.tabs.findIndex((tab) => tab.id === sourceId);
+    const to = group.tabs.findIndex((tab) => tab.id === targetId);
+    // The drop event carries its own pointer position, so a mouse-up that arrives before
+    // React flushed the dragOver state still inserts on the side the user saw.
+    const edge = dropAt ?? (dropEdge?.id === targetId ? dropEdge.edge : 'before');
+    setDragId(null);
+    setDropEdge(null);
+    if (from < 0 || to < 0) return;
+
+    // The insertion index in the array *after* removing the dragged tab. Derived from the
+    // original indices on purpose: a drop on the row just below itself (or on its own lower
+    // half) must land back where it started and send nothing, not swap two rows. The clamp
+    // is what makes "after the last row" collapse onto the current last slot.
+    const ids = group.tabs.map((tab) => tab.id).filter((id) => id !== sourceId);
+    const at = Math.min(
+      to + (edge === 'after' ? 1 : 0) - (from < to ? 1 : 0),
+      ids.length,
+    );
+    if (at === from) return;
+
+    ids.splice(at, 0, sourceId);
+    void send({ type: 'GROUP_ORDER', groupId: group.id, tabIds: ids })
+      .then((res) => {
+        if (!res.ok) toast(res.error ? errorMessage(res.error, t) : t('error.orderFailed'), 'error');
+      })
+      .catch(() => toast(t('error.orderFailed'), 'error'));
   }
 
   // Derived here, not in the click handler: state holds only which action is pending, so a
@@ -343,6 +374,15 @@ export function GroupRow({
               checked={selected.includes(tab.id)}
               onCheck={toggleSelected}
               flash={flashId === tab.id}
+              dragging={dragId === tab.id}
+              dropEdge={dropEdge?.id === tab.id ? dropEdge.edge : null}
+              onDragStartTab={setDragId}
+              onDragOverTab={(id, edge) => setDropEdge({ id, edge })}
+              onDropTab={(targetId, sourceId, edge) => dropWithin(sourceId, targetId, edge)}
+              onDragEndTab={() => {
+                setDragId(null);
+                setDropEdge(null);
+              }}
             />
           ))}
         </ul>

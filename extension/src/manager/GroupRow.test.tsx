@@ -379,3 +379,78 @@ test('a failed group delete with no error code falls back to a real message, not
   expect(t).toHaveTextContent(translate('vi', 'error.splitFailed'));
   expect(t).not.toHaveTextContent('undefined');
 });
+
+const orderGroup = {
+  id: 'g1',
+  name: 'Work',
+  tabs: [
+    { id: 'a', title: 'A', url: 'https://a.com', groupId: 'g1' },
+    { id: 'b', title: 'B', url: 'https://b.com', groupId: 'g1' },
+    { id: 'c', title: 'C', url: 'https://c.com', groupId: 'g1' },
+  ],
+};
+
+test('dragging a tab onto another row sends the recomputed id order', async () => {
+  render(<GroupRow group={orderGroup} sessionId="s1" groups={[orderGroup]} openUrls={[]} />);
+  // The name label starts a rename and stops propagation, so expand through the header row.
+  fireEvent.click(document.querySelector('.group-title') as HTMLElement);
+
+  const rowC = document.querySelector('[data-tab-id="c"]') as HTMLElement;
+  const rowA = document.querySelector('[data-tab-id="a"]') as HTMLElement;
+
+  fireEvent.dragStart(rowC.querySelector('.drag-handle') as HTMLElement, {
+    dataTransfer: { setData: jest.fn(), effectAllowed: '' },
+  });
+  // clientY below zero, because jsdom's getBoundingClientRect is all zeros: any value >= 0
+  // would read as the lower half and the drop would land *after* row A instead of before it.
+  fireEvent.dragOver(rowA, { dataTransfer: { dropEffect: '' }, clientY: -1 });
+  fireEvent.drop(rowA, { dataTransfer: { getData: () => 'c', dropEffect: '' }, clientY: -1 });
+
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'GROUP_ORDER', groupId: 'g1', tabIds: ['c', 'a', 'b'] },
+    expect.any(Function),
+  );
+});
+
+test('dropping a tab back into its own slot sends nothing', async () => {
+  const two = {
+    id: 'g1',
+    name: 'Work',
+    tabs: [
+      { id: 'a', title: 'A', url: 'https://a.com', groupId: 'g1' },
+      { id: 'b', title: 'B', url: 'https://b.com', groupId: 'g1' },
+    ],
+  };
+  render(<GroupRow group={two} sessionId="s1" groups={[two]} openUrls={[]} />);
+  fireEvent.click(document.querySelector('.group-title') as HTMLElement);
+
+  const rowB = document.querySelector('[data-tab-id="b"]') as HTMLElement;
+  fireEvent.dragStart(rowB.querySelector('.drag-handle') as HTMLElement, {
+    dataTransfer: { setData: jest.fn(), effectAllowed: '' },
+  });
+  // Dropping a tab onto its own row's upper half: the resulting index equals the current one.
+  fireEvent.drop(rowB, { dataTransfer: { getData: () => 'b' }, clientY: -1 });
+
+  expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+});
+
+test('dragging a tab downward lands before the row it was dropped on', async () => {
+  render(<GroupRow group={orderGroup} sessionId="s1" groups={[orderGroup]} openUrls={[]} />);
+  fireEvent.click(document.querySelector('.group-title') as HTMLElement);
+
+  const rowA = document.querySelector('[data-tab-id="a"]') as HTMLElement;
+  const rowC = document.querySelector('[data-tab-id="c"]') as HTMLElement;
+
+  fireEvent.dragStart(rowA.querySelector('.drag-handle') as HTMLElement, {
+    dataTransfer: { setData: jest.fn(), effectAllowed: '' },
+  });
+  fireEvent.dragOver(rowC, { dataTransfer: { dropEffect: '' }, clientY: -1 });
+  fireEvent.drop(rowC, { dataTransfer: { getData: () => 'a', dropEffect: '' }, clientY: -1 });
+
+  // Without the `- 1` for a downward move this reads ['b', 'c', 'a']: the tab jumps past the
+  // row it was dropped on, which is exactly the off-by-one this case exists to pin.
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'GROUP_ORDER', groupId: 'g1', tabIds: ['b', 'a', 'c'] },
+    expect.any(Function),
+  );
+});

@@ -7,6 +7,15 @@ import { send } from './service';
 import { showUndoToast } from './undoToast';
 import { showClientUndoToast } from '../shared/clientUndoToast';
 
+// The half of the row the pointer is over. A synthetic drop event can carry no `clientY`
+// at all (jsdom), so an unknown pointer position reads as the upper half rather than
+// silently meaning "after".
+function edgeFromPointer(e: { clientY?: number; currentTarget: EventTarget & Element }) {
+  if (typeof e.clientY !== 'number') return 'before' as const;
+  const rect = e.currentTarget.getBoundingClientRect();
+  return e.clientY < rect.top + rect.height / 2 ? ('before' as const) : ('after' as const);
+}
+
 export function TabRow({
   tab,
   open,
@@ -19,6 +28,12 @@ export function TabRow({
   flash = false,
   keep = false,
   live = true,
+  dragging = false,
+  dropEdge = null,
+  onDragStartTab,
+  onDragOverTab,
+  onDropTab,
+  onDragEndTab,
 }: {
   tab: BackendTab;
   open: boolean;
@@ -32,6 +47,12 @@ export function TabRow({
   keep?: boolean;
   /** False when the session is not loaded in this window: window actions are unavailable. */
   live?: boolean;
+  dragging?: boolean;
+  dropEdge?: 'before' | 'after' | null;
+  onDragStartTab?: (id: string) => void;
+  onDragOverTab?: (id: string, edge: 'before' | 'after') => void;
+  onDropTab?: (targetId: string, sourceId: string, edge: 'before' | 'after') => void;
+  onDragEndTab?: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   const { t } = useI18n();
@@ -58,7 +79,46 @@ export function TabRow({
   };
 
   return (
-    <li className={`tab-row${flash ? ' flash' : ''}${keep ? ' keep' : ''}`} data-tab-id={tab.id}>
+    <li
+      className={`tab-row${flash ? ' flash' : ''}${keep ? ' keep' : ''}${dragging ? ' dragging' : ''}${
+        dropEdge ? ` drop-${dropEdge}` : ''
+      }`}
+      data-tab-id={tab.id}
+      onDragOver={(e) => {
+        if (!onDragOverTab) return;
+        e.preventDefault();
+        onDragOverTab(tab.id, edgeFromPointer(e));
+      }}
+      onDrop={(e) => {
+        if (!onDropTab) return;
+        e.preventDefault();
+        const sourceId = e.dataTransfer?.getData('text/plain') ?? '';
+        if (sourceId) onDropTab(tab.id, sourceId, edgeFromPointer(e));
+      }}
+    >
+      <span
+        className="drag-handle"
+        draggable
+        role="button"
+        tabIndex={-1}
+        aria-label={t('tab.dragAria')}
+        title={t('tab.dragAria')}
+        onDragStart={(e) => {
+          e.dataTransfer?.setData('text/plain', tab.id);
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+          onDragStartTab?.(tab.id);
+        }}
+        onDragEnd={() => onDragEndTab?.()}
+      >
+        <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true">
+          <circle cx="2" cy="2" r="1.2" fill="currentColor" />
+          <circle cx="8" cy="2" r="1.2" fill="currentColor" />
+          <circle cx="2" cy="7" r="1.2" fill="currentColor" />
+          <circle cx="8" cy="7" r="1.2" fill="currentColor" />
+          <circle cx="2" cy="12" r="1.2" fill="currentColor" />
+          <circle cx="8" cy="12" r="1.2" fill="currentColor" />
+        </svg>
+      </span>
       {moving && (
         <input
           type="checkbox"
