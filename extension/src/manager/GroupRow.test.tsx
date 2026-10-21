@@ -504,3 +504,29 @@ test('dragging a tab onto another group sends TAB_MOVE with the drop index', asy
     expect.any(Function),
   );
 });
+
+test('Sort sends the domain-sorted id list and is hidden for a single-tab group', async () => {
+  const mixed = {
+    id: 'g1',
+    name: 'Mixed',
+    tabs: [
+      { id: 'a1', title: 'a1', url: 'https://a.com/1', groupId: 'g1' },
+      { id: 'b1', title: 'b1', url: 'https://b.com/1', groupId: 'g1' },
+      { id: 'a2', title: 'a2', url: 'https://a.com/2', groupId: 'g1' },
+    ],
+  };
+  render(<GroupRow group={mixed} sessionId="s1" groups={[mixed]} openUrls={[]} />);
+
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'group.sortAria') }));
+
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'GROUP_ORDER', groupId: 'g1', tabIds: ['a1', 'a2', 'b1'] },
+    expect.any(Function),
+  );
+
+  const one = { id: 'g2', name: 'Only', tabs: [mixed.tabs[0]] };
+  render(<GroupRow group={one} sessionId="s1" groups={[one]} openUrls={[]} />);
+  expect(
+    screen.getAllByRole('button', { name: translate('vi', 'group.sortAria') }),
+  ).toHaveLength(1);
+});

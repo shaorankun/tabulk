@@ -9,6 +9,7 @@ import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
 import { toast } from '../shared/toast';
 import { showUndoToast } from './undoToast';
 import { groupColorIndex, groupSwatchVar } from '../shared/tabGroupColor';
+import { planDomainSort } from '../shared/engine/domain';
 
 /** Which group action is waiting for confirmation. Never holds translated text. */
 type PendingAction = 'close' | 'split' | 'delete';
@@ -349,6 +350,29 @@ export function GroupRow({
                 <path d="M168 40v40" />
                 <path d="M40 88h176" />
                 <path d="M192 152l-64 64-64-64" />
+              </svg>
+            </button>
+          )}
+          {group.tabs.length > 1 && (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={t('group.sortAria')}
+              title={t('group.sortAria')}
+              onClick={(e) => {
+                e.stopPropagation();
+                const tabIds = planDomainSort(group.tabs).map((tab) => tab.id);
+                void send({ type: 'GROUP_ORDER', groupId: group.id, tabIds })
+                  .then((res) => {
+                    if (!res.ok) {
+                      toast(res.error ? errorMessage(res.error, t) : t('error.orderFailed'), 'error');
+                    }
+                  })
+                  .catch(() => toast(t('error.orderFailed'), 'error'));
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
+                <path d="M56 72h144M56 128h96M56 184h48" />
               </svg>
             </button>
           )}
