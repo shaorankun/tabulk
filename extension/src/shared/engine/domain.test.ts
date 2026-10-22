@@ -7,6 +7,8 @@ describe('domainKey', () => {
     ['https://music.youtube.com/', 'youtube.com'],
     ['https://a.b.example.co.uk/x', 'example.co.uk'],
     ['https://shop.example.com/x', 'example.com'],
+    ['https://example.com./x', 'example.com'],
+    ['https://sub.example.com./x', 'example.com'],
     ['https://localhost:3000/x', 'localhost'],
     ['http://127.0.0.1:3000/x', '127.0.0.1'],
     ['chrome://extensions', 'extensions'],

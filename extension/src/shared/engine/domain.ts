@@ -22,7 +22,8 @@ export function domainKey(url: string): string {
   if (host.startsWith('[') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return host;
   if (host === 'localhost') return host;
 
-  const bare = host.startsWith('www.') ? host.slice(4) : host;
+  // A trailing dot is a valid fully-qualified host but is not part of the site's name.
+  const bare = (host.startsWith('www.') ? host.slice(4) : host).replace(/\.$/, '');
   const labels = bare.split('.');
   if (labels.length <= 2) return bare;
   const lastTwo = labels.slice(-2).join('.');

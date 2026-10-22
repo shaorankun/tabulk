@@ -542,6 +542,35 @@ test('dragging a tab onto another group sends TAB_MOVE with the drop index', asy
   );
 });
 
+test('a keydown inside the header does not toggle the group', () => {
+  render(<GroupRow group={orderGroup} sessionId="s1" groups={[orderGroup]} openUrls={[]} />);
+  const header = document.querySelector('.group-title') as HTMLElement;
+  fireEvent.click(header);
+  (chrome.runtime.sendMessage as jest.Mock).mockClear();
+
+  // The header is role=button and its action buttons live inside it, so a bubbled keydown must
+  // not be read as "activate the accordion": that cancels the button's own Enter/Space.
+  fireEvent.keyDown(
+    screen.getByRole('button', { name: translate('vi', 'group.sortAria') }),
+    { key: 'Enter' },
+  );
+
+  expect(header.getAttribute('aria-expanded')).toBe('true');
+});
+
+test('typing a space in the rename input does not toggle the group', () => {
+  render(<GroupRow group={orderGroup} sessionId="s1" groups={[orderGroup]} openUrls={[]} />);
+  const header = document.querySelector('.group-title') as HTMLElement;
+  fireEvent.click(header);
+  fireEvent.click(document.querySelector('.group-name-label') as HTMLElement);
+  const input = document.querySelector('.group-title input') as HTMLInputElement;
+
+  fireEvent.keyDown(input, { key: ' ' });
+
+  expect(input).toBeInTheDocument();
+  expect(header.getAttribute('aria-expanded')).toBe('true');
+});
+
 test('Sort sends the domain-sorted id list and is hidden for a single-tab group', async () => {
   const mixed = {
     id: 'g1',

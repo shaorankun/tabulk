@@ -99,9 +99,6 @@ export function TabRow({
       <span
         className="drag-handle"
         draggable
-        role="button"
-        tabIndex={-1}
-        aria-label={t('tab.dragAria')}
         title={t('tab.dragAria')}
         onDragStart={(e) => {
           e.dataTransfer?.setData('text/plain', tab.id);

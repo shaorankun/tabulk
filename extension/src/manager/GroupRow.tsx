@@ -211,6 +211,10 @@ export function GroupRow({
         aria-expanded={expanded}
         onClick={() => setExpanded((e) => !e)}
         onKeyDown={(e) => {
+          // Only the header itself toggles: its action buttons and the rename input sit inside
+          // this role=button, and reading their Enter/Space as an accordion toggle both cancels
+          // the button's activation and collapses the group while the user is typing a name.
+          if (e.target !== e.currentTarget) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             setExpanded((prev) => !prev);
