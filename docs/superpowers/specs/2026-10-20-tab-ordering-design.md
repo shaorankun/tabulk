@@ -44,19 +44,21 @@ tabs in array order, so the only missing piece is a stable, persisted order and 
 
 ## Decisions
 
-### TO1 - `Tab.position` is a per-group integer, dense on write
+### TO1 - `Tab.position` is a per-group integer, renumbered on reorder
 
 `position Int @default(0)` on `Tab`, index `@@index([groupId, position])`. Positions are relative
-to the group: `0..n-1`. Every write path that changes membership or order normalises the affected
-group(s) to a dense range in the same transaction. Reads always sort `position`, then `createdAt`,
-then `id` - the final two keys make the order total even if two rows ever share a position
-(sync race, manual SQL).
+to the group and are renumbered to a dense `0..n-1` range by the two paths that set an order:
+reordering a group and moving a tab. A delete or a split can leave holes - renumbering a whole
+group for one removal would turn every delete into an N-row write - and nothing depends on
+density. Reads always sort `position`, then `createdAt`, then `id` - the final two keys make the
+order total even if two rows ever share a position (sync race, manual SQL).
 
-### TO2 - Migration backfills from the order we already return
+### TO2 - Migration backfills from arrival order
 
 The migration sets `position` with
-`ROW_NUMBER() OVER (PARTITION BY "groupId" ORDER BY "createdAt", id) - 1`, so after deploy the
-manager shows the same order it showed before. No user-visible reshuffle from the migration.
+`ROW_NUMBER() OVER (PARTITION BY "groupId" ORDER BY "createdAt", id) - 1`, i.e. the order rows were
+created in. The old screens had no `ORDER BY`, so there is no exact "same order as before" to
+preserve - the backfill gives one stable, sensible order instead of a reshuffle.
 
 ### TO3 - Capture appends, never reorders (user ruling)
 
@@ -119,8 +121,7 @@ reshuffle an entire group the first time a new site appears.
   appends. Dropping inside the same group sends `GROUP_ORDER` with the recomputed id list; dropping
   into another group sends `TAB_MOVE { id, groupId, position }`.
 - A distinct drop style (insertion line) while dragging, and `Esc`/drop-outside cancels.
-- Group header gains a small **Sort** button (text button, same family as the existing group
-  actions) that sends `GROUP_ORDER` with `planDomainSort(group.tabs)` ids. Hidden when the group has
+- Group header gains a small **Sort** icon button, same family as the existing group actions that sends `GROUP_ORDER` with `planDomainSort(group.tabs)` ids. Hidden when the group has
   fewer than 2 tabs.
 - The existing multi-select + "Move to..." dropdown stays as the non-drag path (and the only path
   for keyboard users for now).
