@@ -252,7 +252,7 @@ describe('Tabs (e2e)', () => {
         .send({ position: 0 })
         .expect(200);
       await request(app.getHttpServer())
-        .patch(`/tabs/${ids[1]}`)
+        .patch(`/tabs/${ids[0]}`)
         .set('Authorization', `Bearer ${token}`)
         .send({ position: 99 })
         .expect(200);
@@ -262,8 +262,8 @@ describe('Tabs (e2e)', () => {
         .set('Authorization', `Bearer ${token}`);
       expect(read.body.groups[0].tabs.map((t: any) => t.title)).toEqual([
         'three',
-        'one',
         'two',
+        'one',
       ]);
     });
   });

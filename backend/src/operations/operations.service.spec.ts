@@ -208,6 +208,35 @@ describe('OperationsService', () => {
       });
     });
 
+    it('undo splices the tab back by its stored position, not by a compacted index', async () => {
+      // A split/delete sequence leaves holes in the stored positions, so the list the inverse
+      // reads is shorter than the positions suggest. C sat at 2 between B(1) and D(3).
+      mockPrisma.operationLog.findUnique.mockResolvedValue({
+        ...op,
+        payload: { ...op.payload, position: 2 },
+      } as any);
+      mockTx.tab.findMany.mockResolvedValue([
+        { id: 'b', position: 1 },
+        { id: 'd', position: 3 },
+      ]);
+
+      await service.undo('op-del-1', 'u1');
+
+      expect(mockTx.tab.update).toHaveBeenCalledTimes(3);
+      expect(mockTx.tab.update).toHaveBeenNthCalledWith(1, {
+        where: { id: 'b' },
+        data: { position: 0 },
+      });
+      expect(mockTx.tab.update).toHaveBeenNthCalledWith(2, {
+        where: { id: 't1' },
+        data: { position: 1 },
+      });
+      expect(mockTx.tab.update).toHaveBeenNthCalledWith(3, {
+        where: { id: 'd' },
+        data: { position: 2 },
+      });
+    });
+
     it('undo falls back to the first session group when the original group is gone', async () => {
       mockPrisma.group.findUnique.mockResolvedValue(null);
       mockPrisma.session.findUnique.mockResolvedValue({ id: 's1', groups: [{ id: 'g2', name: 'G2' }] });

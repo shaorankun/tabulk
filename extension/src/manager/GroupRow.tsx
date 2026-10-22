@@ -88,6 +88,9 @@ export function GroupRow({
     setDragId(null);
     setDropEdge(null);
     if (from < 0 || to < 0) return;
+    // A tab dropped on itself never needs a write, whichever half of the row the pointer was
+    // over: "after itself" would otherwise read as a one-row move downward.
+    if (from === to) return;
 
     // The insertion index in the array *after* removing the dragged tab. Derived from the
     // original indices on purpose: a drop on the row just below itself (or on its own lower
@@ -405,7 +408,21 @@ export function GroupRow({
         </div>
       )}
       {expanded && (
-        <ul className="tab-list">
+        <ul
+          className="tab-list"
+          onDragOver={(e) => {
+            // A group with no rows has no drop target of its own, so the list is one.
+            if (group.tabs.length === 0) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            if (group.tabs.length > 0) return;
+            if ((e.target as HTMLElement).closest('[data-tab-id]')) return;
+            const sourceId = e.dataTransfer?.getData('text/plain') ?? '';
+            if (!sourceId) return;
+            e.preventDefault();
+            dropOn('', sourceId);
+          }}
+        >
           {group.tabs.map((tab) => (
             <TabRow
               key={tab.id}

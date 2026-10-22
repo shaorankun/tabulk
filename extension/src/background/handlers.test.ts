@@ -359,6 +359,20 @@ test('GROUP_ORDER sends the id list and marks the session for a refetch', async 
   );
 });
 
+test('GROUP_ORDER still marks the session for a refetch when the backend rejects the order', async () => {
+  const m = (await import('../shared/apiClient')).apiClientFor;
+  const client = m('http://localhost:3000');
+  (client.reorderGroup as jest.Mock).mockRejectedValueOnce(new Error('order-mismatch'));
+  (chrome.storage.local.set as jest.Mock).mockClear();
+
+  const res = await handleMessage({ type: 'GROUP_ORDER', groupId: 'g1', tabIds: ['a', 'b'] });
+
+  expect(res).toEqual({ ok: false, error: 'order-mismatch' });
+  expect(chrome.storage.local.set).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionTouchedAt: expect.any(Number) }),
+  );
+});
+
 test('TAB_DELETE calls apiClient.deleteTab and writes sessionTouchedAt (triggers a manager re-fetch)', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');

@@ -412,6 +412,18 @@ test('dragging a tab onto another row sends the recomputed id order', async () =
   );
 });
 
+test("dropping a tab on its own lower half sends nothing", () => {
+  render(<GroupRow group={orderGroup} sessionId="s1" groups={[orderGroup]} openUrls={[]} />);
+  fireEvent.click(document.querySelector('.group-title') as HTMLElement);
+
+  const rowB = document.querySelector('[data-tab-id="b"]') as HTMLElement;
+  fireEvent(rowB.querySelector('.drag-handle') as HTMLElement, mouseAt('dragstart', 0));
+  // jsdom reports a zero-height rect, so any positive clientY is the lower half.
+  fireEvent(rowB, mouseAt('drop', 999, { dataTransfer: { getData: () => 'b' } }));
+
+  expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+});
+
 test('dropping a tab back into its own slot sends nothing', async () => {
   const two = {
     id: 'g1',
@@ -432,6 +444,31 @@ test('dropping a tab back into its own slot sends nothing', async () => {
   fireEvent.drop(rowB, { dataTransfer: { getData: () => 'b' }, clientY: -1 });
 
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+});
+
+test('dragging a tab onto an empty group appends it there', () => {
+  const one = {
+    id: 'g1',
+    name: 'One',
+    tabs: [{ id: 'a', title: 'A', url: 'https://a.com', groupId: 'g1' }],
+  };
+  const empty = { id: 'g2', name: 'Empty', tabs: [] };
+  render(<GroupRow group={one} sessionId="s1" groups={[one, empty]} openUrls={[]} />);
+  render(<GroupRow group={empty} sessionId="s1" groups={[one, empty]} openUrls={[]} />);
+  const headers = document.querySelectorAll('.group-title');
+  fireEvent.click(headers[0]);
+  fireEvent.click(headers[1]);
+  (chrome.runtime.sendMessage as jest.Mock).mockClear();
+
+  const handleA = document.querySelector('[data-tab-id="a"] .drag-handle') as HTMLElement;
+  fireEvent(handleA, mouseAt('dragstart', 0));
+  const list = document.querySelectorAll('.tab-list');
+  fireEvent(list[list.length - 1], mouseAt('drop', 0, { dataTransfer: { getData: () => 'a' } }));
+
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'TAB_MOVE', id: 'a', groupId: 'g2', position: 0 },
+    expect.any(Function),
+  );
 });
 
 test('dragging a tab downward lands before the row it was dropped on', async () => {

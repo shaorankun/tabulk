@@ -1066,9 +1066,15 @@ export async function handleMessage(
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
         const client = apiClientFor(settings.apiBaseUrl);
-        await client.reorderGroup(token, msg.groupId, msg.tabIds);
-        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
-        return { ok: true };
+        try {
+          await client.reorderGroup(token, msg.groupId, msg.tabIds);
+          return { ok: true };
+        } finally {
+          // Mark the session on failure too: a 400 means this client's list is stale (another
+          // window or a capture changed the group), so the manager must refetch rather than stay
+          // wedged on the order it tried to send - the toast already promises a reload.
+          await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        }
       }
       case 'TAB_KEEP': {
         const keep = await getSessionKeep(msg.sessionId);

@@ -175,16 +175,19 @@ export class OperationsService {
           { createdAt: 'asc' as const },
           { id: 'asc' as const },
         ];
-        const siblings = (
-          await tx.tab.findMany({
-            where: { groupId: targetGroupId, id: { not: p.tabId } },
-            orderBy: order,
-            select: { id: true },
-          })
-        ).map((r) => r.id);
-        siblings.splice(Math.min(Math.max(p.position ?? 0, 0), siblings.length), 0, p.tabId);
-        for (let i = 0; i < siblings.length; i++) {
-          await tx.tab.update({ where: { id: siblings[i] }, data: { position: i } });
+        // Positions are stored values and may have holes (a split or an earlier delete leaves
+        // them sparse), while this list is compacted - so the insert index counts the rows that
+        // sort before the recorded position instead of using that position as an index.
+        const siblings = await tx.tab.findMany({
+          where: { groupId: targetGroupId, id: { not: p.tabId } },
+          orderBy: order,
+          select: { id: true, position: true },
+        });
+        const at = siblings.filter((r) => r.position < (p.position ?? 0)).length;
+        const ordered = siblings.map((r) => r.id);
+        ordered.splice(at, 0, p.tabId);
+        for (let i = 0; i < ordered.length; i++) {
+          await tx.tab.update({ where: { id: ordered[i] }, data: { position: i } });
         }
 
         const undoOp = await tx.operationLog.create({

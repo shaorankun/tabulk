@@ -576,9 +576,10 @@ decisions TO1-TO10 + TO-R1/TO-R2 in `docs/decisions.md`, spec
   open stay where Chrome has them; pinned state, tab order and the active tab are not restored.
   There is no undo for reordering (the list is one drag away from its previous arrangement), no
   group-level sort, no auto-sort and no cross-session order.
-- Verified (commands run, output read): backend `npx vitest run` **70/70 (7 files)**,
+- **Whole-branch review (the round's last step, run fresh-context over `6929c07..HEAD`) returned 0 Critical / 2 Important / 7 Minor, verdict With fixes**; every finding was verified against the tree before a fix. Important 1: the tab-delete inverse spliced the restored row at the recorded `position` as if it were an index into the compacted sibling list, so after a split or an earlier delete a restored tab landed after its neighbour (`A B C D`, delete C then A, undo C -> `B D C`); it now counts the rows that sort before the recorded position and renumbers, pinned by a new unit test (RED first). Important 2: a `GROUP_ORDER` 400 left the manager wedged on the order it tried to send although the toast says it is reloading, so the handler now writes `sessionTouchedAt` in a `finally` (pinned by a new handler test; mutation - deleting the write - fails it). Minors fixed: dropping a tab on its own lower half moved it down one row (`from === to` guard + test), a group with no rows had no drop target (the list now accepts the drop, test), the beyond-the-end move e2e now moves a tab that is not already last, and the TO1/TO2/TO6 wording stopped claiming a density the code does not maintain. Recorded not fixed: split undo does not restore the split-off group's order once that group has been reordered (TO-R3), and `tabs.service.spec`'s `` hands the same object as `this.prisma`, so a write outside the transaction would not be caught.
+- Verified (commands run, output read, after the review wave): backend `npx vitest run` **71/71 (7 files)**,
   `npx vitest run --config vitest.config.e2e.ts` **104/104 (10 suites)**, `npm run lint` exit 0,
-  `npx tsc --noEmit` **0**; extension `npx jest` **660/660 (59 suites)**, `npx tsc --noEmit`
+  `npx tsc --noEmit` **0**; extension `npx jest` **663/663 (59 suites)**, `npx tsc --noEmit`
   **0**, `npm run build` **OK**, `npx playwright test` **23/23** (22 existing tests + the new
   `order.spec.ts`); `node scripts/check-english.mjs` **clean (269 files)** +
   `node scripts/check-english.test.mjs` all rules pass. `ai-service/` was not touched and was not
