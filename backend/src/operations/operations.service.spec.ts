@@ -222,6 +222,9 @@ describe('OperationsService', () => {
 
       await service.undo('op-del-1', 'u1');
 
+      expect(mockTx.tab.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ select: { id: true, position: true } }),
+      );
       expect(mockTx.tab.update).toHaveBeenCalledTimes(3);
       expect(mockTx.tab.update).toHaveBeenNthCalledWith(1, {
         where: { id: 'b' },
