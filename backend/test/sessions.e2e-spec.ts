@@ -238,4 +238,50 @@ describe('Sessions (e2e)', () => {
       expect(res.body.groups.map((g: any) => g.name)).toEqual(['Zeta', 'Alpha', 'Mid']);
     });
   });
+
+  describe('GET /sessions/:id/export', () => {
+    it('200 + groups and tabs in stored order, no ids', async () => {
+      const created = await request(app.getHttpServer())
+        .post('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Exported' });
+      const sid = created.body.id;
+      const titles = ['one', 'two', 'three'];
+      await request(app.getHttpServer())
+        .post(`/sessions/${sid}/sync`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          tabs: titles.map((title, i) => ({
+            title,
+            url: `https://example.com/exp-${i}`,
+            groupTitle: i === 2 ? 'Second' : 'First',
+          })),
+        })
+        .expect(200);
+
+      const res = await request(app.getHttpServer())
+        .get(`/sessions/${sid}/export`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      expect(res.body.format).toBe('tabulk-session');
+      expect(res.body.version).toBe(1);
+      expect(res.body.session).toEqual({ name: 'Exported' });
+      expect(res.body.groups.map((g: any) => g.name)).toEqual(['First', 'Second']);
+      expect(res.body.groups[0].tabs.map((t: any) => t.title)).toEqual(['one', 'two']);
+      expect(res.body.groups[1].tabs.map((t: any) => t.title)).toEqual(['three']);
+      expect(JSON.stringify(res.body)).not.toContain('"groupId"');
+    });
+
+    it("403s another user's session", async () => {
+      const created = await request(app.getHttpServer())
+        .post('/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Mine only' });
+      await request(app.getHttpServer())
+        .get(`/sessions/${created.body.id}/export`)
+        .set('Authorization', `Bearer ${otherToken}`)
+        .expect(403);
+    });
+  });
 });

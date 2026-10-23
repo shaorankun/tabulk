@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { EXPORT_FORMAT, EXPORT_VERSION, SessionExportDoc } from './session-export.js';
 import {
   OperationsService,
   SessionDeletePayload,
@@ -57,6 +58,32 @@ export class SessionsService {
     if (!session) throw new NotFoundException('Session not found');
     if (session.userId !== userId) throw new ForbiddenException();
     return session;
+  }
+
+  async exportOne(id: string, userId: string): Promise<SessionExportDoc> {
+    const session = await this.prisma.session.findUnique({
+      where: { id },
+      include: {
+        groups: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          include: {
+            tabs: { orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] },
+          },
+        },
+      },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+    if (session.userId !== userId) throw new ForbiddenException();
+    return {
+      format: EXPORT_FORMAT,
+      version: EXPORT_VERSION,
+      exportedAt: new Date().toISOString(),
+      session: { name: session.name },
+      groups: session.groups.map((g) => ({
+        name: g.name,
+        tabs: g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl })),
+      })),
+    };
   }
 
   async remove(id: string, userId: string) {

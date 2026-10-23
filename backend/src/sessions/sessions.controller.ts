@@ -32,6 +32,12 @@ export class SessionsController {
     return this.sessions.create(user.id, dto.name);
   }
 
+  @Get(':id/export')
+  @ApiOperation({ summary: 'Export one session as a JSON document' })
+  exportOne(@Param('id') id: string, @CurrentUser() user: { id: string }) {
+    return this.sessions.exportOne(id, user.id);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get a session by ID (with groups + tabs)' })
   findOne(@Param('id') id: string, @CurrentUser() user: { id: string }) {

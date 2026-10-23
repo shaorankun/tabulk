@@ -104,3 +104,79 @@ describe('SessionsService.remove', () => {
     expect(operations.log).not.toHaveBeenCalled();
   });
 });
+
+describe('SessionsService.exportOne', () => {
+  const prisma = { session: { findUnique: vi.fn() } };
+  let service: SessionsService;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        SessionsService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: OperationsService, useValue: { log: vi.fn() } },
+      ],
+    }).compile();
+    service = moduleRef.get(SessionsService);
+  });
+
+  const row = (groups: unknown[]) => ({
+    id: 's1',
+    name: 'Work',
+    userId: 'u1',
+    createdAt: new Date('2026-10-01T00:00:00.000Z'),
+    groups,
+  });
+
+  it('writes the document in the order the read returns, without ids', async () => {
+    prisma.session.findUnique.mockResolvedValue(
+      row([
+        {
+          id: 'g1',
+          name: 'Alpha',
+          tabs: [
+            { id: 't1', url: 'https://a.com/1', title: 'A1', favIconUrl: null },
+            { id: 't2', url: 'https://a.com/2', title: 'A2', favIconUrl: 'https://a.com/f.ico' },
+          ],
+        },
+        { id: 'g2', name: 'Empty', tabs: [] },
+      ]),
+    );
+
+    const doc = await service.exportOne('s1', 'u1');
+
+    expect(doc.format).toBe('tabulk-session');
+    expect(doc.version).toBe(1);
+    expect(doc.session).toEqual({ name: 'Work' });
+    expect(doc.groups).toEqual([
+      {
+        name: 'Alpha',
+        tabs: [
+          { url: 'https://a.com/1', title: 'A1', favIconUrl: null },
+          { url: 'https://a.com/2', title: 'A2', favIconUrl: 'https://a.com/f.ico' },
+        ],
+      },
+      { name: 'Empty', tabs: [] },
+    ]);
+    expect(JSON.stringify(doc)).not.toContain('"id"');
+    expect(prisma.session.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 's1' },
+        include: {
+          groups: expect.objectContaining({
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          }),
+        },
+      }),
+    );
+  });
+
+  it('404s a missing session and 403s someone else\'s', async () => {
+    prisma.session.findUnique.mockResolvedValueOnce(null);
+    await expect(service.exportOne('s1', 'u1')).rejects.toBeInstanceOf(NotFoundException);
+
+    prisma.session.findUnique.mockResolvedValueOnce({ ...row([]), userId: 'u2' });
+    await expect(service.exportOne('s1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
