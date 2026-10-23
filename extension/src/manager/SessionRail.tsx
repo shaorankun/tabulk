@@ -14,6 +14,7 @@ export function SessionRail({
   onCreated,
   onDelete,
   onLoad,
+  onExport,
 }: {
   /** Narrow-window drawer state. Purely a class hook - the wide layout is unaffected. */
   open?: boolean;
@@ -25,6 +26,7 @@ export function SessionRail({
   onCreated: (id: string) => void;
   onDelete: (id: string) => void;
   onLoad: (id: string) => void;
+  onExport: (id: string) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -118,6 +120,19 @@ export function SessionRail({
                     </svg>
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={t('session.export')}
+                  title={t('session.export')}
+                  onClick={() => onExport(s.id)}
+                >
+                  <svg width="13" height="13" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M128 184V40" />
+                    <path d="M80 88l48-48 48 48" />
+                    <path d="M40 208h176" />
+                  </svg>
+                </button>
                 <button
                   type="button"
                   className="icon-btn"

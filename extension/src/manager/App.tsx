@@ -190,6 +190,24 @@ export function App() {
   const boundSessionId =
     state?.bindings.find((b) => b.windowId === state.currentWindowId)?.sessionId ?? null;
 
+  const downloadSession = (id: string) => {
+    void send({ type: 'EXPORT_SESSION', id })
+      .then((res) => {
+        if (!res.ok) {
+          toast(errorMessage(res.error, t), 'error');
+          return;
+        }
+        const { filename, text } = res.data as { filename: string; text: string };
+        const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        anchor.click();
+        URL.revokeObjectURL(url);
+      })
+      .catch((e) => toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error'));
+  };
+
   const paletteCommands = useMemo<Command[]>(
     () =>
       state
@@ -410,6 +428,7 @@ export function App() {
         }}
         onDelete={(id) => setDeleteConfirmId(id)}
         onLoad={beginLoad}
+        onExport={downloadSession}
       />
       <main className="manager-main">
         <div className="topbar">

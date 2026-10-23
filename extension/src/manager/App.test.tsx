@@ -1,4 +1,4 @@
-﻿import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { App } from './App';
 import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { translate } from '../shared/i18n/translate';
@@ -897,4 +897,37 @@ describe('the client-side undo slot listener', () => {
     });
     expect(screen.queryByRole('button', { name: translate('vi', 'history.undo') })).toBeNull();
   });
+});
+
+test('exporting a session downloads the worker file under the session name', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: mockState().data });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'EXPORT_SESSION') {
+      cb?.({ ok: true, data: { filename: 'dev-task-2026-10-23.json', text: '{"k":1}' } });
+    } else cb?.({ ok: true });
+    return true;
+  });
+  const origCreate = (URL as any).createObjectURL;
+  const origRevoke = (URL as any).revokeObjectURL;
+  const createObjectURL = jest.fn(() => 'blob:fake');
+  const revokeObjectURL = jest.fn();
+  Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true });
+  Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true });
+  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'session.export') }));
+
+  await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
+  const sent = (gChrome.runtime.sendMessage as jest.Mock).mock.calls
+    .map((c: any[]) => c[0])
+    .find((m: any) => m.type === 'EXPORT_SESSION');
+  expect(sent).toEqual({ type: 'EXPORT_SESSION', id: 's1' });
+  const anchor = click.mock.instances[0] as unknown as HTMLAnchorElement;
+  expect(anchor.download).toBe('dev-task-2026-10-23.json');
+  click.mockRestore();
+  Object.defineProperty(URL, 'createObjectURL', { value: origCreate, configurable: true });
+  Object.defineProperty(URL, 'revokeObjectURL', { value: origRevoke, configurable: true });
 });
