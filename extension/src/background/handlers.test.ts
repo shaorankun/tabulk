@@ -2197,3 +2197,43 @@ test('EXPORT_SESSION without a token refuses before calling the API', async () =
   expect(res).toEqual({ ok: false, error: 'not-authenticated' });
   expect(client.exportSession).not.toHaveBeenCalled();
 });
+test('IMPORT_SESSION posts the text unchanged and stores keep/closedSince for the new id', async () => {
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.importSession as jest.Mock).mockResolvedValueOnce({
+    id: 'new1', name: 'Work', groupCount: 2, tabCount: 4,
+  });
+  const text = JSON.stringify({
+    format: 'tabulk-session', version: 1, session: { name: 'Work' },
+    groups: [], keep: ['https://a.com'], closedSince: { 'https://a.com': 5 },
+  });
+
+  const res = await handleMessage({ type: 'IMPORT_SESSION', text });
+
+  expect(client.importSession).toHaveBeenCalledWith('tok', text);
+  expect(res).toEqual({ ok: true, data: { id: 'new1', name: 'Work', groupCount: 2, tabCount: 4 } });
+  const { getSessionKeep, getSessionClosedSince } = jest.requireMock('../shared/storage');
+  expect(await getSessionKeep('new1')).toEqual(['https://a.com']);
+  expect(await getSessionClosedSince('new1')).toEqual({ 'https://a.com': 5 });
+  expect((await chrome.storage.local.get('sessionTouchedAt')).sessionTouchedAt).toBeTruthy();
+});
+
+test('IMPORT_SESSION maps the backend failures to stable codes', async () => {
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.importSession as jest.Mock).mockRejectedValueOnce({ message: 'invalid-export: groups[0].url' });
+  expect(await handleMessage({ type: 'IMPORT_SESSION', text: '{}' }))
+    .toEqual({ ok: false, error: 'invalid-export' });
+
+  (client.importSession as jest.Mock).mockRejectedValueOnce({ status: 413, message: 'payload too large' });
+  expect(await handleMessage({ type: 'IMPORT_SESSION', text: '{}' }))
+    .toEqual({ ok: false, error: 'export-too-large' });
+});
+
+test('IMPORT_SESSION refuses an oversized text before sending it', async () => {
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  const res = await handleMessage({
+    type: 'IMPORT_SESSION',
+    text: 'x'.repeat(10 * 1024 * 1024 + 1),
+  });
+  expect(res).toEqual({ ok: false, error: 'export-too-large' });
+  expect(client.importSession).not.toHaveBeenCalled();
+});

@@ -5,7 +5,7 @@ import { planRestore, executeRestore, RestoreAdapter } from '../shared/engine/re
 import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient, ApiError } from '../shared/apiClient';
-import { exportFilename } from '../shared/exportFile';
+import { exportFilename, MAX_IMPORT_BYTES } from '../shared/exportFile';
 import { planCleanup } from '../shared/engine/cleanup';
 import { observeWindow, isHttpUrl, planLoad } from '../shared/engine/load';
 import { applyClientAction, ChromeUndoAdapter } from '../shared/engine/clientUndo';
@@ -1094,6 +1094,50 @@ export async function handleMessage(
             text: JSON.stringify({ ...doc, keep, closedSince }),
           },
         };
+      }
+      case 'IMPORT_SESSION': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        if (msg.text.length > MAX_IMPORT_BYTES) return { ok: false, error: 'export-too-large' };
+
+        let parsed: { keep?: unknown; closedSince?: unknown };
+        try {
+          parsed = JSON.parse(msg.text) as { keep?: unknown; closedSince?: unknown };
+        } catch {
+          return { ok: false, error: 'invalid-export' };
+        }
+
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        let result: { id: string; name: string; groupCount: number; tabCount: number };
+        try {
+          result = await client.importSession(token, msg.text);
+        } catch (e) {
+          const failure = e as { status?: number; message?: string };
+          if (failure.status === 413) return { ok: false, error: 'export-too-large' };
+          if (failure.message?.startsWith('invalid-export')) {
+            return { ok: false, error: 'invalid-export' };
+          }
+          if (failure.message === 'export-too-large') {
+            return { ok: false, error: 'export-too-large' };
+          }
+          throw e;
+        }
+
+        const keep = Array.isArray(parsed.keep)
+          ? parsed.keep.filter((u): u is string => typeof u === 'string')
+          : [];
+        if (keep.length) await setSessionKeep(result.id, keep);
+        const closedSince =
+          parsed.closedSince && typeof parsed.closedSince === 'object'
+            ? (parsed.closedSince as Record<string, number>)
+            : {};
+        if (Object.keys(closedSince).length) {
+          await setSessionClosedSince(result.id, closedSince);
+        }
+
+        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+        return { ok: true, data: result };
       }
       case 'TAB_KEEP': {
         const keep = await getSessionKeep(msg.sessionId);
