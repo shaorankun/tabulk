@@ -32,6 +32,12 @@ export class SessionsController {
     return this.sessions.create(user.id, dto.name);
   }
 
+  @Post('import')
+  @ApiOperation({ summary: 'Create a session from an exported document' })
+  importOne(@CurrentUser() user: { id: string }, @Body() body: unknown) {
+    return this.sessions.importOne(user.id, body);
+  }
+
   @Get(':id/export')
   @ApiOperation({ summary: 'Export one session as a JSON document' })
   exportOne(@Param('id') id: string, @CurrentUser() user: { id: string }) {

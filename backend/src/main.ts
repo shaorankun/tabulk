@@ -1,12 +1,17 @@
 import { pathToFileURL } from 'node:url';
 import { NestFactory } from '@nestjs/core';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 
 export function configureApp(app: INestApplication) {
   // CORS — the extension UI runs on the chrome-extension://… origin, so fetching localhost:3000 is cross-origin
   app.enableCors();
+
+  // A real session export is well over Express's 100 KB default, so the import route would 413
+  // on files the export endpoint itself produced (IE7).
+  (app as NestExpressApplication).useBodyParser('json', { limit: '10mb' });
 
   // Global validation — strip unknown fields, validate DTOs
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));

@@ -1,10 +1,21 @@
 import {
+  BadRequestException,
   Injectable,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bull';
+import { Queue } from 'bullmq';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { EXPORT_FORMAT, EXPORT_VERSION, SessionExportDoc } from './session-export.js';
+import {
+  EXPORT_FORMAT,
+  EXPORT_VERSION,
+  ExportTooLargeError,
+  InvalidExportError,
+  SessionExportDoc,
+  parseSessionExport,
+} from './session-export.js';
 import {
   OperationsService,
   SessionDeletePayload,
@@ -15,6 +26,7 @@ export class SessionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly operations: OperationsService,
+    @InjectQueue('embed-jobs') private readonly embedQueue: Queue,
   ) {}
 
   async findAll(userId: string) {
@@ -84,6 +96,76 @@ export class SessionsService {
         tabs: g.tabs.map((t) => ({ url: t.url, title: t.title, favIconUrl: t.favIconUrl })),
       })),
     };
+  }
+
+  async importOne(userId: string, input: unknown) {
+    let doc: SessionExportDoc;
+    try {
+      doc = parseSessionExport(input);
+    } catch (e) {
+      if (e instanceof ExportTooLargeError) throw new BadRequestException('export-too-large');
+      const path = e instanceof InvalidExportError ? e.path : 'document';
+      throw new BadRequestException(`invalid-export: ${path}`);
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const name = await this.uniqueName(tx, userId, doc.session.name);
+      const base = Date.now();
+      const session = await tx.session.create({
+        data: { name, userId, createdAt: new Date(base) },
+      });
+      const jobs: { name: string; data: { tabId: string; title: string; url: string } }[] = [];
+      let tabCount = 0;
+      for (const [gi, group] of doc.groups.entries()) {
+        const row = await tx.group.create({
+          data: { name: group.name, sessionId: session.id, createdAt: new Date(base + gi) },
+        });
+        for (const [ti, tab] of group.tabs.entries()) {
+          const createdTab = await tx.tab.create({
+            data: {
+              title: tab.title,
+              url: tab.url,
+              favIconUrl: tab.favIconUrl,
+              groupId: row.id,
+              position: ti,
+              lastAccessedAt: new Date(base),
+              accessCount: 0,
+            },
+          });
+          jobs.push({
+            name: 'embed',
+            data: { tabId: createdTab.id, title: tab.title, url: tab.url },
+          });
+          tabCount += 1;
+        }
+      }
+      return { session, jobs, tabCount, groupCount: doc.groups.length };
+    });
+
+    if (created.jobs.length) await this.embedQueue.addBulk(created.jobs);
+    return {
+      id: created.session.id,
+      name: created.session.name,
+      groupCount: created.groupCount,
+      tabCount: created.tabCount,
+    };
+  }
+
+  /** `Work`, then `Work (2)`, `Work (3)` - the suffix a user would type (IE3). */
+  private async uniqueName(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    base: string,
+  ): Promise<string> {
+    const rows = await tx.session.findMany({
+      where: { userId, name: { startsWith: base } },
+      select: { name: true },
+    });
+    const taken = new Set(rows.map((r) => r.name));
+    if (!taken.has(base)) return base;
+    let n = 2;
+    while (taken.has(`${base} (${n})`)) n += 1;
+    return `${base} (${n})`;
   }
 
   async remove(id: string, userId: string) {

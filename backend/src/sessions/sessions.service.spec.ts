@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SessionsService } from './sessions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OperationsService } from '../operations/operations.service.js';
+import { getQueueToken } from '@nestjs/bull';
 
 describe('SessionsService.remove', () => {
   let service: SessionsService;
@@ -27,6 +28,7 @@ describe('SessionsService.remove', () => {
         SessionsService,
         { provide: PrismaService, useValue: prisma },
         { provide: OperationsService, useValue: { log: vi.fn().mockResolvedValue(null) } },
+        { provide: getQueueToken('embed-jobs'), useValue: { addBulk: vi.fn() } },
       ],
     }).compile();
     service = moduleRef.get(SessionsService);
@@ -116,6 +118,7 @@ describe('SessionsService.exportOne', () => {
         SessionsService,
         { provide: PrismaService, useValue: prisma },
         { provide: OperationsService, useValue: { log: vi.fn() } },
+        { provide: getQueueToken('embed-jobs'), useValue: { addBulk: vi.fn() } },
       ],
     }).compile();
     service = moduleRef.get(SessionsService);
@@ -178,5 +181,107 @@ describe('SessionsService.exportOne', () => {
 
     prisma.session.findUnique.mockResolvedValueOnce({ ...row([]), userId: 'u2' });
     await expect(service.exportOne('s1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('SessionsService.importOne', () => {
+  const prisma = {
+    session: { findMany: vi.fn() },
+    $transaction: vi.fn(),
+  };
+  const embedQueue = { addBulk: vi.fn().mockResolvedValue([]) };
+  const tx = {
+    session: { findMany: vi.fn(), create: vi.fn() },
+    group: { create: vi.fn() },
+    tab: { create: vi.fn() },
+  };
+  let service: SessionsService;
+
+  const doc = () => ({
+    format: 'tabulk-session',
+    version: 1,
+    exportedAt: '2026-10-23T00:00:00.000Z',
+    session: { name: 'Work' },
+    groups: [
+      {
+        name: 'Alpha',
+        tabs: [
+          { url: 'https://a.com/1', title: 'A1' },
+          { url: 'https://a.com/1', title: 'A1 dup' },
+        ],
+      },
+      { name: 'Beta', tabs: [] },
+    ],
+  });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    prisma.$transaction.mockImplementation(async (cb: (client: unknown) => Promise<unknown>) =>
+      cb(tx),
+    );
+    tx.session.findMany.mockResolvedValue([]);
+    tx.session.create.mockResolvedValue({ id: 'new1', name: 'Work' });
+    tx.group.create.mockImplementation(async ({ data }: any) => ({ id: `g-${data.name}`, ...data }));
+    tx.tab.create.mockImplementation(async ({ data }: any) => ({
+      id: `t-${data.url}-${data.position}`,
+      ...data,
+    }));
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        SessionsService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: OperationsService, useValue: { log: vi.fn() } },
+        { provide: getQueueToken('embed-jobs'), useValue: embedQueue },
+      ],
+    }).compile();
+    service = moduleRef.get(SessionsService);
+  });
+
+  it('creates the session, groups and tabs inside one transaction, in file order', async () => {
+    const result = await service.importOne('u1', doc());
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ id: 'new1', name: 'Work', groupCount: 2, tabCount: 2 });
+    expect(tx.group.create.mock.calls.map((c: any) => c[0].data.name)).toEqual(['Alpha', 'Beta']);
+    expect(tx.group.create.mock.calls.map((c: any) => c[0].data.createdAt.getTime())).toEqual([
+      expect.any(Number),
+      expect.any(Number),
+    ]);
+    const first = tx.group.create.mock.calls[0][0].data.createdAt.getTime();
+    expect(tx.group.create.mock.calls[1][0].data.createdAt.getTime()).toBe(first + 1);
+    expect(tx.tab.create.mock.calls.map((c: any) => c[0].data.position)).toEqual([0, 1]);
+    expect(tx.tab.create.mock.calls[0][0].data).toMatchObject({
+      accessCount: 0,
+      lastAccessedAt: expect.any(Date),
+    });
+    expect(embedQueue.addBulk).toHaveBeenCalledWith([
+      {
+        name: 'embed',
+        data: { tabId: 't-https://a.com/1-0', title: 'A1', url: 'https://a.com/1' },
+      },
+      {
+        name: 'embed',
+        data: { tabId: 't-https://a.com/1-1', title: 'A1 dup', url: 'https://a.com/1' },
+      },
+    ]);
+  });
+
+  it('suffixes a name that is already taken, inside the transaction', async () => {
+    tx.session.findMany.mockResolvedValue([{ name: 'Work' }, { name: 'Work (2)' }]);
+    await service.importOne('u1', doc());
+    expect(tx.session.create).toHaveBeenCalledWith({
+      data: { name: 'Work (3)', userId: 'u1', createdAt: expect.any(Date) },
+    });
+  });
+
+  it('maps the two document failures to their stable codes and writes nothing', async () => {
+    await expect(service.importOne('u1', { format: 'nope' })).rejects.toMatchObject({
+      message: 'invalid-export: format',
+    });
+    const tabs = Array.from({ length: 20_001 }, () => ({ url: 'https://a.com' }));
+    await expect(
+      service.importOne('u1', { ...doc(), groups: [{ name: 'g', tabs }] }),
+    ).rejects.toMatchObject({ message: 'export-too-large' });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
