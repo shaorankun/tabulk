@@ -147,7 +147,7 @@ made atomic, and a mismatch is harmless - a keep url whose tab is absent is igno
 ## Backend changes
 
 - `backend/src/sessions/sessions.controller.ts`: `GET /sessions/:id/export` (200),
-  `POST /sessions/import` (201, returns the created session as `GET /sessions` shapes it).
+  `POST /sessions/import` (201, returns `{ id, name, groupCount, tabCount }`).
 - `backend/src/sessions/sessions.service.ts`: `exportOne(id, userId)` and
   `importOne(userId, doc)`; the latter owns validation, the name suffix, the timestamps, the
   transaction and the `embedQueue.addBulk` call. `SessionsModule` has no queue today, so it gains
