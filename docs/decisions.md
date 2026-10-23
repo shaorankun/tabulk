@@ -406,3 +406,16 @@ Spec: `docs/superpowers/specs/2026-10-20-tab-ordering-design.md`, plan:
 | TO-R1 | **Undo snapshots carry `position`**, and an old log row without one restores at 0 | Appending instead would silently reorder a session restored from a pre-TO1 log; index 0 is the one place the old row's intent (first) is unambiguous |
 | TO-R2 | **`reorder` validates and writes inside one transaction, and `move` renumbers both groups inside one transaction** | A create that races a reorder can still make two rows share a slot, and that is accepted: the ordered read's tie-break keeps the result total, which is cheaper than locking a whole group on every create |
 | TO-R3 | **Split undo does not restore the order of the split-off group once that group has been reordered** - `tabMoves` logs `{tabId, toGroupId}` only, so the inverse moves rows back by their current positions | Undoing a split restores membership, which is the destructive half; a user who sorted the new group after splitting gets that group's order back on re-undo, and no row is lost or duplicated (the inverse is a membership `updateMany`, so neither group is renumbered by it). Capturing positions in `tabMoves` was judged a contract change for a case with no user report - recorded here rather than silently accepted |
+
+## IE - Session import / export (2026-10-23)
+
+- **IE1** - File is nested groups, order implicit in arrays, no database ids.
+- **IE2** - keep/closedSince are client-side; the backend export omits them and the service worker merges them.
+- **IE3** - Import always creates a new session; an existing name gets a  (2) suffix.
+- **IE4** - Import resets lastAccessedAt/ccessCount; explicit ase + index createdAt keeps group order.
+- **IE5** - One transaction; duplicate urls preserved (no syncMerge).
+- **IE6** - Embeddings are re-queued after commit, never imported.
+- **IE7** - 10 MB body / 20,000 tab cap; 413 for the body, 400 export-too-large / invalid-export.
+- **IE8** - Export on the rail row, Import in the topbar, both in the palette; blob download, no downloads permission.
+- **IE9** - The manager refuses a file above the cap before it becomes a message; the service worker posts the text unchanged.
+- **IE10** - Export is read-only and does not touch updatedAt or trigger cleanup.
