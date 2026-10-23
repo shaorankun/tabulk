@@ -40,6 +40,11 @@ export interface ApiClient {
   splitGroup(token: string, sessionId: string, groupId: string): Promise<SplitResult>;
   getOperations(token: string, limit?: number): Promise<OperationRecord[]>;
   undoOperation(token: string, id: string): Promise<{ ok: boolean; kind?: string }>;
+  exportSession(token: string, id: string): Promise<Record<string, unknown>>;
+  importSession(
+    token: string,
+    text: string,
+  ): Promise<{ id: string; name: string; groupCount: number; tabCount: number }>;
 }
 
 function err(kind: ApiError['kind'], message?: string): ApiError {
@@ -104,6 +109,20 @@ export function createApiClient(
       }),
     getSession: (token, id) =>
       req<BackendSession>(`/sessions/${id}`, { headers: authHeaders(token) }),
+    exportSession: (token, id) =>
+      req<Record<string, unknown>>(`/sessions/${id}/export`, {
+        headers: authHeaders(token),
+      }),
+    importSession: (token, text) =>
+      req<{ id: string; name: string; groupCount: number; tabCount: number }>(
+        '/sessions/import',
+        {
+          method: 'POST',
+          headers: authHeaders(token),
+          // Posted unchanged (IE9): no re-serialisation of a hand-edited file.
+          body: text,
+        },
+      ),
     createSession: (token, name) =>
       req<{ id: string }>('/sessions', {
         method: 'POST',

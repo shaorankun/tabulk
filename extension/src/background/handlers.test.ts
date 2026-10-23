@@ -50,6 +50,8 @@ jest.mock('../shared/apiClient', () => ({
     renameGroup: jest.fn().mockResolvedValue(undefined),
     deleteGroup: jest.fn().mockResolvedValue(undefined),
     deleteSession: jest.fn().mockResolvedValue(undefined),
+    exportSession: jest.fn().mockResolvedValue({ session: { name: 'Work' }, groups: [] }),
+    importSession: jest.fn(),
   }),
 }));
 jest.mock('../shared/storage', () => ({
@@ -2169,4 +2171,29 @@ describe('CLOSE_TO_SAVE is window-scoped', () => {
     expect(await handleMessage({ type: 'CLOSE_TO_SAVE', groupId: 'g1' }, 1))
       .toEqual({ ok: false, error: 'session-not-loaded' });
   });
+});
+
+test('EXPORT_SESSION merges this browser keep/closedSince into the document', async () => {
+  const { setSessionKeep, setSessionClosedSince } = jest.requireMock('../shared/storage');
+  await setSessionKeep('s1', ['https://a.com/kept']);
+  await setSessionClosedSince('s1', { 'https://a.com/kept': 1761000000000 });
+
+  const res = await handleMessage({ type: 'EXPORT_SESSION', id: 's1' });
+
+  expect(res.ok).toBe(true);
+  const data = (res as any).data;
+  expect(data.filename).toMatch(/^work-\d{4}-\d{2}-\d{2}\.json$/);
+  const doc = JSON.parse(data.text);
+  expect(doc.session).toEqual({ name: 'Work' });
+  expect(doc.keep).toEqual(['https://a.com/kept']);
+  expect(doc.closedSince).toEqual({ 'https://a.com/kept': 1761000000000 });
+});
+
+test('EXPORT_SESSION without a token refuses before calling the API', async () => {
+  const { getToken } = jest.requireMock('../shared/storage');
+  getToken.mockResolvedValueOnce(null);
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  const res = await handleMessage({ type: 'EXPORT_SESSION', id: 's1' });
+  expect(res).toEqual({ ok: false, error: 'not-authenticated' });
+  expect(client.exportSession).not.toHaveBeenCalled();
 });

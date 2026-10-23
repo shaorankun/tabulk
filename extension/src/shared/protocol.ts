@@ -26,6 +26,9 @@ export type UiToSw =
   | { type: 'TAB_DELETE'; id: string; sessionId?: string; url?: string }
   | { type: 'TAB_MOVE'; id: string; groupId: string; position?: number }
   | { type: 'GROUP_ORDER'; groupId: string; tabIds: string[] }
+  // Whole-session transfer (IE1/IE8): the worker owns the token and the client-side state.
+  | { type: 'EXPORT_SESSION'; id: string }
+  | { type: 'IMPORT_SESSION'; text: string }
   | { type: 'TAB_KEEP'; url: string; keep: boolean; sessionId: string }
   | { type: 'TAB_CLOSE_KEEP'; url: string; sessionId: string }
   // Maintenance's live-duplicate block: close every extra copy of one exact url, keep the

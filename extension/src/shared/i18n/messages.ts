@@ -71,6 +71,11 @@ export const en = {
   'load.showWindow': 'Show that window',
   'load.nothing': 'This window already matches the session.',
   'session.load': 'Load',
+  'session.export': 'Export',
+
+  'import.title': 'Import a session',
+  'import.done': 'Imported {tabs} tabs',
+  'import.invalidFile': 'That file is not a Tabulk session export',
 
   'history.title': 'History',
   'history.openAria': 'History',
@@ -231,6 +236,8 @@ export const en = {
   'maintenance.noDuplicates': 'No duplicates found',
   'maintenance.noStale': 'No stale tabs',
   'palette.maintenance': 'Maintenance',
+  'palette.exportSession': 'Export this session',
+  'palette.importSession': 'Import a session...',
 
   'error.notAuthenticated': 'Not signed in',
   'error.noSessionBinding': 'This window is not bound to a session',
@@ -246,6 +253,8 @@ export const en = {
   'error.sessionNotFound': 'That session no longer exists',
   'error.orderMismatch': 'The group changed meanwhile - reloading',
   'error.orderFailed': 'Could not reorder the tabs',
+  'error.invalidExport': 'That file is not a Tabulk session export',
+  'error.exportTooLarge': 'The file is too large or has too many tabs',
   'error.windowGone': 'That window is no longer open.',
   'error.loadCaptureFailed': 'Could not save the current session, so nothing was closed.',
   'error.noTabs': 'This window has no tabs to save.',
@@ -327,6 +336,11 @@ export const vi: Record<MessageKey, MessageValue> = {
   'load.showWindow': 'Hiện window đó',
   'load.nothing': 'Window này đã khớp với session.',
   'session.load': 'Tải',
+  'session.export': 'Xuất',
+
+  'import.title': 'Nhập phiên',
+  'import.done': 'Đã nhập {tabs} tab',
+  'import.invalidFile': 'Tệp này không phải bản xuất phiên của Tabulk',
 
   'history.title': 'Lịch sử',
   'history.openAria': 'Lịch sử',
@@ -493,6 +507,8 @@ export const vi: Record<MessageKey, MessageValue> = {
   'maintenance.noDuplicates': 'Không tìm thấy tab trùng',
   'maintenance.noStale': 'Không có tab cũ nào',
   'palette.maintenance': 'Bảo trì',
+  'palette.exportSession': 'Xuất phiên này',
+  'palette.importSession': 'Nhập một phiên...',
 
   'error.notAuthenticated': 'Chưa đăng nhập',
   'error.noSessionBinding': 'Cửa sổ này chưa gắn với session nào',
@@ -508,6 +524,8 @@ export const vi: Record<MessageKey, MessageValue> = {
   'error.sessionNotFound': 'Session đó không còn tồn tại',
   'error.orderMismatch': 'Nhóm đã thay đổi trong lúc đó - đang tải lại',
   'error.orderFailed': 'Không thể sắp xếp lại các tab',
+  'error.invalidExport': 'Tệp này không phải bản xuất phiên của Tabulk',
+  'error.exportTooLarge': 'Tệp quá lớn hoặc quá nhiều tab',
   'error.windowGone': 'Window đó không còn mở nữa.',
   'error.loadCaptureFailed': 'Không lưu được session hiện tại nên chưa đóng tab nào.',
   'error.noTabs': 'Window này không có tab nào để lưu.',

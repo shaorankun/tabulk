@@ -27,6 +27,8 @@ const ERROR_KEYS: Record<string, MessageKey | undefined> = {
   'session-not-found': 'error.sessionNotFound',
   'order-mismatch': 'error.orderMismatch',
   'order-failed': 'error.orderFailed',
+  'invalid-export': 'error.invalidExport',
+  'export-too-large': 'error.exportTooLarge',
   'window-gone': 'error.windowGone',
   'load-capture-failed': 'error.loadCaptureFailed',
   'no-tabs': 'error.noTabs',

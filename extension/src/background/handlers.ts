@@ -5,6 +5,7 @@ import { planRestore, executeRestore, RestoreAdapter } from '../shared/engine/re
 import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient, ApiError } from '../shared/apiClient';
+import { exportFilename } from '../shared/exportFile';
 import { planCleanup } from '../shared/engine/cleanup';
 import { observeWindow, isHttpUrl, planLoad } from '../shared/engine/load';
 import { applyClientAction, ChromeUndoAdapter } from '../shared/engine/clientUndo';
@@ -1075,6 +1076,24 @@ export async function handleMessage(
           // wedged on the order it tried to send - the toast already promises a reload.
           await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         }
+      }
+      case 'EXPORT_SESSION': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        const doc = await client.exportSession(token, msg.id);
+        // keep/closedSince are this browser's state, not the backend's (IE2).
+        const keep = await getSessionKeep(msg.id);
+        const closedSince = await getSessionClosedSince(msg.id);
+        const sessionName = (doc as { session?: { name?: string } }).session?.name ?? 'session';
+        return {
+          ok: true,
+          data: {
+            filename: exportFilename(sessionName),
+            text: JSON.stringify({ ...doc, keep, closedSince }),
+          },
+        };
       }
       case 'TAB_KEEP': {
         const keep = await getSessionKeep(msg.sessionId);
