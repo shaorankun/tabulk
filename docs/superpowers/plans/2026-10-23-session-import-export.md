@@ -588,14 +588,15 @@ private async uniqueName(
 ```
 
 Required imports: `BadRequestException` from `@nestjs/common`; `InjectQueue` from
-`@nestjs/bullmq`; `Queue` from `bullmq`; `Prisma` from `@prisma/client` (type the `uniqueName`
+`@nestjs/bull`; `Queue` from `bullmq`; `Prisma` from `@prisma/client` (type the `uniqueName`
 parameter as `Prisma.TransactionClient`); `{ parseSessionExport, InvalidExportError,
 ExportTooLargeError, type SessionExportDoc }` from `./session-export.js`. The unit test needs
-`getQueueToken` from `@nestjs/bullmq`.
+`getQueueToken` from `@nestjs/bull`. The repo uses the legacy @nestjs/bull wrapper
+(the app module registers with BullModule.forRootAsync from @nestjs/bull), not @nestjs/bullmq.
 
 ```ts
 // sessions.module.ts
-import { BullModule } from '@nestjs/bullmq';
+import { BullModule } from '@nestjs/bull';
 // ...
 imports: [BullModule.registerQueue({ name: 'embed-jobs' }), OperationsModule],
 ```
