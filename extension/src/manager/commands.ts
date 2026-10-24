@@ -32,6 +32,8 @@ export interface CommandActions {
   openMaintenance: () => void;
   /** Hands focus to the topbar search, which is the other chord. */
   focusSearch: () => void;
+  exportSession: () => void;
+  importSession: () => void;
 }
 
 export interface CommandContext {
@@ -55,6 +57,8 @@ export function buildCommands(ctx: CommandContext, t: TFn): Command[] {
     { id: 'action:close-to-save', label: t('popup.closeToSave'), run: actions.closeToSave },
     { id: 'action:search', label: t('palette.searchThisSession'), run: actions.focusSearch },
     { id: 'action:new-session', label: t('manager.newSessionName'), run: actions.newSession },
+    { id: 'action:export-session', label: t('palette.exportSession'), run: actions.exportSession },
+    { id: 'action:import-session', label: t('palette.importSession'), run: actions.importSession },
     ...THEMES.map((theme) => ({
       id: `action:theme:${theme.value}` as const,
       label: t(theme.key),

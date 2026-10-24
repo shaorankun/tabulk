@@ -23,6 +23,8 @@ const actions = () => ({
   openSettings: jest.fn(),
   openHelp: jest.fn(),
   openMaintenance: jest.fn(),
+  exportSession: jest.fn(),
+  importSession: jest.fn(),
 });
 
 // `activeSessionId` is null by default so every session in the fixture is listed; the one test that
@@ -134,4 +136,15 @@ test("the E2E's own queries match exactly one command against the real catalog",
   // same reason: the panel itself is reached from the topbar too, so a matcher regression
   // would only show up as a mysteriously missing palette row.
   expect(filterCommands(list, 'bao tri').map((c) => c.id)).toEqual(['action:maintenance']);
+});
+
+test('export and import are palette commands that call their action', () => {
+  const a = actions();
+  const list = buildCommands(ctx({ actions: a }), t);
+  expect(byId(list, 'action:export-session').label).toBe('palette.exportSession');
+  expect(byId(list, 'action:import-session').label).toBe('palette.importSession');
+  byId(list, 'action:export-session').run();
+  byId(list, 'action:import-session').run();
+  expect(a.exportSession).toHaveBeenCalledTimes(1);
+  expect(a.importSession).toHaveBeenCalledTimes(1);
 });

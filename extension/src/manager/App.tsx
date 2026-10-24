@@ -272,6 +272,10 @@ export function App() {
                   });
                 },
                 deleteActiveSession: () => activeId && setDeleteConfirmId(activeId),
+                exportSession: () => {
+                  if (activeId) downloadSession(activeId);
+                },
+                importSession: () => importRef.current?.click(),
                 switchSession: (id) => {
                   userPicked.current = true;
                   setActiveId(id);
