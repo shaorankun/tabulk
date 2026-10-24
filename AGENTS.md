@@ -129,9 +129,11 @@ History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a
 - New backlog at the time: the BullMQ failed list had 156 old jobs (embed 401) + ~74k tabs awaiting backfill → **resolved by the separate backfill plan, Owed item 2** (embedded 74,310/74,310, wait=0 failed=0).
 
 ## Owed / not done yet (priority order)
-(The most recent round of work is the **2026-10-20 tab-ordering round** — not a roadmap item;
-its History block is the last one in this file. It has no open item: the TO8/TO10 non-goals are
-deliberate, not owed. The round before it was the 2026-10-19 session-workspace round, whose W16
+(The most recent round of work is the **2026-10-23 session import/export round** — not a roadmap
+item; its History block is the last one in this file. It has no open item: the spec's non-goals
+(merging into an existing session, bookmark HTML, bulk backup, importing embeddings or operation
+history) are deliberate, not owed. The round before it was the 2026-10-20 tab-ordering round, whose
+TO8/TO10 non-goals are deliberate too. The round before it was the 2026-10-19 session-workspace round, whose W16
 non-goals are deliberate too. The round before it was the 2026-10-13 HelpPanel emphasis round, which closed
 H13. Item 0e's P5 rounds are all COMPLETED (round A, round B, round C, then item 1, item 2 and item
 3 of 2026-10-11), so P5 has no remaining non-goal. Item 6, the old Playwright flake, is closed; its
@@ -585,3 +587,58 @@ decisions TO1-TO10 + TO-R1/TO-R2 in `docs/decisions.md`, spec
   `order.spec.ts`); `node scripts/check-english.mjs` **clean (269 files)** +
   `node scripts/check-english.test.mjs` all rules pass. `ai-service/` was not touched and was not
   run.
+History of the 2026-10-23 session import/export round (spec + 10-task plan, executed inline per task,
+TDD RED -> GREEN -> mutation -> commit; decisions IE1-IE10 in `docs/decisions.md`, spec
+`docs/superpowers/specs/2026-10-23-session-import-export-design.md`, plan
+`docs/superpowers/plans/2026-10-23-session-import-export.md`; commits `71f1129` (spec) /
+`3f209ae` (spec fix: import returns a small session summary) / `00960f5` (plan) / `128de87` (plan
+corrections), then `8dcd3e5` (T1 export endpoint) / `ab99116` (T2 parser) / `0652f9f` (T3 import
+endpoint) / `88eba62` (T4 extension export plumbing) / `764e65a` (T5 import message) / `4b1c814`
+(T6 rail export) / `869ba94` (T7 topbar import) / `7f6bfea` (T8 palette) / `e643c78` (T9 e2e), then
+this docs commit):
+- Skills: `writing-plans` (the spec and the 10-task plan), `executing-plans` +
+  `test-driven-development` (RED -> GREEN -> mutation -> commit per task, 9 code/test tasks),
+  `verification-before-completion` (every count below read from output), `chrome-extensions` (blob
+  download without the `downloads` permission), `systematic-debugging` (the e2e hover trap).
+- **What shipped.** Backend: `GET /sessions/:id/export` (owner-scoped, read-only, no
+  `updatedAt`/cleanup) returns `{format:'tabulk-session',version:1,exportedAt,session:{name},groups:
+  [{name,tabs:[{url,title,favIconUrl}]}]}` in stored group/tab order; `POST /sessions/import` takes
+  the raw JSON body with a **10 MB body limit** (`useBodyParser('json',{limit:'10mb'})` in
+  `configureApp`) and a 20,000-tab cap, validates through `parseSessionExport` (path-named
+  `InvalidExportError`, `ExportTooLargeError`), and writes everything in **one transaction**: a new
+  session (existing name -> ` (2)`), groups whose `createdAt` is `base + index` so the file's order
+  survives, tabs `position = index`, `lastAccessedAt = now`/`accessCount = 0`, duplicate urls kept,
+  embed jobs queued with `addBulk` **after** commit. Extension: `EXPORT_SESSION` merges the
+  browser's `keep`/`closedSince` (IE2) and hands back `{filename,text}`; `IMPORT_SESSION` posts the
+  text unchanged and maps 413/parse failures to `export-too-large`/`invalid-export`; `exportFile.ts`
+  owns `slug`/`exportFilename`/`MAX_IMPORT_BYTES`; the rail row has an Export action behind hover,
+  the topbar an Import button with a hidden `input.import-input`, and both are palette commands.
+  `ai-service/` untouched.
+- **The dependency fact the plan got wrong and the code fixed:** this repo uses legacy
+  **`@nestjs/bull`** (`getQueueToken('embed-jobs')`, `InjectQueue`), not `@nestjs/bullmq`; the plan
+  was corrected (`128de87`) before any code was written, so no test ever pinned the wrong provider.
+- **Two defects found while running the gate, both fixed and pinned.** (1) The blob download revoked
+  its object URL synchronously after `anchor.click()`, which can cancel the download in Chromium; it
+  now revokes in a `setTimeout(..., 0)`. (2) The e2e had to `hover()` the rail row first:
+  `.rail-row-actions` is `display:none` until `li:hover`, and Playwright checks visibility *before*
+  it moves the mouse, so the click hung until the 240s test timeout; the spec now says so in a
+  comment.
+- **Mutation proofs actually run:** removing `anchor.download` failed the App export test;
+  deleting the `MAX_IMPORT_BYTES` guard from `importSessionFile` failed the oversized-file test;
+  dropping `useBodyParser` failed the 200 KB backend e2e with a 413; the export/import handler tests
+  were mutation-proved when written (Tasks 4-5).
+- **Traps:** the test cleanup originally assigned `undefined` to `URL.createObjectURL`, which is a
+  read-only property in this environment -> capture the originals and restore them with
+  `Object.defineProperty`; the PowerShell multi-line `.Replace` used for that edit silently missed
+  the LF file, and the editor tool was the fix. Docker Desktop was down (the e2e `fetch failed`),
+  and the backend container needed a rebuild before the new routes answered.
+- Verified (commands run, output read): backend `npx vitest run` **80/80 (8 files)** +
+  `npx vitest run --config vitest.config.e2e.ts` **110/110 (10 suites)** + `npm run lint` exit 0 +
+  `npx tsc --noEmit` **0**; extension `npx jest` **681/681 (60 suites)**, `npx tsc --noEmit` **0**,
+  `npm run build` **OK**, `npx playwright test` **24/24** (23 existing tests + `transfer.spec.ts`);
+  `node scripts/check-english.mjs` **clean (274 files)** + `node scripts/check-english.test.mjs` all
+  rules pass. `ai-service/` was not touched and was not run.
+- Deliberate non-goals: no merge into an existing session, no per-group/partial import, no bookmark
+  HTML (JSON only), no bulk export/backup/cloud sync, no embeddings or operation history imported
+  (re-queued instead), no restore-history for imports, no `/search` relevance parity for the first
+  minute after an import.
