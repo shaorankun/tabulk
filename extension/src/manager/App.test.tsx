@@ -931,3 +931,45 @@ test('exporting a session downloads the worker file under the session name', asy
   Object.defineProperty(URL, 'createObjectURL', { value: origCreate, configurable: true });
   Object.defineProperty(URL, 'revokeObjectURL', { value: origRevoke, configurable: true });
 });
+test('importing a file toasts the tab count and refetches the rail', async () => {
+  let stateCalls = 0;
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') {
+      stateCalls += 1;
+      cb?.({ ok: true, data: mockState().data });
+    } else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'IMPORT_SESSION') {
+      cb?.({ ok: true, data: { id: 'new1', name: 'Imported', groupCount: 2, tabCount: 4 } });
+    } else cb?.({ ok: true });
+    return true;
+  });
+
+  render(<App />);
+  await screen.findByText('Dev Task');
+  const before = stateCalls;
+  const file = new File(['{"format":"tabulk-session"}'], 'work.json', { type: 'application/json' });
+  Object.defineProperty(file, 'text', { value: () => Promise.resolve('{"format":"tabulk-session"}') });
+  fireEvent.change(document.querySelector('.import-input') as HTMLInputElement, {
+    target: { files: [file] },
+  });
+
+  await waitFor(() => expect(stateCalls).toBeGreaterThan(before));
+  const sent = (gChrome.runtime.sendMessage as jest.Mock).mock.calls
+    .map((c: any[]) => c[0])
+    .find((m: any) => m.type === 'IMPORT_SESSION');
+  expect(sent).toEqual({ type: 'IMPORT_SESSION', text: '{"format":"tabulk-session"}' });
+  expect(await screen.findByText(translate('vi', 'import.done', { tabs: 4 }))).toBeInTheDocument();
+});
+
+test('an oversized file is refused in the manager, before any message', async () => {
+  render(<App />);
+  await screen.findByText('Dev Task');
+  const file = new File(['x'], 'huge.json', { type: 'application/json' });
+  Object.defineProperty(file, 'size', { value: 10 * 1024 * 1024 + 1 });
+  fireEvent.change(document.querySelector('.import-input') as HTMLInputElement, {
+    target: { files: [file] },
+  });
+  expect((gChrome.runtime.sendMessage as jest.Mock).mock.calls
+    .some((c: any[]) => c[0].type === 'IMPORT_SESSION')).toBe(false);
+  expect(await screen.findByText(translate('vi', 'error.exportTooLarge'))).toBeInTheDocument();
+});

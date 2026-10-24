@@ -6,6 +6,7 @@ import { createSession, send } from './service';
 import { CommandPalette } from './CommandPalette';
 import { buildCommands, type Command } from './commands';
 import { useTheme } from '../shared/useTheme';
+import { MAX_IMPORT_BYTES } from '../shared/exportFile';
 import { SessionRail } from './SessionRail';
 import { SessionDetail } from './SessionDetail';
 import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
@@ -48,6 +49,7 @@ export function App() {
   const [railOpen, setRailOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
   // Set once the user picks a session by hand, so the auto-select below stops overriding them.
   const userPicked = useRef(false);
   // A reveal armed by a dormant search hit (W17): it runs only after the load succeeds.
@@ -206,6 +208,32 @@ export function App() {
         URL.revokeObjectURL(url);
       })
       .catch((e) => toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error'));
+  };
+
+  const importSessionFile = async (file: File) => {
+    if (file.size > MAX_IMPORT_BYTES) {
+      toast(t('error.exportTooLarge'), 'error');
+      return;
+    }
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      toast(t('import.invalidFile'), 'error');
+      return;
+    }
+    try {
+      const res = await send({ type: 'IMPORT_SESSION', text });
+      if (!res.ok) {
+        toast(errorMessage(res.error, t), 'error');
+        return;
+      }
+      const data = res.data as { tabCount: number };
+      toast(t('import.done', { tabs: data.tabCount }), 'success');
+      void refreshState();
+    } catch (e) {
+      toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error');
+    }
   };
 
   const paletteCommands = useMemo<Command[]>(
@@ -491,6 +519,31 @@ export function App() {
             >
               {syncing ? t('popup.syncing') : t('popup.syncNow')}
             </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={t('import.title')}
+              title={t('import.title')}
+              onClick={() => importRef.current?.click()}
+            >
+              <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M128 40v144" />
+                <path d="M80 136l48 48 48-48" />
+                <path d="M40 208h176" />
+              </svg>
+            </button>
+            <input
+              ref={importRef}
+              className="import-input"
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = '';
+                if (file) void importSessionFile(file);
+              }}
+            />
             <button
               type="button"
               className="icon-btn"
