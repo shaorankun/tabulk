@@ -419,3 +419,13 @@ Spec: `docs/superpowers/specs/2026-10-20-tab-ordering-design.md`, plan:
 - **IE8** - Export on the rail row, Import in the topbar, both in the palette; blob download, no downloads permission.
 - **IE9** - The manager refuses a file above the cap before it becomes a message; the service worker posts the text unchanged.
 - **IE10** - Export is read-only and does not touch updatedAt or trigger cleanup.
+
+## LS - Load suspend (2026-10-24)
+
+- **LS1** - Every tab a load creates is `active: false`; the Tabs API defaults `active` to true, so the old path stole focus once per tab.
+- **LS2** - `suspendBackgroundTabs` defaults on; off restores the old behaviour (apart from LS1) for a site that misbehaves under discard.
+- **LS3** - A tab is discarded only after its url commits and only at flat index >= 10 (the first ten stay live). Discard before commit leaves the tab with an empty url/title (measured on Edge 156), which would corrupt capture, cleanup and undo-by-url.
+- **LS4** - Per 10-tab chunk: create, wait for commit, group + title, then discard. Chrome replaces the tab id on discard, so grouping must finish first.
+- **LS5** - A commit timeout or a rejected discard is swallowed: the tab stays live and the load never blocks.
+- **LS6** - No e2e pin for the discard: Playwright's bundled Chromium closes the whole browser when `chrome.tabs.discard` runs (reproduced on a background about:blank, a loaded tab and a loading tab). Orchestration is pinned by unit and handler tests; the real discard was measured in Edge 156 and is confirmed by hand in real Chrome.
+- **LS7** - `RESTORE_TABS` (reopening one or a few urls from an Undo toast) keeps its own loop and its ids; it is not part of the bulk path.

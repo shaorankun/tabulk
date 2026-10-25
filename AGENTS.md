@@ -128,11 +128,57 @@ History of the embed pipeline fix plan (2026-09-26, subagent-driven, 6 tasks + a
   compose smoketest: real embedding through the worker container + split mode='ai' ✓ (the first time the AI actually ran).
 - New backlog at the time: the BullMQ failed list had 156 old jobs (embed 401) + ~74k tabs awaiting backfill → **resolved by the separate backfill plan, Owed item 2** (embedded 74,310/74,310, wait=0 failed=0).
 
+History of the 2026-10-24 load-suspend round (spec + 4-task plan, executed inline per task, TDD
+RED -> GREEN -> mutation -> commit; decisions LS1-LS7 in `docs/decisions.md`, spec
+`docs/superpowers/specs/2026-10-24-load-suspend-design.md`, plan
+`docs/superpowers/plans/2026-10-24-load-suspend.md`; commits `4f7bd80` (spec+plan) / `b085425`
+(T1 engine) / `631aa54` (T2 setting) / `364a429` (T3 background), then this docs commit):
+- Skills: `writing-plans` (spec + plan), `executing-plans` + `test-driven-development` (RED ->
+  GREEN -> mutation -> commit per task), `verification-before-completion` (every count below read
+  from output), `chrome-extensions` (the `tabs.create`/`tabs.get`/`tabs.discard` semantics checked
+  against the official docs and measured on Edge 156 before the design was settled).
+- What shipped (LS1-LS7): every load tab is created with `active: false` (the API default was
+  true, so a load stole focus once per tab); a new `suspendBackgroundTabs` setting (default on,
+  Settings checkbox) makes `executeRestore` wait for each tab's url to commit (`waitForCommit`,
+  8 s deadline, 200 ms poll), group the 10-tab chunk as before, then `chrome.tabs.discard` every
+  tab at flat index >= 10; a timeout or a rejected discard leaves the tab live and never blocks
+  the load; `RESTORE_TABS` keeps its own loop.
+- **The fact that shaped the design:** measured on Edge 156 (same Chromium engine) - discarding
+  before the url commits leaves the tab with an empty `url`/`title` (it would corrupt capture,
+  cleanup and undo-by-url), discarding after commit keeps url/title, and **the tab id changes on
+  discard**, so grouping must finish before the discard. A discarded tab keeps its Chrome group
+  title and colour.
+- **The Playwright limitation, recorded rather than papered over:** the repo's bundled Chromium
+  (`chromium-1243`) **closes the whole browser** on `chrome.tabs.discard` (reproduced on a
+  background about:blank, a loaded tab and a loading tab; no crash dump). No e2e in this suite can
+  pin the discard, so the orchestration is pinned by 6 engine tests + 3 handler tests, and the
+  existing 24 e2e all load fewer than 10 tabs so they never enter the discard path (green
+  unchanged).
+- Mutation proofs actually run: dropping `p.ready` from the discard guard fails "a tab that never
+  commits is not discarded"; forcing `suspending = false` fails 4 engine tests; dropping
+  `active: false` fails 3 handler tests; forcing `suspend: { enabled: false }` fails the
+  "discards past the warm set" handler test. All restored and re-run green.
+- Trap: a PowerShell here-string with a literal `\r\n` wrote escape text into `storage.test.ts`
+  (a compile error, "Tests: 0 total"); the editor tool fixed it. Same family as the earlier
+  PowerShell encoding traps. The plan's own test expectation was also wrong once: the warm set
+  is the first ten tabs of the whole plan, not ten per group, so every tab of a second group
+  sleeps - the test was corrected, the code already matched the spec.
+- Verified (commands run, output read): extension `npx jest` **692/692 (60 suites)** (= 681 + 6
+  engine + 1 storage default + 1 panel + 3 handler), `npx tsc --noEmit` **0**, `npm run build`
+  **OK**, `npx playwright test` **24/24**; `node scripts/check-english.mjs` **clean (274 files)**.
+  `backend/` and `ai-service/` untouched (`git diff --stat` empty). Docker Desktop had to be
+  started again before the e2e (`fetch failed` is the engine being down, not a spec bug).
+- Manual check: the Chrome API behaviours the design rests on were measured directly in Edge 156
+  (discard after commit, group survives, id changes); a full >10-tab load in the user's real
+  Chrome is still to be confirmed on first use, because the repo's Chromium cannot run a discard.
+
 ## Owed / not done yet (priority order)
-(The most recent round of work is the **2026-10-23 session import/export round** — not a roadmap
+(The most recent round of work is the **2026-10-24 load-suspend round** - not a roadmap
 item; its History block is the last one in this file. It has no open item: the spec's non-goals
+(a fixed 10-tab warm set, RESTORE_TABS out of scope, no background re-suspender) are deliberate,
+not owed. The round before it was the 2026-10-23 session import/export round, whose non-goals
 (merging into an existing session, bookmark HTML, bulk backup, importing embeddings or operation
-history) are deliberate, not owed. The round before it was the 2026-10-20 tab-ordering round, whose
+history) are deliberate too. The round before that was the 2026-10-20 tab-ordering round, whose
 TO8/TO10 non-goals are deliberate too. The round before it was the 2026-10-19 session-workspace round, whose W16
 non-goals are deliberate too. The round before it was the 2026-10-13 HelpPanel emphasis round, which closed
 H13. Item 0e's P5 rounds are all COMPLETED (round A, round B, round C, then item 1, item 2 and item
