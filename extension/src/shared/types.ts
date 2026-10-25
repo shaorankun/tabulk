@@ -55,6 +55,8 @@ export interface Settings {
   staleThresholdDays: 7 | 14 | 30 | 60 | -1;
   /** Move stale tabs into a Chrome group 'Archived' during the sweep (M4). Default on. */
   autoArchiveStale: boolean;
+  /** Put tabs after the first ten to sleep while a session loads (LS2). Default on. */
+  suspendBackgroundTabs: boolean;
 }
 
 export interface WindowBinding {

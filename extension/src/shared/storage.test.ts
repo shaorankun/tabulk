@@ -55,6 +55,10 @@ test('autoArchiveStale defaults to on (M4)', () => {
   expect(DEFAULT_SETTINGS.autoArchiveStale).toBe(true);
 });
 
+test('suspendBackgroundTabs defaults to on (LS2)', () => {
+  expect(DEFAULT_SETTINGS.suspendBackgroundTabs).toBe(true);
+});
+
 test('a profile saved before this setting existed still gets the default on', async () => {
   await chrome.storage.sync.set({ settings: { theme: 'dark' } });
   expect((await getSettings()).autoArchiveStale).toBe(true);

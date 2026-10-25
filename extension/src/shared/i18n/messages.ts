@@ -176,6 +176,7 @@ export const en = {
   'settings.apiBaseUrl': 'API base URL',
   'settings.staleThreshold': 'Stale tab threshold',
   'settings.autoArchive': 'Auto-archive stale tabs',
+  'settings.suspendTabs': 'Sleep background tabs when loading a session',
   'settings.staleNever': 'Never',
   'settings.staleDays': '{count} days',
 
@@ -443,6 +444,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   'settings.apiBaseUrl': 'API base URL',
   'settings.staleThreshold': 'Ngưỡng tab cũ',
   'settings.autoArchive': 'T\u1EF1 \u0111\u1ED9ng l\u01B0u tr\u1EEF tab c\u0169',
+  'settings.suspendTabs': 'Ng\u1EE7 \u0111\u00F4ng tab n\u1EC1n khi m\u1EDF phi\u00EAn',
   'settings.staleNever': 'Không bao giờ',
   'settings.staleDays': '{count} ngày',
 

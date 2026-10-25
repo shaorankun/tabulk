@@ -116,6 +116,15 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
           onChange={(e) => dispatch('autoArchiveStale', e.target.checked)}
         />
       </label>
+      <label>
+        {t('settings.suspendTabs')}
+        <input
+          type="checkbox"
+          aria-label={t('settings.suspendTabs')}
+          checked={settings.suspendBackgroundTabs}
+          onChange={(e) => dispatch('suspendBackgroundTabs', e.target.checked)}
+        />
+      </label>
     </form>
   );
 }

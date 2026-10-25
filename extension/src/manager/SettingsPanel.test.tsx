@@ -14,6 +14,7 @@ const settings = {
   lang: 'vi' as const,
   staleThresholdDays: 30 as const,
   autoArchiveStale: true as const,
+  suspendBackgroundTabs: true as const,
 };
 
 beforeEach(() => {
@@ -100,5 +101,19 @@ it('toggling auto-archive dispatches SET_SETTING with a boolean', () => {
   );
   expect(managerService.send).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'SET_SETTING', key: 'autoArchiveStale', value: false }),
+  );
+});
+
+test('unchecking the suspend toggle dispatches SET_SETTING with suspendBackgroundTabs false', () => {
+  render(<SettingsPanel settings={settings} />);
+  const box = screen.getByRole('checkbox', { name: /suspend|ng\u1EE7 \u0111\u00F4ng/i });
+  expect(box).toBeChecked();
+  fireEvent.click(box);
+  expect(managerService.send).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'SET_SETTING',
+      key: 'suspendBackgroundTabs',
+      value: false,
+    }),
   );
 });

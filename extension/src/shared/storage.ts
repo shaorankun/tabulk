@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lang: 'vi',
   staleThresholdDays: 30,
   autoArchiveStale: true,
+  suspendBackgroundTabs: true,
 };
 
 export async function getSettings(): Promise<Settings> {
