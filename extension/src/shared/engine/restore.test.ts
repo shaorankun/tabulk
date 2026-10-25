@@ -61,30 +61,46 @@ test('a group with no missing tabs at all does not appear in the plan', () => {
   expect(plan[0].urls).toEqual(['https://a.com']);
 });
 
-const mkAdapter = () => {
+const mkAdapter = (opts: { neverCommit?: number[]; discardThrows?: number[] } = {}) => {
   const created: number[] = [];
   const groupCalls: { tabIds: number[]; title: string; color: string }[] = [];
+  const discardCalls: number[] = [];
+  const waitCalls: number[] = [];
+  const events: string[] = [];
   let tabId = 100;
   return {
     created,
     groupCalls,
+    discardCalls,
+    waitCalls,
+    events,
     adapter: {
-      createWindow: async () => 77,
       createTab: async (_: { windowId: number; url: string }) => {
-        created.push(tabId);
-        return tabId++;
+        const id = tabId++;
+        created.push(id);
+        events.push(`create:${id}`);
+        return id;
       },
       groupTabs: async (tabIds: number[], chromeGroupId?: string) => {
+        events.push('group');
         groupCalls.push({ tabIds, title: '', color: '' });
         return chromeGroupId ?? 'chromeGroup1';
       },
-      updateGroup: async (chromeGroupId: string, opts: { title: string; color: string }) => {
+      updateGroup: async (_chromeGroupId: string, o: { title: string; color: string }) => {
         const last = groupCalls[groupCalls.length - 1];
         if (last) {
-          last.title = opts.title;
-          last.color = opts.color;
+          last.title = o.title;
+          last.color = o.color;
         }
-        return undefined;
+      },
+      waitForCommit: async (id: number) => {
+        waitCalls.push(id);
+        return !(opts.neverCommit ?? []).includes(id);
+      },
+      discard: async (id: number) => {
+        events.push(`discard:${id}`);
+        if ((opts.discardThrows ?? []).includes(id)) throw new Error('no such tab');
+        discardCalls.push(id);
       },
     },
   };
@@ -241,4 +257,76 @@ test('every one of the nine colours is reachable from some group id', () => {
   expect(reached).toEqual(
     new Set(['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange']),
   );
+});
+const urls = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `https://${prefix}${i}.com`);
+
+test('suspend keeps the first ten tabs live and discards the rest after grouping', async () => {
+  const { adapter, discardCalls, waitCalls, events } = mkAdapter();
+  const list = urls('x', 25);
+  const final = await executeRestore(adapter, cursorOf(list), {
+    suspend: { enabled: true },
+  });
+  expect(final.status).toBe('done');
+  expect(waitCalls).toHaveLength(25);
+  expect(discardCalls).toEqual([110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124]);
+  const groupAt = events.indexOf('group');
+  const firstDiscardAt = events.findIndex((e) => e.startsWith('discard:'));
+  expect(groupAt).toBeGreaterThan(-1);
+  expect(firstDiscardAt).toBeGreaterThan(groupAt);
+});
+
+test('a tab that never commits is not discarded', async () => {
+  const { adapter, discardCalls } = mkAdapter({ neverCommit: [111] });
+  await executeRestore(adapter, cursorOf(urls('x', 12)), { suspend: { enabled: true } });
+  expect(discardCalls).toEqual([110]);
+});
+
+test('a rejected discard does not fail the restore', async () => {
+  const { adapter, discardCalls } = mkAdapter({ discardThrows: [110] });
+  const final = await executeRestore(adapter, cursorOf(urls('x', 12)), {
+    suspend: { enabled: true },
+  });
+  expect(final.status).toBe('done');
+  expect(discardCalls).toEqual([111]);
+});
+
+test('disabled never waits or discards', async () => {
+  const { adapter, discardCalls, waitCalls } = mkAdapter();
+  await executeRestore(adapter, cursorOf(urls('x', 25)), {
+    suspend: { enabled: false },
+  });
+  expect(waitCalls).toHaveLength(0);
+  expect(discardCalls).toHaveLength(0);
+});
+
+test('a group spanning several chunks is discarded once, at its group boundary', async () => {
+  const { adapter, discardCalls, groupCalls } = mkAdapter();
+  const g1 = urls('a', 15);
+  const g2 = urls('b', 15);
+  const cursor: RestoreCursor = {
+    sessionId: 's',
+    style: 'native',
+    windowId: 77,
+    groups: [
+      { backendGroupId: 'g1', name: 'Backend', colorIndex: 0, urls: g1, titles: g1.map((u) => u) },
+      { backendGroupId: 'g2', name: 'Research', colorIndex: 1, urls: g2, titles: g2.map((u) => u) },
+    ],
+    tabCursor: 0,
+    total: 30,
+    status: 'running',
+  };
+  await executeRestore(adapter, cursor, { suspend: { enabled: true } });
+  expect(groupCalls.map((g) => g.tabIds)).toEqual([
+    [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114],
+    [115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129],
+  ]);
+  // The warm set is the first ten tabs of the whole plan, not ten per group: every tab of the\n  // second group sleeps, at that group's own boundary.\n  expect(discardCalls).toEqual([\n    110, 111, 112, 113, 114,\n    115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129,\n  ]);
+});
+
+test('flat style discards past the first ten and creates no groups', async () => {
+  const { adapter, discardCalls, groupCalls } = mkAdapter();
+  const flat: RestoreCursor = { ...cursorOf(urls('x', 12)), style: 'flat' };
+  await executeRestore(adapter, flat, { suspend: { enabled: true } });
+  expect(groupCalls).toHaveLength(0);
+  expect(discardCalls).toEqual([110, 111]);
 });

@@ -39,9 +39,14 @@ export interface RestoreAdapter {
   createTab(opts: { windowId: number; url: string }): Promise<number>;
   groupTabs(tabIds: number[], chromeGroupId?: string): Promise<string>;
   updateGroup(chromeGroupId: string, opts: { title: string; color: string }): Promise<void>;
+  /** True once the tab has a committed url; false when it times out or disappears. */
+  waitForCommit(tabId: number, timeoutMs: number): Promise<boolean>;
+  discard(tabId: number): Promise<void>;
 }
 
 const CHUNK = 10;
+export const WARM_TABS = 10;
+export const COMMIT_TIMEOUT_MS = 8000;
 
 export async function executeRestore(
   adapter: RestoreAdapter,
@@ -49,10 +54,13 @@ export async function executeRestore(
   opts: {
     shouldCancel?: () => boolean | Promise<boolean>;
     onProgress?: (c: RestoreCursor) => void;
+    suspend?: { enabled: boolean; warmTabs?: number };
   },
 ): Promise<RestoreCursor> {
   let cursor: RestoreCursor = { ...start, status: 'running' };
   const flat = cursor.style === 'flat';
+  const suspending = opts.suspend?.enabled === true;
+  const warmTabs = opts.suspend?.warmTabs ?? WARM_TABS;
 
   const allTabs = cursor.groups
     .filter((g) => g.urls.length > 0)
@@ -62,17 +70,28 @@ export async function executeRestore(
 
   let i = cursor.tabCursor;
   let currentGroup: number | null = null;
-  let pendingIds: number[] = [];
+  let pending: { id: number; index: number; ready: boolean }[] = [];
+
+  const discardTab = async (id: number) => {
+    try {
+      await adapter.discard(id);
+    } catch {
+      // A tab that cannot be discarded stays live; the load itself must not fail.
+    }
+  };
 
   const flushGroup = async (gi: number) => {
-    if (flat || pendingIds.length === 0) return;
+    if (flat || pending.length === 0) return;
     const g = cursor.groups[gi];
-    const chromeGroupId = await adapter.groupTabs(pendingIds);
+    const chromeGroupId = await adapter.groupTabs(pending.map((p) => p.id));
     await adapter.updateGroup(chromeGroupId, {
       title: g.name,
       color: CHROME_GROUP_COLORS[g.colorIndex],
     });
-    pendingIds = [];
+    if (suspending) {
+      for (const p of pending) if (p.ready && p.index >= warmTabs) await discardTab(p.id);
+    }
+    pending = [];
   };
 
   while (i < allTabs.length) {
@@ -87,17 +106,26 @@ export async function executeRestore(
     }
     currentGroup ??= gi;
 
-    const chunk: typeof allTabs = [];
+    const chunk: { tab: (typeof allTabs)[number]; index: number }[] = [];
     for (let k = 0; k < CHUNK && i < allTabs.length && allTabs[i].groupIndex === gi; k++, i++) {
-      chunk.push(allTabs[i]);
+      chunk.push({ tab: allTabs[i], index: i });
     }
     if (chunk.length === 0) break;
-    for (const t of chunk) {
+    const created: { id: number; index: number; ready: boolean }[] = [];
+    for (const { tab, index } of chunk) {
+      const id = await adapter.createTab({ windowId: cursor.windowId, url: tab.url });
+      const entry = { id, index, ready: false };
+      created.push(entry);
+      if (!flat) pending.push(entry);
+    }
+    if (suspending) {
+      await Promise.all(
+        created.map(async (e) => {
+          e.ready = await adapter.waitForCommit(e.id, COMMIT_TIMEOUT_MS).catch(() => false);
+        }),
+      );
       if (flat) {
-        await adapter.createTab({ windowId: cursor.windowId, url: t.url });
-      } else {
-        const id = await adapter.createTab({ windowId: cursor.windowId, url: t.url });
-        pendingIds.push(id);
+        for (const e of created) if (e.ready && e.index >= warmTabs) await discardTab(e.id);
       }
     }
     cursor = { ...cursor, tabCursor: i };
