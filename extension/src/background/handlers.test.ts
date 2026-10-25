@@ -2293,3 +2293,49 @@ test('RESTORE discards nothing when the setting is off', async () => {
     (chrome.tabs as any).discard = jest.fn();
   }
 });
+
+test('a tab that has not committed is never discarded (waitForCommit really checks the url)', async () => {
+  const urls = Array.from({ length: 12 }, (_, i) => `s${i}`);
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(urls));
+  (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 1 });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  let id = 100;
+  (chrome.tabs.create as jest.Mock).mockClear().mockImplementation(async () => ({ id: id++ }));
+  (chrome.tabs as any).get = jest.fn(async (tabId: number) => ({ id: tabId, url: tabId >= 110 ? '' : 'https://x' }));
+  (chrome.tabs as any).discard = jest.fn().mockResolvedValue(undefined);
+  try {
+    await chrome.storage.sync.set({ settings: { suspendBackgroundTabs: true } });
+    await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
+    expect((chrome.tabs as any).discard).not.toHaveBeenCalled();
+  } finally {
+    await chrome.storage.sync.remove('settings');
+    (chrome.tabs as any).get = jest.fn();
+    (chrome.tabs as any).discard = jest.fn();
+  }
+}, 15000);
+
+test('LOAD_SESSION passes the setting too, so the main path discards as well', async () => {
+  const urls = Array.from({ length: 12 }, (_, i) => `s${i}`);
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(urls));
+  const { getBindings } = jest.requireMock('../shared/storage');
+  getBindings.mockResolvedValue([]);
+  (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 1 });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  let id = 100;
+  (chrome.tabs.create as jest.Mock).mockClear().mockImplementation(async () => ({ id: id++ }));
+  (chrome.tabs as any).get = jest.fn(async (tabId: number) => ({ id: tabId, url: 'https://x' }));
+  (chrome.tabs as any).discard = jest.fn().mockResolvedValue(undefined);
+  try {
+    await chrome.storage.sync.set({ settings: { suspendBackgroundTabs: true } });
+    const res = await handleMessage({ type: 'LOAD_SESSION', sessionId: 's1', strays: 'discard' }, 1);
+    expect(res).toMatchObject({ ok: true });
+    expect((chrome.tabs as any).discard).toHaveBeenCalledTimes(2);
+    expect((chrome.tabs as any).discard).toHaveBeenNthCalledWith(1, 110);
+  } finally {
+    await chrome.storage.sync.remove('settings');
+    (chrome.tabs as any).get = jest.fn();
+    (chrome.tabs as any).discard = jest.fn();
+  }
+});

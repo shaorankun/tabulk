@@ -320,7 +320,12 @@ test('a group spanning several chunks is discarded once, at its group boundary',
     [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114],
     [115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129],
   ]);
-  // The warm set is the first ten tabs of the whole plan, not ten per group: every tab of the\n  // second group sleeps, at that group's own boundary.\n  expect(discardCalls).toEqual([\n    110, 111, 112, 113, 114,\n    115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129,\n  ]);
+  // The warm set is the first ten tabs of the whole plan, not ten per group: every tab of the
+  // second group sleeps, at that group's own boundary.
+  expect(discardCalls).toEqual([
+    110, 111, 112, 113, 114,
+    115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129,
+  ]);
 });
 
 test('flat style discards past the first ten and creates no groups', async () => {
