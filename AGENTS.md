@@ -158,13 +158,27 @@ RED -> GREEN -> mutation -> commit; decisions LS1-LS7 in `docs/decisions.md`, sp
   commits is not discarded"; forcing `suspending = false` fails 4 engine tests; dropping
   `active: false` fails 3 handler tests; forcing `suspend: { enabled: false }` fails the
   "discards past the warm set" handler test. All restored and re-run green.
-- Trap: a PowerShell here-string with a literal `\r\n` wrote escape text into `storage.test.ts`
-  (a compile error, "Tests: 0 total"); the editor tool fixed it. Same family as the earlier
-  PowerShell encoding traps. The plan's own test expectation was also wrong once: the warm set
-  is the first ten tabs of the whole plan, not ten per group, so every tab of a second group
-  sleeps - the test was corrected, the code already matched the spec.
-- Verified (commands run, output read): extension `npx jest` **692/692 (60 suites)** (= 681 + 6
-  engine + 1 storage default + 1 panel + 3 handler), `npx tsc --noEmit` **0**, `npm run build`
+- Trap: the same literal `\r\n` inside a double-quoted PowerShell string **silently killed a pin**
+  this time: the second-group discard assertion in `restore.test.ts` ended up inside one `//`
+  comment, so the suite was green with the group-boundary invariant unpinned. The earlier
+  `storage.test.ts` hit at least failed to compile; this one did not, which is why the review
+  re-read the test file instead of trusting the green run. The plan's own expectation was also
+  wrong once: the warm set is the first ten tabs of the whole plan, not ten per group.
+- **The whole-branch review (the round's last step, fresh context over `ae1cbb1..8b5fc83`)
+  returned 0 Critical / 2 Important / 5 Minor, verdict With fixes.** Important 1 was that dead
+  pin: the assertion is real code again and a mutation limiting the discard to indexes < 15 now
+  fails 2 engine tests. Important 2: the `waitForCommit` url check and the `LOAD_SESSION` wiring
+  had no pin. Fix wave `849e857` adds "a tab that has not committed is never discarded"
+  (`tabs.get` returns `url: ''` for the two non-warm tabs; a 15 s test timeout because the wait
+  really burns its 8 s deadline) and "LOAD_SESSION passes the setting too" (12 tabs -> 2
+  discards), both mutation-proved by turning `if (tab.url) return true` into `return true` and by
+  deleting the `suspend` line at LOAD_SESSION. Minors: the record's LS6 line claimed a hand
+  check in real Chrome that had not happened (corrected in `docs/decisions.md`), and the stale
+  `createdIds` kept for tabs discarded after a load rely on the url-based repair in
+  `resolveEntryTabs` (recorded, not fixed).
+- Verified (commands run, output read): extension `npx jest` **694/694 (60 suites)** (= 681 + 6
+  engine + 1 storage default + 1 panel + 5 handler), `npx tsc --noEmit` **0**, `npm run build`
+  **OK**, `npx playwright test` **24/24**; `node scripts/check-english.mjs` **clean (274 files)**.
   **OK**, `npx playwright test` **24/24**; `node scripts/check-english.mjs` **clean (274 files)**.
   `backend/` and `ai-service/` untouched (`git diff --stat` empty). Docker Desktop had to be
   started again before the e2e (`fetch failed` is the engine being down, not a spec bug).
