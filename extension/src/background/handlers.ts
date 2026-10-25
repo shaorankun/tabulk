@@ -62,9 +62,30 @@ import {
   setClientHistory,
 } from '../shared/storage';
 
+const COMMIT_POLL_MS = 200;
+
+/** True once the tab has a committed url, so discarding it keeps its url and title (LS3). */
+const waitForCommit = async (tabId: number, timeoutMs: number): Promise<boolean> => {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (tab.url) return true;
+    } catch {
+      return false;
+    }
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, COMMIT_POLL_MS));
+  }
+};
+
+const discardTab = async (tabId: number): Promise<void> => {
+  await chrome.tabs.discard(tabId);
+};
+
 const restorationAdapter: RestoreAdapter = {
   createTab: async ({ windowId, url }) => {
-    const tab = await chrome.tabs.create({ windowId, url });
+    const tab = await chrome.tabs.create({ windowId, url, active: false });
     return tab.id ?? -1;
   },
   groupTabs: async (tabIds, chromeGroupId) => {
@@ -80,6 +101,8 @@ const restorationAdapter: RestoreAdapter = {
       color: opts.color as chrome.tabGroups.ColorEnum,
     });
   },
+  waitForCommit,
+  discard: discardTab,
 };
 
 const clientUndoAdapter: ChromeUndoAdapter = {
@@ -691,6 +714,7 @@ export async function handleMessage(
             status: 'running',
           };
           const final = await executeRestore(restorationAdapter, cursor, {
+            suspend: { enabled: settings.suspendBackgroundTabs },
             shouldCancel: async () => (await getRestoreCursor())?.status === 'cancelled',
             onProgress: (c) => void setRestoreCursor(c),
           });
@@ -799,6 +823,7 @@ export async function handleMessage(
             : null;
         if (prev) {
           const final = await executeRestore(restoreWithIds, prev, {
+            suspend: { enabled: settings.suspendBackgroundTabs },
             shouldCancel: async () => (await getRestoreCursor())?.status === 'cancelled',
             onProgress: (c) => {
               void setRestoreCursor(c);
@@ -838,6 +863,7 @@ export async function handleMessage(
         };
         await setRestoreCursor(cursor);
         const final = await executeRestore(restoreWithIds, cursor, {
+          suspend: { enabled: settings.suspendBackgroundTabs },
           shouldCancel: async () => (await getRestoreCursor())?.status === 'cancelled',
           onProgress: (c) => {
             void setRestoreCursor(c);

@@ -236,7 +236,7 @@ test('RESTORE opens in the binding window even when another window is focused', 
   (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 100 });
   const res = await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
   expect(res.ok).toBe(true);
-  expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 1, url: 'https://a.com' });
+  expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 1, url: 'https://a.com', active: false });
   expect(chrome.windows.getCurrent).not.toHaveBeenCalled();
 });
 
@@ -267,7 +267,7 @@ test('a restore cursor for another window is discarded', async () => {
   const res = await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
   expect(res.ok).toBe(true);
   // Resuming the stale cursor would have restored its (empty) groups and created nothing.
-  expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 1, url: 'https://a.com' });
+  expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 1, url: 'https://a.com', active: false });
 });
 
 test('RESTORE_TABS: opening a closed tab → writes sessionTouchedAt so the manager refreshes openUrls (dot lights up again)', async () => {
@@ -2236,4 +2236,60 @@ test('IMPORT_SESSION refuses an oversized text before sending it', async () => {
   });
   expect(res).toEqual({ ok: false, error: 'export-too-large' });
   expect(client.importSession).not.toHaveBeenCalled();
+});
+
+test('RESTORE creates tabs in the background', async () => {
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['a']));
+  (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 1 });
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 100 });
+  await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
+  expect(chrome.tabs.create).toHaveBeenCalledWith({
+    windowId: 1,
+    url: 'https://a.com',
+    active: false,
+  });
+});
+
+test('RESTORE discards past the warm set when the setting is on', async () => {
+  const urls = Array.from({ length: 12 }, (_, i) => `s${i}`);
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(urls));
+  (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 1 });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  let id = 100;
+  (chrome.tabs.create as jest.Mock).mockClear().mockImplementation(async () => ({ id: id++ }));
+  (chrome.tabs as any).get = jest.fn(async (tabId: number) => ({ id: tabId, url: 'https://x' }));
+  (chrome.tabs as any).discard = jest.fn().mockResolvedValue(undefined);
+  try {
+    await chrome.storage.sync.set({ settings: { suspendBackgroundTabs: true } });
+    await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
+    expect((chrome.tabs as any).discard).toHaveBeenCalledTimes(2);
+    expect((chrome.tabs as any).discard).toHaveBeenNthCalledWith(1, 110);
+    expect((chrome.tabs as any).discard).toHaveBeenNthCalledWith(2, 111);
+  } finally {
+    await chrome.storage.sync.remove('settings');
+    (chrome.tabs as any).get = jest.fn();
+    (chrome.tabs as any).discard = jest.fn();
+  }
+});
+
+test('RESTORE discards nothing when the setting is off', async () => {
+  const urls = Array.from({ length: 12 }, (_, i) => `s${i}`);
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(urls));
+  (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 1 });
+  (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 100 });
+  (chrome.tabs as any).get = jest.fn(async (tabId: number) => ({ id: tabId, url: 'https://x' }));
+  (chrome.tabs as any).discard = jest.fn().mockResolvedValue(undefined);
+  try {
+    await chrome.storage.sync.set({ settings: { suspendBackgroundTabs: false } });
+    await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
+    expect((chrome.tabs as any).discard).not.toHaveBeenCalled();
+  } finally {
+    await chrome.storage.sync.remove('settings');
+    (chrome.tabs as any).get = jest.fn();
+    (chrome.tabs as any).discard = jest.fn();
+  }
 });
