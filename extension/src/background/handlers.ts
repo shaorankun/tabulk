@@ -2,6 +2,11 @@ import { UiToSw, SwResponse, StatePayload, LoadPreview } from '../shared/protoco
 import { captureWindow } from '../shared/engine/capture';
 import { mergeTabs } from '../shared/engine/merge';
 import { planRestore, executeRestore, RestoreAdapter } from '../shared/engine/restore';
+import {
+  applyWindowSort,
+  planWindowSort,
+  type WindowSortAdapter,
+} from '../shared/engine/windowSort';
 import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
 import type { ApiClient, ApiError } from '../shared/apiClient';
@@ -125,6 +130,31 @@ const clientUndoAdapter: ChromeUndoAdapter = {
   group: async (ids, windowId) => {
     const groupId = await chrome.tabs.group({ tabIds: ids, createProperties: { windowId } });
     await chrome.tabGroups.update(groupId, { title: ARCHIVED_GROUP_TITLE });
+  },
+};
+
+const windowSortAdapter: WindowSortAdapter = {
+  queryTabs: async (windowId) =>
+    (await chrome.tabs.query({ windowId })).map((t, i) => ({
+      id: t.id ?? -1,
+      url: t.url ?? '',
+      pinned: t.pinned === true,
+      groupId: t.groupId ?? TAB_GROUP_ID_NONE,
+      index: t.index ?? i,
+    })),
+  move: async (windowId, tabIds, index) => {
+    const moved = await chrome.tabs.move(tabIds, { windowId, index });
+    // Starting inside the pinned prefix resolves with fewer tabs and changes nothing (measured
+    // on Edge 156), so a short result is a failed sort, not a successful one.
+    if (moved.length !== tabIds.length) throw new Error('move-incomplete');
+  },
+  group: async (windowId, tabIds) =>
+    chrome.tabs.group({ tabIds, createProperties: { windowId } }),
+  updateGroup: async (groupId, opts) => {
+    await chrome.tabGroups.update(groupId, {
+      title: opts.title,
+      color: opts.color as chrome.tabGroups.ColorEnum,
+    });
   },
 };
 
@@ -1087,6 +1117,32 @@ export async function handleMessage(
         const tab = await client.moveTab(token, msg.id, msg.groupId, msg.position);
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: tab };
+      }
+      case 'SORT_SESSION': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const binding = await getBindingForSession(msg.sessionId);
+        if (!binding?.sessionId) return { ok: false, error: 'session-not-loaded' };
+        const win = await chrome.windows.get(binding.windowId).catch(() => null);
+        if (!win || win.type !== 'normal') return { ok: false, error: 'window-gone' };
+        const settings = await getSettings();
+        const client = apiClientFor(settings.apiBaseUrl);
+        try {
+          const session = await client.getSession(token, msg.sessionId);
+          const [tabs, groups] = await Promise.all([
+            windowSortAdapter.queryTabs(binding.windowId),
+            chrome.tabGroups.query({ windowId: binding.windowId }).then((gs) =>
+              gs.map((g) => ({ id: g.id, title: g.title ?? '', color: g.color ?? 'grey' })),
+            ),
+          ]);
+          const plan = planWindowSort({ session, tabs, groups });
+          return {
+            ok: true,
+            data: await applyWindowSort(windowSortAdapter, binding.windowId, plan),
+          };
+        } catch {
+          return { ok: false, error: 'sort-failed' };
+        }
       }
       case 'GROUP_ORDER': {
         const token = await getToken();

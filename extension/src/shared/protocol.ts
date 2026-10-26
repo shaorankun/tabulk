@@ -53,6 +53,9 @@ export type UiToSw =
   | { type: 'FOCUS_WINDOW'; windowId: number }
   | { type: 'LOAD_PREVIEW'; sessionId: string }
   | { type: 'LOAD_SESSION'; sessionId: string; strays: 'new' | 'merge' | 'discard' }
+  // Sorts the open tabs of the session's bound window to the stored order (WS1-WS11). Refused
+  // rather than loaded when the session is dormant.
+  | { type: 'SORT_SESSION'; sessionId: string }
   // Saves the sender window as a brand-new session and binds it (migration path for a window
   // that has never been loaded). The popup has no sender.tab, so the worker resolves the window
   // with chrome.windows.getCurrent().

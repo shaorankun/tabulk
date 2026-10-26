@@ -30,6 +30,7 @@ const ERROR_KEYS: Record<string, MessageKey | undefined> = {
   'invalid-export': 'error.invalidExport',
   'export-too-large': 'error.exportTooLarge',
   'window-gone': 'error.windowGone',
+  'sort-failed': 'error.sortFailed',
   'load-capture-failed': 'error.loadCaptureFailed',
   'no-tabs': 'error.noTabs',
   'unknown message': 'error.unknownMessage',

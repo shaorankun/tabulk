@@ -2339,3 +2339,104 @@ test('LOAD_SESSION passes the setting too, so the main path discards as well', a
     (chrome.tabs as any).discard = jest.fn();
   }
 });
+describe('SORT_SESSION', () => {
+  const client = () =>
+    (jest.requireMock('../shared/apiClient') as any).apiClientFor('http://localhost:3000');
+
+  const setWindow = (
+    tabs: Array<{ id: number; url: string; index: number; pinned?: boolean; groupId?: number }>,
+    groups: Array<{ id: number; title: string; color: string }> = [],
+  ) => {
+    (chrome.tabs.query as jest.Mock).mockResolvedValue(
+      tabs.map((t) => ({ pinned: false, groupId: -1, ...t })),
+    );
+    (chrome as any).tabGroups = {
+      query: jest.fn().mockResolvedValue(groups),
+      update: jest.fn().mockResolvedValue({}),
+    };
+    (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 1, type: 'normal' });
+    (chrome.tabs as any).move = jest.fn().mockResolvedValue(tabs);
+    (chrome.tabs as any).group = jest.fn().mockResolvedValue(7);
+  };
+
+  const oneGroupSession = () => ({
+    id: 's1',
+    name: 'S1',
+    updatedAt: 0,
+    groups: [
+      {
+        id: 'g1',
+        name: 'Work',
+        tabs: [{ id: 't1', title: 'A', url: 'https://a.com', groupId: 'g1' }],
+      },
+    ],
+  });
+
+  test('refuses a session with no bound window', async () => {
+    const { getBindingForSession } = jest.requireMock('../shared/storage');
+    (getBindingForSession as jest.Mock).mockResolvedValueOnce(undefined);
+    const res = await handleMessage({ type: 'SORT_SESSION', sessionId: 's1' });
+    expect(res).toEqual({ ok: false, error: 'session-not-loaded' });
+    expect(chrome.tabs.move).not.toHaveBeenCalled();
+  });
+
+  test('refuses when the bound window is gone or not a normal window', async () => {
+    (chrome.windows as any).get = jest.fn().mockResolvedValueOnce(null);
+    expect(await handleMessage({ type: 'SORT_SESSION', sessionId: 's1' })).toEqual({
+      ok: false,
+      error: 'window-gone',
+    });
+    (chrome.windows as any).get = jest.fn().mockResolvedValueOnce({ id: 1, type: 'popup' });
+    expect(await handleMessage({ type: 'SORT_SESSION', sessionId: 's1' })).toEqual({
+      ok: false,
+      error: 'window-gone',
+    });
+  });
+
+  test('moves, groups the session block and leaves the stray loose', async () => {
+    client().getSession.mockResolvedValueOnce(oneGroupSession());
+    setWindow([
+      { id: 11, url: 'https://x.com', index: 0 },
+      { id: 10, url: 'https://a.com', index: 1 },
+    ]);
+    const res = await handleMessage({ type: 'SORT_SESSION', sessionId: 's1' });
+    expect(res).toEqual({ ok: true, data: { moved: 2, grouped: 1, strays: 1 } });
+    expect(chrome.tabs.move).toHaveBeenCalledWith([10, 11], { windowId: 1, index: 0 });
+    expect((chrome.tabs as any).group).toHaveBeenCalledWith({
+      tabIds: [10],
+      createProperties: { windowId: 1 },
+    });
+    expect((chrome as any).tabGroups.update).toHaveBeenCalledWith(7, {
+      title: 'Work',
+      color: expect.any(String),
+    });
+  });
+
+  test('reuses an intact group instead of recreating it', async () => {
+    client().getSession.mockResolvedValueOnce(oneGroupSession());
+    setWindow([{ id: 10, url: 'https://a.com', index: 0, groupId: 7 }], [
+      { id: 7, title: 'Work', color: 'blue' },
+    ]);
+    const res = await handleMessage({ type: 'SORT_SESSION', sessionId: 's1' });
+    expect(res).toEqual({ ok: true, data: { moved: 1, grouped: 1, strays: 0 } });
+    expect(chrome.tabs.move).not.toHaveBeenCalled();
+    expect((chrome.tabs as any).group).not.toHaveBeenCalled();
+    expect((chrome as any).tabGroups.update).toHaveBeenCalledWith(7, {
+      title: 'Work',
+      color: expect.any(String),
+    });
+  });
+
+  test('maps a silent no-op move to sort-failed', async () => {
+    client().getSession.mockResolvedValueOnce(oneGroupSession());
+    setWindow([
+      { id: 11, url: 'https://x.com', index: 0 },
+      { id: 10, url: 'https://a.com', index: 1 },
+    ]);
+    (chrome.tabs as any).move = jest.fn().mockResolvedValue([]);
+    expect(await handleMessage({ type: 'SORT_SESSION', sessionId: 's1' })).toEqual({
+      ok: false,
+      error: 'sort-failed',
+    });
+  });
+});
