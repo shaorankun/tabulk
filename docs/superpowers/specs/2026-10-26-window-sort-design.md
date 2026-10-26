@@ -123,10 +123,13 @@ mapping.
   calls the adapter with the session's groups; a second call reuses (no `tabs.group`).
 - E2E (`e2e/sort.spec.ts`), real backend + real extension: seed a session with two groups and
   open them scrambled in one window (plus a pinned tab, a stray tab, and one tab sitting in the
-  wrong Chrome group); click Sort; read `chrome.tabs.query` and `chrome.tabGroups.query` from
-  the service worker and assert the flat order, membership, titles, colours, the pinned prefix
-  and the stray at the end; assert a page variable written before the click is still there (no
-  reload); click again and assert the group ids do not change (reuse path).
+  wrong Chrome group); dispatch `SORT_SESSION` from the popup page (the repo's e2e pattern, so
+  the manager tab cannot itself become part of the strip under test); read
+  `chrome.tabs.query` and `chrome.tabGroups.query` from the service worker and assert the flat
+  order, membership, titles, colours, the pinned prefix and the stray at the end; assert a page
+  variable written before the call is still there (no reload); call it again and assert the
+  group ids do not change (reuse path). The topbar button and the palette command are pinned by
+  RTL tests, which assert the `SORT_SESSION` send for the selected session.
 
 ## Decisions
 
