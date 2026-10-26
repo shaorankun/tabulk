@@ -95,3 +95,54 @@ export function planWindowSort({
     strays: strayBlocks.reduce((n, b) => n + b.tabIds.length, 0),
   };
 }
+/** Everything `applyWindowSort` needs from Chrome; the handler supplies the real calls. */
+export interface WindowSortAdapter {
+  queryTabs(windowId: number): Promise<SortTab[]>;
+  move(windowId: number, tabIds: number[], index: number): Promise<void>;
+  group(windowId: number, tabIds: number[]): Promise<number>;
+  updateGroup(groupId: number, opts: { title: string; color: string }): Promise<void>;
+}
+
+export interface WindowSortResult {
+  moved: number;
+  grouped: number;
+  strays: number;
+}
+
+export async function applyWindowSort(
+  adapter: WindowSortAdapter,
+  windowId: number,
+  plan: WindowSortPlan,
+): Promise<WindowSortResult> {
+  const unpinned = plan.targetIds.slice(plan.pinnedCount);
+  const before = await adapter.queryTabs(windowId);
+  const current = before
+    .filter((t) => !t.pinned)
+    .sort((a, b) => a.index - b.index)
+    .map((t) => t.id);
+  const ordered = current.length === unpinned.length && current.every((id, i) => id === unpinned[i]);
+
+  if (!ordered && unpinned.length) await adapter.move(windowId, plan.targetIds, plan.pinnedCount);
+  const after = ordered ? before : await adapter.queryTabs(windowId);
+  const groupIdOf = new Map(after.map((t) => [t.id, t.groupId]));
+
+  let grouped = 0;
+  for (const block of plan.blocks) {
+    if (!block.group) continue;
+    const ids = block.tabIds;
+    const memberOf = ids.map((id) => groupIdOf.get(id) ?? TAB_GROUP_ID_NONE);
+    const only = memberOf[0];
+    const sameGroup = memberOf.every((g) => g === only);
+    const members = after.filter((t) => t.groupId === only).map((t) => t.id);
+    const intact =
+      sameGroup &&
+      only !== TAB_GROUP_ID_NONE &&
+      members.length === ids.length &&
+      members.every((id) => ids.includes(id));
+    const groupId = intact ? only : await adapter.group(windowId, ids);
+    await adapter.updateGroup(groupId, block.group);
+    grouped += 1;
+  }
+
+  return { moved: unpinned.length, grouped, strays: plan.strays };
+}
