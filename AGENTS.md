@@ -186,17 +186,77 @@ RED -> GREEN -> mutation -> commit; decisions LS1-LS7 in `docs/decisions.md`, sp
   (discard after commit, group survives, id changes); a full >10-tab load in the user's real
   Chrome is still to be confirmed on first use, because the repo's Chromium cannot run a discard.
 
+History of the 2026-10-26 window-sort round (spec + 6-task plan, executed inline per task, TDD
+RED -> GREEN -> mutation -> commit; decisions WS1-WS11 in `docs/decisions.md`, spec
+`docs/superpowers/specs/2026-10-26-window-sort-design.md`, plan
+`docs/superpowers/plans/2026-10-26-window-sort.md`; commits `c59daa4` (spec) / `64cc920` (decision
+list fix) / `ff1e51b` (e2e surface) / `c893518` (WS11) / `8df4488` (plan), then `abb3609` (T1
+planner) / `0154cef` (T2 adapter) / `10251c5` (T3 handler) / `119980f` (T4 manager) / `9497469` (T5
+e2e), then this docs commit; ledger `.superpowers/sdd/2026-10-26-window-sort/progress.md`):
+- Skills: `writing-plans` (spec + plan), `executing-plans` + `test-driven-development` (RED ->
+  GREEN -> mutation -> commit per task), `verification-before-completion` (every count below read
+  from output), `chrome-extensions` (the `tabs.move`/`tabs.group`/`tabGroups.update` semantics were
+  measured on Edge 156 before the design was settled, because the official docs do not state what a
+  move does to group membership or to an index inside the pinned prefix).
+- **What shipped** (WS1-WS11): a `SORT_SESSION {sessionId}` action that reorders the bound window's
+  tabs in place to the stored session order and never closes, opens or reloads anything.
+
+  Pure `shared/engine/windowSort.ts`: `planWindowSort` pins the prefix, matches stored urls to live
+  tabs **by occurrence**, skips missing ones, places stray groups (keeping their Chrome title and
+  colour) after the session blocks and ungrouped strays last, and hands back one flat target order;
+  `applyWindowSort` issues **one** `tabs.move` (skipped when the unpinned order already matches,
+  WS11), then per block either reuses an intact group (`tabGroups.update` only, so the id and
+  collapsed state survive) or `tabs.group`s a broken one. Never `tabGroups.move` (WS7 + LS1).
+  Background: the handler resolves the binding (dormant -> `session-not-loaded`, never auto-load,
+  WS2), checks the window is a normal one (`window-gone`), fetches the session, and maps a Chrome
+  rejection to `sort-failed`; its adapter treats a short `tabs.move` result as a failure because
+  moving into the pinned prefix resolves with fewer tabs and changes nothing. Manager: a topbar
+  icon (`sort.aria`) and a palette command (`action:sort-session`) both target
+  `boundSessionId ?? activeId` and toast `sort.done` with the counts. `backend/` and `ai-service/`
+  untouched (`git diff --stat` empty on both).
+- **The measured facts that shaped the engine** (Edge 156, recorded in the spec): a batch move
+  places the ids in array order from `index`; a move into the pinned prefix resolves `[]` and does
+  nothing; `tabs.group` gathers scattered members at the leftmost one by tab position; a move can
+  silently ungroup tabs, so membership is re-checked after it; and `tabs.group` on an already-exact
+  membership creates a new group (which would reset the collapsed state), hence the reuse rule.
+- **What the round's own runs caught, per task** (all fixed, all mutation-proved): the handler
+  tests' window mock was never reset, so the `window-gone` case's bare `jest.fn` left every later
+  test on `window-gone`; the vi `sort.aria` ("...dang mo") made an existing `findByLabelText(/dang
+  mo/i)` assertion ambiguous, so the aria now says "cua so nay"; the e2e poll closed over a Node
+  constant inside `page.evaluate`; `grouped` was asserted as the session's 2 groups although the
+  engine counts every group block it reconciles, strays included; and the plan's "strays keep their
+  relative order" contradicted WS5 (a stray group precedes the ungrouped strays, and a session url
+  that is ungrouped before the sort is not a stray). Both e2e counts now come from the live window,
+  not the seed. Mutations actually run: no `tabs.move` -> `urls.slice(1, 5)` fails; block title
+  `'x'` -> `only('Work')` fails; handler refusal code changed -> 1 failed; move-length guard removed
+  -> 1 failed; apply result replaced -> 3 failed; command id renamed -> 1 failed; success toast
+  removed -> 1 failed. All restored and re-run green.
+- **Deliberate non-goals** (spec): no undo for a reorder (the previous order is a drag away), no
+  auto-sort, no cross-session sort, no sorting of a dormant session, no restore of pinned state or
+  the active tab, and a re-run is a safe no-op rather than a toggle.
+- Verified (commands run, output read, before the docs commit): extension `npx jest` **715/715 (62
+  suites)** (= 694 + 7 planner + 7 apply + 5 handler + 1 manager command + 1 App), `npx tsc
+  --noEmit` **0**, `npm run build` **OK**, `npx playwright test` **26/26** (24 existing + the 2 new
+  `sort.spec.ts` tests); `node scripts/check-english.mjs` **clean (278 files)** +
+  `node scripts/check-english.test.mjs` all rules pass; `git diff --stat` over `backend/` and
+  `ai-service/` empty. Docker Desktop had to be started (the `fetch failed` symptom) before the
+  e2e; the backend container was unchanged and needed no rebuild.
+
 ## Owed / not done yet (priority order)
-(The most recent round of work is the **2026-10-24 load-suspend round** - not a roadmap
-item; its History block is the last one in this file. It has no open item: the spec's non-goals
-(a fixed 10-tab warm set, RESTORE_TABS out of scope, no background re-suspender) are deliberate,
-not owed. The round before it was the 2026-10-23 session import/export round, whose non-goals
-(merging into an existing session, bookmark HTML, bulk backup, importing embeddings or operation
-history) are deliberate too. The round before that was the 2026-10-20 tab-ordering round, whose
-TO8/TO10 non-goals are deliberate too. The round before it was the 2026-10-19 session-workspace round, whose W16
-non-goals are deliberate too. The round before it was the 2026-10-13 HelpPanel emphasis round, which closed
-H13. Item 0e's P5 rounds are all COMPLETED (round A, round B, round C, then item 1, item 2 and item
-3 of 2026-10-11), so P5 has no remaining non-goal. Item 6, the old Playwright flake, is closed; its
+(The most recent round of work is the **2026-10-26 window-sort round** - not a roadmap item; its
+History block is the last one in this file. It has no open item: the spec's non-goals (no undo for
+a reorder, no auto-sort, no cross-session sort, no restore of pinned state or the active tab, no
+sorting of a dormant session - WS9/WS2 and the spec's list) are deliberate, not owed. The round
+before it was the **2026-10-24 load-suspend round**, whose History block is the one before it; its
+non-goals (a fixed 10-tab warm set, RESTORE_TABS out of scope, no background re-suspender) are
+deliberate, not owed. The round before that was the 2026-10-23 session import/export round, whose
+non-goals (merging into an existing session, bookmark HTML, bulk backup, importing embeddings or
+operation history) are deliberate too. The round before that was the 2026-10-20 tab-ordering round,
+whose TO8/TO10 non-goals are deliberate too. The round before it was the 2026-10-19
+session-workspace round, whose W16 non-goals are deliberate too. The round before it was the
+2026-10-13 HelpPanel emphasis round, which closed H13. Item 0e's P5 rounds are all COMPLETED (round
+A, round B, round C, then item 1, item 2 and item 3 of 2026-10-11), so P5 has no remaining non-goal.
+Item 6, the old Playwright flake, is closed; its
 evidence stays below as the regression alarm it now is.)
 0. **P1 of the 5-feature roadmap COMPLETED 2026-10-01** — the Command Palette round (`Ctrl/Cmd+P`).
    Plan: docs/superpowers/plans/2026-10-01-command-palette.md (read its Outcome table first), ledger:
