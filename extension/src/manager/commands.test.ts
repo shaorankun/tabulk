@@ -25,6 +25,7 @@ const actions = () => ({
   openMaintenance: jest.fn(),
   exportSession: jest.fn(),
   importSession: jest.fn(),
+  sortSession: jest.fn(),
 });
 
 // `activeSessionId` is null by default so every session in the fixture is listed; the one test that
@@ -147,4 +148,11 @@ test('export and import are palette commands that call their action', () => {
   byId(list, 'action:import-session').run();
   expect(a.exportSession).toHaveBeenCalledTimes(1);
   expect(a.importSession).toHaveBeenCalledTimes(1);
+});
+test('the palette offers sorting the open window', () => {
+  const a = actions();
+  const list = buildCommands(ctx({ actions: a }), t);
+  expect(byId(list, 'action:sort-session').label).toBe('palette.sortSession');
+  byId(list, 'action:sort-session').run();
+  expect(a.sortSession).toHaveBeenCalled();
 });

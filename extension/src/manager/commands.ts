@@ -34,6 +34,7 @@ export interface CommandActions {
   focusSearch: () => void;
   exportSession: () => void;
   importSession: () => void;
+  sortSession: () => void;
 }
 
 export interface CommandContext {
@@ -59,6 +60,7 @@ export function buildCommands(ctx: CommandContext, t: TFn): Command[] {
     { id: 'action:new-session', label: t('manager.newSessionName'), run: actions.newSession },
     { id: 'action:export-session', label: t('palette.exportSession'), run: actions.exportSession },
     { id: 'action:import-session', label: t('palette.importSession'), run: actions.importSession },
+    { id: 'action:sort-session', label: t('palette.sortSession'), run: actions.sortSession },
     ...THEMES.map((theme) => ({
       id: `action:theme:${theme.value}` as const,
       label: t(theme.key),

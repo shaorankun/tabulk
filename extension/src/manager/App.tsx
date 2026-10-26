@@ -236,6 +236,21 @@ export function App() {
     }
   };
 
+  const sortActiveSession = () => {
+    const target = boundSessionId ?? activeId;
+    if (!target) return;
+    void send({ type: 'SORT_SESSION', sessionId: target })
+      .then((res) => {
+        if (!res.ok) {
+          toast(errorMessage(res.error, t), 'error');
+          return;
+        }
+        const data = res.data as { moved: number; grouped: number; strays: number };
+        toast(t('sort.done', { tabs: data.moved, groups: data.grouped }), 'success');
+      })
+      .catch((e) => toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error'));
+  };
+
   const paletteCommands = useMemo<Command[]>(
     () =>
       state
@@ -276,6 +291,7 @@ export function App() {
                   if (activeId) downloadSession(activeId);
                 },
                 importSession: () => importRef.current?.click(),
+                sortSession: sortActiveSession,
                 switchSession: (id) => {
                   userPicked.current = true;
                   setActiveId(id);
@@ -534,6 +550,21 @@ export function App() {
                 <path d="M128 40v144" />
                 <path d="M80 136l48 48 48-48" />
                 <path d="M40 208h176" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={t('sort.aria')}
+              title={t('sort.title')}
+              onClick={sortActiveSession}
+            >
+              <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M40 64h120" />
+                <path d="M40 128h88" />
+                <path d="M40 192h56" />
+                <path d="M200 96v112" />
+                <path d="M176 184l24 24 24-24" />
               </svg>
             </button>
             <input

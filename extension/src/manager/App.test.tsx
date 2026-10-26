@@ -973,3 +973,24 @@ test('an oversized file is refused in the manager, before any message', async ()
     .some((c: any[]) => c[0].type === 'IMPORT_SESSION')).toBe(false);
   expect(await screen.findByText(translate('vi', 'error.exportTooLarge'))).toBeInTheDocument();
 });
+test('Sort sends SORT_SESSION for the selected session and toasts the counts', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'SORT_SESSION') cb?.({ ok: true, data: { moved: 7, grouped: 2, strays: 1 } });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'sort.aria') }));
+  await waitFor(() =>
+    expect(gChrome.runtime.sendMessage).toHaveBeenCalledWith(
+      { type: 'SORT_SESSION', sessionId: 's1' },
+      expect.any(Function),
+    ),
+  );
+  expect(
+    await screen.findByText(translate('vi', 'sort.done', { tabs: 7, groups: 2 })),
+  ).toBeTruthy();
+});

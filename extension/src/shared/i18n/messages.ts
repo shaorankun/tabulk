@@ -76,6 +76,9 @@ export const en = {
   'import.title': 'Import a session',
   'import.done': 'Imported {tabs} tabs',
   'import.invalidFile': 'That file is not a Tabulk session export',
+  'sort.aria': 'Sort the open window',
+  'sort.title': 'Sort this window to the session order',
+  'sort.done': 'Sorted {tabs} tabs into {groups} groups',
 
   'history.title': 'History',
   'history.openAria': 'History',
@@ -239,6 +242,7 @@ export const en = {
   'palette.maintenance': 'Maintenance',
   'palette.exportSession': 'Export this session',
   'palette.importSession': 'Import a session...',
+  'palette.sortSession': 'Sort the open window...',
 
   'error.notAuthenticated': 'Not signed in',
   'error.noSessionBinding': 'This window is not bound to a session',
@@ -343,6 +347,9 @@ export const vi: Record<MessageKey, MessageValue> = {
   'import.title': 'Nhập phiên',
   'import.done': 'Đã nhập {tabs} tab',
   'import.invalidFile': 'Tệp này không phải bản xuất phiên của Tabulk',
+  'sort.aria': 'Sắp xếp cửa sổ này',
+  'sort.title': 'Sắp xếp cửa sổ này theo thứ tự phiên',
+  'sort.done': 'Đã sắp xếp {tabs} tab vào {groups} nhóm',
 
   'history.title': 'Lịch sử',
   'history.openAria': 'Lịch sử',
@@ -512,6 +519,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   'palette.maintenance': 'Bảo trì',
   'palette.exportSession': 'Xuất phiên này',
   'palette.importSession': 'Nhập một phiên...',
+  'palette.sortSession': 'Sắp xếp cửa sổ đang mở...',
 
   'error.notAuthenticated': 'Chưa đăng nhập',
   'error.noSessionBinding': 'Cửa sổ này chưa gắn với session nào',
