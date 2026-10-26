@@ -428,7 +428,8 @@ Spec: `docs/superpowers/specs/2026-10-20-tab-ordering-design.md`, plan:
 - **LS4** - Per 10-tab chunk: create, wait for commit, group + title, then discard. Chrome replaces the tab id on discard, so grouping must finish first.
 - **LS5** - A commit timeout or a rejected discard is swallowed: the tab stays live and the load never blocks.
 - **LS6** - No e2e pin for the discard: Playwright's bundled Chromium closes the whole browser when `chrome.tabs.discard` runs (reproduced on a background about:blank, a loaded tab and a loading tab). Orchestration is pinned by engine and handler tests; the real discard was measured in Edge 156 (the id changes, url/title survive when it runs after commit) and a full >10-tab load in the user's own Chrome is still to be confirmed on first use.
-- **LS7** - `RESTORE_TABS` (reopening one or a few urls from an Undo toast) keeps its own loop and its ids; it is not part of the bulk path.- **WS1** - Sort the open tabs in place; never close, open or reload a tab. The user chose this over a "reload the session" button.
+- **LS7** - `RESTORE_TABS` (reopening one or a few urls from an Undo toast) keeps its own loop and its ids; it is not part of the bulk path.
+- **WS1** - Sort the open tabs in place; never close, open or reload a tab. The user chose this over a "reload the session" button.
 - **WS2** - Scope is the window bound to the selected session; a dormant session is refused with `session-not-loaded` and is never auto-loaded.
 - **WS3** - Pinned tabs are untouched and form the prefix; the batch move starts at `index = pinned count` (moving an unpinned tab before a pinned one silently does nothing).
 - **WS4** - Tabs are matched to the session by exact URL, by occurrence; extra open copies are strays, missing session tabs are skipped.
