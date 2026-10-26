@@ -439,3 +439,4 @@ Spec: `docs/superpowers/specs/2026-10-20-tab-ordering-design.md`, plan:
 - **WS8** - No backend or contract change; nothing is written back, and the next capture finds matching group titles so `syncMerge` moves nothing.
 - **WS9** - No undo; re-running is a no-op through the reuse path.
 - **WS10** - The manager's own tab is a stray and moves to the end - recorded rather than special-cased.
+- **WS11** - If the unpinned tabs are already in the target order no 	abs.move is issued (re-running is a genuine no-op, and an identity move cannot disturb group membership), while group titles/colours are still reconciled.
