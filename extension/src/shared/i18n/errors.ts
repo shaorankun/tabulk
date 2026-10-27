@@ -31,6 +31,7 @@ const ERROR_KEYS: Record<string, MessageKey | undefined> = {
   'export-too-large': 'error.exportTooLarge',
   'window-gone': 'error.windowGone',
   'sort-failed': 'error.sortFailed',
+  'background-unavailable': 'error.backgroundUnavailable',
   'load-capture-failed': 'error.loadCaptureFailed',
   'no-tabs': 'error.noTabs',
   'unknown message': 'error.unknownMessage',

@@ -24,6 +24,9 @@ export const en = {
   'popup.tabsCount': { one: '{count} tab', other: '{count} tabs' },
   'popup.syncDone': 'Session synced',
   'popup.syncFailed': 'Sync failed',
+  'popup.saveWindowFailed': 'Could not save this window',
+  'popup.restoreFailed': 'Could not restore the tabs',
+  'popup.closeToSaveFailed': 'Could not close and save the tabs',
   'popup.notSynced': 'not synced',
   'popup.notBound': 'Not bound',
   'popup.syncing': 'Syncing…',
@@ -245,7 +248,7 @@ export const en = {
   'palette.sortSession': 'Sort the open window...',
 
   'error.notAuthenticated': 'Not signed in',
-  'error.noSessionBinding': 'This window is not bound to a session',
+  'error.noSessionBinding': 'This window is not bound to a session - load one first.',
   'error.sessionExpired': 'Your session expired, please sign in again',
   'error.queuedOffline': 'Offline — changes are queued and will sync later',
   'error.sessionLoadFailed': 'Could not load the session',
@@ -265,6 +268,11 @@ export const en = {
   'error.loadCaptureFailed': 'Could not save the current session, so nothing was closed.',
   'error.noTabs': 'This window has no tabs to save.',
   'error.unknownMessage': 'Something went wrong',
+  'error.backgroundUnavailable':
+    'The extension background did not answer - reload the page and try again.',
+  'error.renameFailed': 'Could not rename it',
+  'error.createFailed': 'Could not create it',
+  'error.moveFailed': 'Could not move the tab',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -295,6 +303,9 @@ export const vi: Record<MessageKey, MessageValue> = {
   'popup.tabsCount': { one: '{count} tabs', other: '{count} tabs' },
   'popup.syncDone': 'Đã đồng bộ session',
   'popup.syncFailed': 'Sync thất bại',
+  'popup.saveWindowFailed': 'Không lưu được cửa sổ này',
+  'popup.restoreFailed': 'Không khôi phục được các tab',
+  'popup.closeToSaveFailed': 'Không đóng và lưu được các tab',
   'popup.notSynced': 'chưa sync',
   'popup.notBound': 'chưa bind',
   'popup.syncing': 'Syncing…',
@@ -522,7 +533,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   'palette.sortSession': 'Sắp xếp cửa sổ đang mở...',
 
   'error.notAuthenticated': 'Chưa đăng nhập',
-  'error.noSessionBinding': 'Cửa sổ này chưa gắn với session nào',
+  'error.noSessionBinding': 'Cửa sổ này chưa gắn với session nào - hãy tải một session trước.',
   'error.sessionExpired': 'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại',
   'error.queuedOffline': 'Đang offline — thay đổi đã xếp hàng và sẽ đồng bộ sau',
   'error.sessionLoadFailed': 'Không tải được session',
@@ -542,4 +553,9 @@ export const vi: Record<MessageKey, MessageValue> = {
   'error.loadCaptureFailed': 'Không lưu được session hiện tại nên chưa đóng tab nào.',
   'error.noTabs': 'Window này không có tab nào để lưu.',
   'error.unknownMessage': 'Đã xảy ra lỗi',
+  'error.backgroundUnavailable':
+    'Phần nền của extension không phản hồi - hãy tải lại trang và thử lại.',
+  'error.renameFailed': 'Không đổi tên được',
+  'error.createFailed': 'Không tạo được',
+  'error.moveFailed': 'Không chuyển được tab',
 };

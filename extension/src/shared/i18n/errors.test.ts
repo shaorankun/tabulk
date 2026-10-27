@@ -7,7 +7,7 @@ const t = (key: Parameters<typeof translate>[1], params?: Record<string, string 
 describe('errorMessage', () => {
   it.each([
     ['not-authenticated', 'Not signed in'],
-    ['no-session-binding', 'This window is not bound to a session'],
+    ['no-session-binding', 'This window is not bound to a session - load one first.'],
     ['session-expired', 'Your session expired, please sign in again'],
     ['queued-offline', 'Offline — changes are queued and will sync later'],
     ['session-load-failed', 'Could not load the session'],
@@ -15,6 +15,7 @@ describe('errorMessage', () => {
     ['search-failed', 'Search failed'],
     ['split-failed', 'Split failed'],
     ['unknown message', 'Something went wrong'],
+    ['background-unavailable', 'The extension background did not answer - reload the page and try again.'],
   ])('maps %s to a sentence', (code, expected) => {
     expect(errorMessage(code, t)).toBe(expected);
   });
