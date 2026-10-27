@@ -4,6 +4,7 @@ import type { UiToSw } from '../shared/protocol';
 import { toast } from '../shared/toast';
 import { showClientUndoToast } from '../shared/clientUndoToast';
 import { useI18n } from '../shared/i18n/I18nProvider';
+import { reportFailure } from '../shared/failures';
 
 export function QuickActions({
   state,
@@ -38,30 +39,34 @@ export function QuickActions({
     const r = await sendP({ type: 'CAPTURE_NOW' });
     setSyncing(false);
     if (r?.ok) toast(t('popup.syncDone'), 'success');
-    else toast(t('popup.syncFailed'), 'error');
+    else reportFailure(r, 'popup.syncFailed', t);
   };
 
   const handleRestore = async () => {
     const sessionId = binding?.sessionId;
     if (!bound || !sessionId) return;
     const r = await sendP<{ created?: number }>({ type: 'RESTORE', sessionId, mode: 'missing' });
-    if (r?.ok && (r.data?.created ?? 0) > 0) {
-      showClientUndoToast(t('undo.toast.restored'), () => sendP({ type: 'CLIENT_UNDO' }), t);
-    }
+    if (r?.ok) {
+      if ((r.data?.created ?? 0) > 0) {
+        showClientUndoToast(t('undo.toast.restored'), () => sendP({ type: 'CLIENT_UNDO' }), t);
+      }
+    } else reportFailure(r, 'popup.restoreFailed', t);
   };
 
   const handleCloseToSave = async () => {
     if (!bound) return;
     const r = await sendP<{ closed?: number }>({ type: 'CLOSE_TO_SAVE' });
-    if (r?.ok && (r.data?.closed ?? 0) > 0) {
-      showClientUndoToast(t('undo.toast.closedToSave'), () => sendP({ type: 'CLIENT_UNDO' }), t);
-    }
+    if (r?.ok) {
+      if ((r.data?.closed ?? 0) > 0) {
+        showClientUndoToast(t('undo.toast.closedToSave'), () => sendP({ type: 'CLIENT_UNDO' }), t);
+      }
+    } else reportFailure(r, 'popup.closeToSaveFailed', t);
   };
 
   const handleSaveWindow = async () => {
     const r = await sendP<{ sessionId?: string }>({ type: 'SESSION_SAVE_WINDOW' });
     if (r?.ok) onSaveWindow();
-    else toast(t('popup.syncFailed'), 'error');
+    else reportFailure(r, 'popup.saveWindowFailed', t);
   };
 
   return (

@@ -241,3 +241,78 @@ test('settings.theme=dark → html[data-theme="dark"] (the popup shares the them
   await screen.findByTestId('loading', { exact: false });
   await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'));
 });
+test('a LOAD_PREVIEW that never answers says the background is gone, not nothing', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (msg: { type?: string }, cb?: (r: unknown) => void) => {
+      if (msg.type === 'LOAD_PREVIEW') {
+        cb?.(undefined);
+        return true;
+      }
+      cb?.({ ok: true, data: { ...state().data, tokenPresent: true } });
+      return true;
+    },
+  );
+  render(<App />);
+  const select = await screen.findByRole('combobox');
+  fireEvent.change(select, { target: { value: 's1' } });
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(
+      translate('vi', 'error.backgroundUnavailable'),
+    ),
+  );
+});
+
+test('a LOAD_SESSION that never answers says the background is gone', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (msg: { type?: string }, cb?: (r: unknown) => void) => {
+      if (msg.type === 'LOAD_PREVIEW') {
+        cb?.({
+          ok: true,
+          data: { close: 0, open: 0, strays: 0, targetEmpty: true, alreadyLoaded: false },
+        });
+        return true;
+      }
+      if (msg.type === 'LOAD_SESSION') {
+        cb?.(undefined);
+        return true;
+      }
+      cb?.({ ok: true, data: { ...state().data, tokenPresent: true } });
+      return true;
+    },
+  );
+  render(<App />);
+  const select = await screen.findByRole('combobox');
+  fireEvent.change(select, { target: { value: 's1' } });
+  fireEvent.click(await screen.findByRole('button', { name: translate('vi', 'load.confirm') }));
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(
+      translate('vi', 'error.backgroundUnavailable'),
+    ),
+  );
+});
+test('a refused Show window names the cause', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (msg: { type?: string }, cb?: (r: unknown) => void) => {
+      if (msg.type === 'LOAD_PREVIEW') {
+        cb?.({
+          ok: true,
+          data: { close: 0, open: 0, strays: 0, targetEmpty: true, alreadyLoaded: false, loadedInWindowId: 9 },
+        });
+        return true;
+      }
+      if (msg.type === 'FOCUS_WINDOW') {
+        cb?.({ ok: false, error: 'window-gone' });
+        return true;
+      }
+      cb?.({ ok: true, data: { ...state().data, tokenPresent: true } });
+      return true;
+    },
+  );
+  render(<App />);
+  const select = await screen.findByRole('combobox');
+  fireEvent.change(select, { target: { value: 's1' } });
+  fireEvent.click(await screen.findByRole('button', { name: translate('vi', 'load.showWindow') }));
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(translate('vi', 'error.windowGone')),
+  );
+});

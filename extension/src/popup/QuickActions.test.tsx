@@ -82,3 +82,81 @@ test('Save this window sends SESSION_SAVE_WINDOW', async () => {
   );
   await waitFor(() => expect(saved).toBe(1));
 });
+
+test('a refused sync names the cause instead of a bare "Sync failed"', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (_msg: { type: string }, cb?: (r: unknown) => void) => {
+      cb?.({ ok: false, error: 'no-session-binding' });
+      return true;
+    },
+  );
+  render(<QuickActions state={state} bound onSaveWindow={() => undefined} />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'popup.syncNow') }));
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(
+      translate('vi', 'error.noSessionBinding'),
+    ),
+  );
+});
+
+test('a refused restore says why nothing was restored and offers no Undo', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (_msg: { type: string }, cb?: (r: unknown) => void) => {
+      cb?.({ ok: false, error: 'session-not-loaded' });
+      return true;
+    },
+  );
+  render(<QuickActions state={state} bound onSaveWindow={() => undefined} />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'popup.restoreMissing') }));
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(
+      translate('vi', 'error.sessionNotLoaded'),
+    ),
+  );
+  expect(document.querySelector('.toast button')).toBeFalsy();
+});
+
+test('a refused close-to-save says why, not just nothing', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (_msg: { type: string }, cb?: (r: unknown) => void) => {
+      cb?.({ ok: false, error: 'window-gone' });
+      return true;
+    },
+  );
+  render(<QuickActions state={state} bound onSaveWindow={() => undefined} />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'popup.closeToSave') }));
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(translate('vi', 'error.windowGone')),
+  );
+});
+
+test('a refused Save this window shows its own message', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (_msg: { type: string }, cb?: (r: unknown) => void) => {
+      cb?.({ ok: false, error: 'no-tabs' });
+      return true;
+    },
+  );
+  const unbound = { ...state, bindings: [], openUrlsBySession: {} } as any;
+  render(<QuickActions state={unbound} bound={false} onSaveWindow={() => undefined} />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'popup.saveWindow') }));
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(translate('vi', 'error.noTabs')),
+  );
+});
+test('a Save this window failure without a code uses its own sentence', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (_msg: { type: string }, cb?: (r: unknown) => void) => {
+      cb?.({ ok: false });
+      return true;
+    },
+  );
+  const unbound = { ...state, bindings: [], openUrlsBySession: {} } as any;
+  render(<QuickActions state={unbound} bound={false} onSaveWindow={() => undefined} />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'popup.saveWindow') }));
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(
+      translate('vi', 'popup.saveWindowFailed'),
+    ),
+  );
+});

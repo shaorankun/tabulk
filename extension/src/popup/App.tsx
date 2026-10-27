@@ -7,7 +7,7 @@ import { RestoreProgress } from './RestoreProgress';
 import { useTheme } from '../shared/useTheme';
 import { LogoMark } from '../shared/Logo';
 import { useI18n } from '../shared/i18n/I18nProvider';
-import { errorMessage } from '../shared/i18n/errors';
+import { reportCrash, reportFailure } from '../shared/failures';
 import { toast } from '../shared/toast';
 
 function send<T>(msg: UiToSw): Promise<T> {
@@ -59,14 +59,14 @@ export function App() {
     send<{ ok: boolean; data?: LoadPreview; error?: string }>({ type: 'LOAD_PREVIEW', sessionId })
       .then((res) => {
         if (!res.ok || !res.data) {
-          if (res.error) toast(errorMessage(res.error, t), 'error');
+          reportFailure(res, 'error.sessionLoadFailed', t);
           return;
         }
         if (res.data.alreadyLoaded) return;
         setStrays(res.data.targetEmpty ? 'merge' : 'new');
         setPending({ sessionId, preview: res.data });
       })
-      .catch(() => undefined);
+      .catch(() => reportCrash(t));
   };
 
   const confirmLoad = () => {
@@ -77,10 +77,10 @@ export function App() {
       strays,
     })
       .then((res) => {
-        if (!res.ok) toast(errorMessage(res.error ?? 'unknown message', t), 'error');
+        if (!res.ok) reportFailure(res, 'error.sessionLoadFailed', t);
         else setPending(null);
       })
-      .catch(() => toast(t('popup.syncFailed'), 'error'));
+      .catch(() => reportCrash(t));
   };
 
   const saveWindow = () => {
@@ -126,7 +126,9 @@ export function App() {
                   <div className="dialog-actions">
                     <button
                       onClick={() =>
-                        void send({ type: 'FOCUS_WINDOW', windowId: pending.preview.loadedInWindowId! })
+                        void send<{ ok: boolean; error?: string }>({ type: 'FOCUS_WINDOW', windowId: pending.preview.loadedInWindowId! }).then((res) =>
+                          reportFailure(res, 'error.windowGone', t),
+                        )
                       }
                     >
                       {t('load.showWindow')}
