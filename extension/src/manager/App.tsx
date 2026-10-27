@@ -26,6 +26,7 @@ import { toast } from '../shared/toast';
 import { showClientUndoToast } from '../shared/clientUndoToast';
 import { showUndoToast } from './undoToast';
 import { errorMessage } from '../shared/i18n/errors';
+import { reportCrash, reportFailure } from '../shared/failures';
 import { modifierKeyLabel } from '../shared/platform';
 
 export function App() {
@@ -266,8 +267,9 @@ export function App() {
                   void send({ type: 'CAPTURE_NOW' })
                     .then((res) => {
                       if (res?.ok) toast(t('popup.syncDone'), 'success');
-                      else toast(t('popup.syncFailed'), 'error');
+                      else reportFailure(res, 'popup.syncFailed', t);
                     })
+                    .catch(() => reportCrash(t))
                     .finally(() => {
                       setSyncing(false);
                       void refreshState();
@@ -275,16 +277,24 @@ export function App() {
                 },
                 closeToSave: () => {
                   const target = boundSessionId ?? activeId;
-                  if (target) void send({ type: 'CLOSE_TO_SAVE', sessionId: target });
+                  if (target)
+                    void send({ type: 'CLOSE_TO_SAVE', sessionId: target })
+                      .then((res) => reportFailure(res, 'popup.closeToSaveFailed', t))
+                      .catch(() => reportCrash(t));
                 },
                 newSession: () => {
-                  void createSession(t('manager.newSessionName')).then((id) => {
-                    if (id) {
+                  void createSession(t('manager.newSessionName'))
+                    .then((res) => {
+                      const id = res.ok ? (res.data as { id?: string } | undefined)?.id : undefined;
+                      if (!id) {
+                        reportFailure(res, 'error.createFailed', t);
+                        return;
+                      }
                       userPicked.current = true;
                       setActiveId(id);
                       void refreshState();
-                    }
-                  });
+                    })
+                    .catch(() => reportCrash(t));
                 },
                 deleteActiveSession: () => activeId && setDeleteConfirmId(activeId),
                 exportSession: () => {
@@ -296,7 +306,10 @@ export function App() {
                   userPicked.current = true;
                   setActiveId(id);
                 },
-                setTheme: (theme) => void send({ type: 'SET_SETTING', key: 'theme', value: theme }),
+                setTheme: (theme) =>
+                  void send({ type: 'SET_SETTING', key: 'theme', value: theme })
+                    .then((res) => reportFailure(res, 'settings.saveFailed', t))
+                    .catch(() => reportCrash(t)),
                 openSettings: () => setSettingsOpen(true),
                 openHelp: () => setHelpOpen(true),
                 openMaintenance: () => setMaintenanceOpen(true),
@@ -528,9 +541,9 @@ export function App() {
                 void send({ type: 'CAPTURE_NOW' })
                   .then((res) => {
                     if (res?.ok) toast(t('popup.syncDone'), 'success');
-                    else toast(t('popup.syncFailed'), 'error');
+                    else reportFailure(res, 'popup.syncFailed', t);
                   })
-                  .catch(() => toast(t('popup.syncFailed'), 'error'))
+                  .catch(() => reportCrash(t))
                   .finally(() => {
                     setSyncing(false);
                     void refreshState();
@@ -691,7 +704,10 @@ export function App() {
           onCancel={cancelLoad}
           onShowWindow={() => {
             const windowId = loadPreview.preview.loadedInWindowId;
-            if (windowId !== undefined) void send({ type: 'FOCUS_WINDOW', windowId });
+            if (windowId !== undefined)
+              void send({ type: 'FOCUS_WINDOW', windowId })
+                .then((res) => reportFailure(res, 'error.windowGone', t))
+                .catch(() => reportCrash(t));
             cancelLoad();
           }}
         />

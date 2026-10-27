@@ -994,3 +994,101 @@ test('Sort sends SORT_SESSION for the selected session and toasts the counts', a
     await screen.findByText(translate('vi', 'sort.done', { tabs: 7, groups: 2 })),
   ).toBeTruthy();
 });
+const toastText = () => document.querySelector('.toast')?.textContent;
+
+test('a refused sync from the topbar names the cause', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'CAPTURE_NOW') cb?.({ ok: false, error: 'no-session-binding' });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.click(screen.getByRole('button', { name: /sync now/i }));
+  await waitFor(() =>
+    expect(toastText()).toBe(translate('vi', 'error.noSessionBinding')),
+  );
+});
+
+test('the palette sync action shows the cause too', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'CAPTURE_NOW') cb?.({ ok: false, error: 'not-authenticated' });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
+  await waitFor(() => expect(document.querySelector('.palette-input')).not.toBeNull());
+  const input = document.querySelector('.palette-input') as HTMLInputElement;
+  fireEvent.change(input, { target: { value: 'sync' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() =>
+    expect(toastText()).toBe(translate('vi', 'error.notAuthenticated')),
+  );
+});
+
+test('a refused close-to-save from the palette says why instead of nothing', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'CLOSE_TO_SAVE') cb?.({ ok: false, error: 'window-gone' });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
+  await waitFor(() => expect(document.querySelector('.palette-input')).not.toBeNull());
+  const input = document.querySelector('.palette-input') as HTMLInputElement;
+  fireEvent.change(input, { target: { value: 'giu' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(toastText()).toBe(translate('vi', 'error.windowGone')));
+});
+
+test('a refused new session from the palette says why', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'SESSION_CREATE') cb?.({ ok: false });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
+  await waitFor(() => expect(document.querySelector('.palette-input')).not.toBeNull());
+  const input = document.querySelector('.palette-input') as HTMLInputElement;
+  fireEvent.change(input, { target: { value: 'session moi' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(toastText()).toBe(translate('vi', 'error.createFailed')));
+});
+
+test('a refused Show window from the load dialog names the cause', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'LOAD_PREVIEW')
+      cb?.({
+        ok: true,
+        data: { targetName: 'Research', close: 0, open: 0, strays: 0, targetEmpty: true, alreadyLoaded: false, loadedInWindowId: 9 },
+      });
+    else if (msg.type === 'FOCUS_WINDOW') cb?.({ ok: false, error: 'window-gone' });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  const loadBtn = screen.getAllByRole('button', { name: translate('vi', 'session.load') })[0];
+  fireEvent.click(loadBtn);
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: translate('vi', 'load.showWindow'),
+    }),
+  );
+  await waitFor(() => expect(toastText()).toBe(translate('vi', 'error.windowGone')));
+});

@@ -1,6 +1,6 @@
 import type { Settings } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
-import { toast } from '../shared/toast';
+import { reportCrash, reportFailure } from '../shared/failures';
 import { send } from './service';
 
 /**
@@ -16,12 +16,10 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
 
   function dispatch<K extends keyof Settings>(key: K, value: Settings[K]) {
     void send({ type: 'SET_SETTING', key, value })
-      .then((res) => {
-        if (!res.ok) toast(t('settings.saveFailed'), 'error');
-      })
+      .then((res) => reportFailure(res, 'settings.saveFailed', t))
       // A rejected send means the background never answered, so nothing will correct the
       // control by itself. Silence here is what made the dynamic-import bug invisible.
-      .catch(() => toast(t('settings.saveFailed'), 'error'));
+      .catch(() => reportCrash(t));
   }
 
   return (

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { SessionRail } from './SessionRail';
 import { translate } from '../shared/i18n/translate';
 import { chrome } from 'jest-chrome';
@@ -10,6 +10,7 @@ const sessions = [
 
 beforeEach(() => {
   (chrome.runtime.sendMessage as jest.Mock).mockClear();
+  document.body.querySelectorAll('[data-toast-root]').forEach((el) => el.remove());
 });
 
 test('clicking the name → input appears, Enter → SESSION_RENAME {id, name}', () => {
@@ -120,4 +121,51 @@ test('the export action reports the row id and does not select it', () => {
   fireEvent.click(within(row).getByRole('button', { name: translate('vi', 'session.export') }));
   expect(onExport).toHaveBeenCalledWith('s2');
   expect(onSelect).not.toHaveBeenCalled();
+});
+const rail = (extra: Record<string, unknown> = {}) => (
+  <SessionRail
+    sessions={sessions}
+    activeId="s1"
+    liveSessionId={null}
+    dirty={false}
+    onSelect={jest.fn()}
+    onCreated={jest.fn()}
+    onDelete={jest.fn()}
+    onLoad={jest.fn()}
+    onExport={jest.fn()}
+    {...extra}
+  />
+);
+
+const failWith = (error?: string) =>
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (_m: unknown, cb?: (r: unknown) => void) => {
+      cb?.({ ok: false, error });
+      return true;
+    },
+  );
+
+test('a refused rename shows the reason instead of going quiet', async () => {
+  failWith('not-authenticated');
+  render(rail());
+  fireEvent.click(screen.getByText('Dev Task'));
+  const input = screen.getByRole('textbox');
+  fireEvent.change(input, { target: { value: 'Dev New' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(
+      translate('vi', 'error.notAuthenticated'),
+    ),
+  );
+});
+
+test('a refused new session shows its own sentence', async () => {
+  failWith();
+  render(rail());
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'manager.newSession') }));
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(
+      translate('vi', 'error.createFailed'),
+    ),
+  );
 });

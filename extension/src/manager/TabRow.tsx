@@ -3,6 +3,7 @@ import type { BackendGroup, BackendTab } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { errorMessage } from '../shared/i18n/errors';
 import { toast } from '../shared/toast';
+import { reportCrash, reportFailure } from '../shared/failures';
 import { send } from './service';
 import { showUndoToast } from './undoToast';
 import { showClientUndoToast } from '../shared/clientUndoToast';
@@ -59,7 +60,9 @@ export function TabRow({
 
   const moveTo = (target: string) => {
     if (target === groupId) return;
-    void send({ type: 'TAB_MOVE', id: tab.id, groupId: target });
+    void send({ type: 'TAB_MOVE', id: tab.id, groupId: target })
+      .then((res) => reportFailure(res, 'error.moveFailed', t))
+      .catch(() => reportCrash(t));
   };
 
   // "Take me there", not "tell me about it". A closed tab has nothing to switch to, and the
@@ -253,7 +256,9 @@ export function TabRow({
                     t,
                     open
                       ? () => {
-                          void send({ type: 'RESTORE_TABS', urls: [tab.url], sessionId });
+                          void send({ type: 'RESTORE_TABS', urls: [tab.url], sessionId })
+                            .then((r) => reportFailure(r, 'popup.restoreFailed', t))
+                            .catch(() => reportCrash(t));
                         }
                       : undefined,
                   );

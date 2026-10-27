@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { BackendSession } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
+import { reportCrash, reportFailure } from '../shared/failures';
 import { GroupRow } from './GroupRow';
 import { send } from './service';
 
@@ -26,7 +27,9 @@ export function SessionDetail({
   function commit(name: string) {
     setAdding(false);
     if (!name.trim()) return;
-    void send({ type: 'GROUP_CREATE', sessionId: session.id, name: name.trim() });
+    void send({ type: 'GROUP_CREATE', sessionId: session.id, name: name.trim() })
+      .then((res) => reportFailure(res, 'error.createFailed', t))
+      .catch(() => reportCrash(t));
   }
 
   return (

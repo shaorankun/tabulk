@@ -7,6 +7,7 @@ import { TabRow } from './TabRow';
 import { send } from './service';
 import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
 import { toast } from '../shared/toast';
+import { reportCrash, reportFailure } from '../shared/failures';
 import { showUndoToast } from './undoToast';
 import { groupColorIndex, groupSwatchVar } from '../shared/tabGroupColor';
 import { planDomainSort } from '../shared/engine/domain';
@@ -70,13 +71,19 @@ export function GroupRow({
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   }
 
-  function doMove() {
+  async function doMove() {
     if (!target) return;
-    for (const tab of selectedTabs) {
-      void send({ type: 'TAB_MOVE', id: tab.id, groupId: target });
-    }
+    // One toast for the whole batch: a refused move would otherwise stack one per tab, and the
+    // user cannot act on ten identical sentences.
+    const results = await Promise.all(
+      selectedTabs.map((tab) =>
+        send({ type: 'TAB_MOVE', id: tab.id, groupId: target }).catch(() => null),
+      ),
+    );
     setSelected([]);
     setMoving(false);
+    const failed = results.find((res) => !res?.ok);
+    if (failed !== undefined) reportFailure(failed, 'error.moveFailed', t);
   }
 
   function dropWithin(sourceId: string, targetId: string, dropAt?: 'before' | 'after') {
@@ -237,7 +244,11 @@ export function GroupRow({
                   e.stopPropagation();
                   const name = e.currentTarget.value.trim();
                   setEditingName(false);
-                  if (name) void send({ type: 'GROUP_RENAME', id: group.id, name });
+                  if (name) {
+      void send({ type: 'GROUP_RENAME', id: group.id, name })
+        .then((res) => reportFailure(res, 'error.renameFailed', t))
+        .catch(() => reportCrash(t));
+    }
                 }
                 if (e.key === 'Escape') setEditingName(false);
               }}
@@ -296,7 +307,9 @@ export function GroupRow({
             disabled={!live}
             onClick={(e) => {
               e.stopPropagation();
-              void send({ type: 'RESTORE', sessionId, mode: 'missing' });
+              void send({ type: 'RESTORE', sessionId, mode: 'missing' })
+      .then((res) => reportFailure(res, 'popup.restoreFailed', t))
+      .catch(() => reportCrash(t));
             }}
           >
             <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">

@@ -1,6 +1,7 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SettingsPanel } from './SettingsPanel';
 import * as managerService from './service';
+import { translate } from '../shared/i18n/translate';
 
 jest.mock('./service', () => ({ send: jest.fn(() => Promise.resolve({ ok: true })) }));
 
@@ -115,5 +116,19 @@ test('unchecking the suspend toggle dispatches SET_SETTING with suspendBackgroun
       key: 'suspendBackgroundTabs',
       value: false,
     }),
+  );
+});
+test('a refused setting names the cause instead of a generic sentence', async () => {
+  jest
+    .mocked(managerService.send)
+    .mockResolvedValueOnce({ ok: false, error: 'not-authenticated' } as never);
+  render(<SettingsPanel settings={settings} />);
+  fireEvent.change(screen.getByRole('combobox', { name: /theme|giao di\u1EC7n/i }), {
+    target: { value: 'dark' },
+  });
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(
+      translate('vi', 'error.notAuthenticated'),
+    ),
   );
 });

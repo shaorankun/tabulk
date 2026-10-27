@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SessionMeta } from '../shared/protocol';
 import { useI18n } from '../shared/i18n/I18nProvider';
+import { reportCrash, reportFailure } from '../shared/failures';
 import { LogoMark } from '../shared/Logo';
 import { createSession, send } from './service';
 
@@ -34,15 +35,19 @@ export function SessionRail({
 
   async function createNew() {
     setCreating(true);
-    const id = await createSession(t('manager.newSessionName'));
+    const res = await createSession(t('manager.newSessionName')).catch(() => null);
     setCreating(false);
+    const id = res?.ok ? (res.data as { id?: string } | undefined)?.id : undefined;
     if (id) onCreated(id);
+    else reportFailure(res, 'error.createFailed', t);
   }
 
   function commitRename(id: string, name: string) {
     setEditingId(null);
     if (!name.trim()) return;
-    void send({ type: 'SESSION_RENAME', id, name: name.trim() });
+    void send({ type: 'SESSION_RENAME', id, name: name.trim() })
+      .then((res) => reportFailure(res, 'error.renameFailed', t))
+      .catch(() => reportCrash(t));
   }
 
   return (

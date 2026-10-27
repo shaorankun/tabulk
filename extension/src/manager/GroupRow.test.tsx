@@ -596,3 +596,21 @@ test('Sort sends the domain-sorted id list and is hidden for a single-tab group'
     screen.getAllByRole('button', { name: translate('vi', 'group.sortAria') }),
   ).toHaveLength(1);
 });
+test('a refused batch move says why once, not once per tab', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (m: unknown, cb?: (r: unknown) => void) => {
+      cb?.((m as { type?: string }).type === 'TAB_MOVE' ? { ok: false } : { ok: true });
+      return true;
+    },
+  );
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1, g2]} openUrls={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: /move.*to|chuy?n.*group/i }));
+  for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
+  fireEvent.click(screen.getByRole('button', { name: /move \d+ tab/i }));
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(
+      translate('vi', 'error.moveFailed'),
+    ),
+  );
+  expect(document.querySelectorAll('.toast')).toHaveLength(1);
+});

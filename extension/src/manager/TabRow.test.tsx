@@ -12,6 +12,7 @@ const tab = { id: 't1', title: 'MDN', url: 'https://developer.mozilla.org', grou
 
 beforeEach(() => {
   (chrome.runtime.sendMessage as jest.Mock).mockClear();
+  document.body.querySelectorAll('[data-toast-root]').forEach((el) => el.remove());
 });
 
 test('changing the move-to select target dispatches TAB_MOVE {id, groupId}', async () => {
@@ -326,4 +327,37 @@ describe('removing a tab', () => {  beforeEach(() => {
       expect.any(Function),
     );
   });
+});
+
+test('a refused move to another group says why', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (_m: unknown, cb?: (r: unknown) => void) => {
+      cb?.({ ok: false });
+      return true;
+    },
+  );
+  render(<TabRow sessionId="s1" tab={tab} open={false} groupId="g1" groups={groups} />);
+  fireEvent.change(screen.getByLabelText('Move tab to group'), { target: { value: 'g2' } });
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(
+      translate('vi', 'error.moveFailed'),
+    ),
+  );
+});
+test('a refused reopen during undo says why, so the row and the window cannot disagree silently', async () => {
+  (chrome.runtime.sendMessage as jest.Mock).mockImplementation(
+    (m: unknown, cb?: (r: unknown) => void) => {
+      const type = (m as { type?: string }).type;
+      cb?.(type === 'RESTORE_TABS' ? { ok: false } : { ok: true, data: { operationId: 'op1' } });
+      return true;
+    },
+  );
+  render(<TabRow sessionId="s1" tab={tab} open={true} groupId="g1" groups={groups} />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'tab.removeAria') }));
+  fireEvent.click(await screen.findByRole('button', { name: translate('vi', 'history.undo') }));
+  await waitFor(() =>
+    expect(document.querySelector('.toast')?.textContent).toBe(
+      translate('vi', 'popup.restoreFailed'),
+    ),
+  );
 });
