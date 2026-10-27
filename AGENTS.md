@@ -242,11 +242,55 @@ e2e), then this docs commit; ledger `.superpowers/sdd/2026-10-26-window-sort/pro
   `ai-service/` empty. Docker Desktop had to be started (the `fetch failed` symptom) before the
   e2e; the backend container was unchanged and needed no rebuild.
 
+History of the 2026-10-27 error-surface round (an audit + fix, executed inline in three TDD steps,
+RED -> GREEN -> mutation -> commit; decisions ER1-ER3 in `docs/decisions.md`, ledger
+`.superpowers/sdd/2026-10-27-error-surfaces/progress.md`; commits `feat(extension): report the cause
+behind a failed action` / `fix(extension): surface why a popup action failed` /
+`fix(extension): surface why a manager action failed`, then this docs commit):
+- Skills: `systematic-debugging` (the audit: read every `send(...)` call site instead of trusting
+  the toasts), `test-driven-development` (RED -> GREEN -> mutation per step), `ponytail` (one
+  25-line helper instead of a per-component pattern), `verification-before-completion`.
+- **What the audit found.** Two families, both real: (A) actions that failed with a generic
+  sentence because the call site dropped `res.error` (popup Sync now / Save this window / load,
+  manager Sync in the topbar and in the palette, Settings) and (B) actions that failed with no
+  feedback at all (popup Restore and Close-to-save, palette Close-to-save, Show window, group
+  restore, both move-by-dropdown paths, group/session rename, group/session create, and the
+  reopen step of a tab-delete undo).
+- **What shipped** (ER1-ER3): `shared/failures.ts` - `reportFailure(res, fallback, t)` shows the
+  background sentence when the response has a code and the caller's own copy otherwise, and
+  `reportCrash(t)` names a dead service worker (`error.background-unavailable`) instead of
+  silence or raw English prose. `reportFailure` treats a missing response as a crash, so a
+  `null` from `send` is no longer mistaken for a refused action. New catalog keys:
+  `error.backgroundUnavailable`, `error.renameFailed`, `error.createFailed`,
+  `error.moveFailed`, `popup.saveWindowFailed`, `popup.restoreFailed`,
+  `popup.closeToSaveFailed`; `error.noSessionBinding` gained the "load one first" hint (C2).
+  `toast.ts` already had an `info` kind, so the offline queue now toasts as information, not as
+  a failure (ER2). `createSession` returns the whole `SwResponse`; the two callers report through
+  `reportFailure`. The batch group move awaits every `TAB_MOVE` and toasts the first failure once.
+- **Mutations actually run** (each broke the named pin, then restored green): dropping the code
+  branch in `reportFailure` failed 2 helper tests; turning `queued-offline` into `'error'` failed
+  the info pin; removing the `res == null` branch made the helper's own test suite uncompilable
+  (`res.ok` on `undefined`), which is how the branch proves itself; the popup sync/restore/save
+  reversions failed their own tests; removing the group-batch report, the rail rename/create
+  reports, the topbar sync, the palette close, the Show window and the palette new-session reports
+  each failed exactly one test; the undo-reopen report failed "a refused reopen during undo says
+  why".
+- Deliberately not changed: the `start`-style raw-prose catches that already toast something
+  (`errorMessage(e.message)`), the keep/close-to-keep toggles (the control visibly snaps back),
+  and `MaintenancePanel`'s undo (already reports). No backend or ai-service change.
+- Verified (commands run, output read): extension `npx jest` **744/744 (64 suites)**, `npx tsc
+  --noEmit` **0**, `npm run build` **OK**, `npx playwright test` **26/26**; `node
+  scripts/check-english.mjs` **clean (281 files)** + `check-english.test.mjs` all rules pass; `git
+  diff --stat` over `backend/` and `ai-service/` empty. Docker Desktop had stopped and was started
+  again before the e2e (the usual `fetch failed` symptom).
+
 ## Owed / not done yet (priority order)
-(The most recent round of work is the **2026-10-26 window-sort round** - not a roadmap item; its
-History block is the last one in this file. It has no open item: the spec's non-goals (no undo for
-a reorder, no auto-sort, no cross-session sort, no restore of pinned state or the active tab, no
-sorting of a dormant session - WS9/WS2 and the spec's list) are deliberate, not owed. The round
+(The most recent round of work is the **2026-10-27 error-surface round** - an audit and fix, not a
+roadmap item; its History block is the last one in this file. It has no open item: the
+deliberately untouched sites are listed in that block. The round before it was the
+**2026-10-26 window-sort round**, whose History block is the one before it; its non-goals (no undo
+for a reorder, no auto-sort, no cross-session sort, no restore of pinned state or the active tab,
+no sorting of a dormant session - WS9/WS2 and the spec's list) are deliberate, not owed. The round
 before it was the **2026-10-24 load-suspend round**, whose History block is the one before it; its
 non-goals (a fixed 10-tab warm set, RESTORE_TABS out of scope, no background re-suspender) are
 deliberate, not owed. The round before that was the 2026-10-23 session import/export round, whose

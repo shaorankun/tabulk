@@ -440,3 +440,6 @@ Spec: `docs/superpowers/specs/2026-10-20-tab-ordering-design.md`, plan:
 - **WS9** - No undo; re-running is a no-op through the reuse path.
 - **WS10** - The manager's own tab is a stray and moves to the end - recorded rather than special-cased.
 - **WS11** - If the unpinned tabs are already in the target order no 	abs.move is issued (re-running is a genuine no-op, and an identity move cannot disturb group membership), while group titles/colours are still reconciled.
+- **ER1** - Every UI request that can be refused goes through `shared/failures.ts` (`reportFailure(res, fallback, t)`), so the background's code decides the sentence. A response without a code falls back to the caller's own copy; the caller no longer invents a generic sentence or drops `res.error`.
+- **ER2** - `queued-offline` is information, not an error: the offline queue toast uses the `info` kind, because nothing failed and the change will sync later. A missing response (the worker died mid-call) is reported as `background-unavailable` ("reload the page and try again"), which is a different problem from a refused action.
+- **ER3** - Previously silent actions now report: Restore, Close-to-save (popup and palette), Save this window, Show window, group restore, group/session rename, group/session create, and both tab-move paths. A batch move toasts the first failure once, not one per tab.
