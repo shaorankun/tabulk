@@ -2531,3 +2531,84 @@ describe('savings', () => {
     });
   });
 });
+
+describe('savings capture points', () => {
+  const storage = jest.requireMock('../shared/storage');
+  const client = () =>
+    jest.requireMock('../shared/apiClient').apiClientFor('http://localhost:3000') as any;
+
+  beforeEach(async () => {
+    await chrome.storage.local.remove('savingsQueue');
+    client().syncMerge.mockResolvedValue({ added: 1, duplicates: 0, total: 1 });
+    client().getSession.mockResolvedValue({
+      id: 's1', name: 'S1', updatedAt: 0,
+      groups: [{ id: 'g', name: 'G', tabs: [{ id: 't1', url: 'https://a.com', title: 'a' }] }],
+    });
+    storage.getToken.mockReset().mockResolvedValue('tok');
+    storage.getBindings.mockReset().mockResolvedValue([
+      { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+    ]);
+    storage.getBindingForSession.mockReset().mockResolvedValue({
+      windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: [],
+    });
+    (chrome.tabs.remove as jest.Mock).mockReset().mockResolvedValue(undefined);
+    (chrome.tabs.create as jest.Mock).mockReset().mockResolvedValue({ id: 9 });
+  });
+
+  test('CLOSE_TO_SAVE records one close event per closed tab', async () => {
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 10, url: 'https://a.com', discarded: false },
+    ]);
+    const res = await handleMessage({ type: 'CLOSE_TO_SAVE' });
+    expect(res).toEqual({ ok: true, data: { closed: 1 } });
+    expect((await getSavingsQueue()).map((e) => [e.kind, e.url])).toEqual([
+      ['close', 'https://a.com'],
+    ]);
+  });
+
+  test('TAB_CLOSE_DUPES records only the copies it closed, not the keeper', async () => {
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 1, url: 'https://a.com', windowId: 1, active: true, lastAccessed: 20 },
+      { id: 2, url: 'https://a.com', windowId: 1, active: false, lastAccessed: 10 },
+    ]);
+    const res = await handleMessage({ type: 'TAB_CLOSE_DUPES', sessionId: 's1', url: 'https://a.com' });
+    expect(res).toEqual({ ok: true, data: { closed: 1 } });
+    expect((await getSavingsQueue()).map((e) => [e.kind, e.url, e.mb])).toEqual([
+      ['close', 'https://a.com', 90],
+    ]);
+  });
+
+  test('TAB_DELETE records a close for the open copy it closed', async () => {
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 10, url: 'https://a.com' },
+    ]);
+    await handleMessage({ type: 'TAB_DELETE', id: 't1', sessionId: 's1', url: 'https://a.com' });
+    expect((await getSavingsQueue()).map((e) => e.kind)).toEqual(['close']);
+  });
+
+  test('RESTORE_TABS records the reopened urls', async () => {
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+    const res = await handleMessage({
+      type: 'RESTORE_TABS',
+      sessionId: 's1',
+      urls: ['https://a.com'],
+    });
+    expect(res.ok).toBe(true);
+    expect((await getSavingsQueue()).map((e) => [e.kind, e.mb])).toEqual([['reopen', 0]]);
+  });
+
+  test('ACTIVATE_TAB records a reopen only for a discarded tab', async () => {
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 5, url: 'https://a.com', windowId: 1, active: false, discarded: true },
+    ]);
+    await handleMessage({ type: 'ACTIVATE_TAB', sessionId: 's1', url: 'https://a.com' });
+    expect((await getSavingsQueue()).map((e) => e.kind)).toEqual(['reopen']);
+
+    await chrome.storage.local.remove('savingsQueue');
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 5, url: 'https://a.com', windowId: 1, active: false, discarded: false },
+    ]);
+    await handleMessage({ type: 'ACTIVATE_TAB', sessionId: 's1', url: 'https://a.com' });
+    expect(await getSavingsQueue()).toEqual([]);
+  });
+});

@@ -38,7 +38,7 @@ import type {
 } from '../shared/types';
 import { syncBadge } from './badge';
 import { scheduleFlush } from './alarms';
-import { flushSavings } from './savings';
+import { flushSavings, recordReopened, recordSavings } from './savings';
 import {
   getSettings,
   getToken,
@@ -185,16 +185,17 @@ async function closeUrlsInSessionWindow(sessionId: string, urls: string[]): Prom
   if (!binding) return 0;
   const wanted = new Set(urls);
   const open = await chrome.tabs.query({ windowId: binding.windowId }).catch(() => []);
-  const ids = open
-    .filter((t) => typeof t.id === 'number' && t.url && wanted.has(t.url))
-    .map((t) => t.id as number);
-  if (!ids.length) return 0;
+  const closing = open.filter(
+    (t) => typeof t.id === 'number' && t.url && wanted.has(t.url),
+  );
+  if (!closing.length) return 0;
   try {
-    await chrome.tabs.remove(ids);
+    await chrome.tabs.remove(closing.map((t) => t.id as number));
   } catch {
     return 0;
   }
-  return ids.length;
+  await recordSavings('close', closing.map((t) => ({ url: t.url, discarded: t.discarded })));
+  return closing.length;
 }
 
 async function cleanupSession(
@@ -237,9 +238,12 @@ async function cleanupSession(
       b.windowId === binding.windowId ? { ...b, observedUrls: observed } : b,
     ),
   );
+  const byId = new Map(existing.map((t) => [t.id, t.url]));
   for (const id of toDelete) {
     try {
       await client.deleteTab(token, id, 'cleanup');
+      // Only a delete the backend accepted counts as saved memory.
+      await recordSavings('close', [{ url: byId.get(id) }]);
     } catch {
       // skip: cleanup must not fail capture/sync, retry on the next pass
     }
@@ -705,8 +709,10 @@ export async function handleMessage(
         }
 
         if (plan.close.length) {
+          const closing = tabs.filter((t) => t.id != null && plan.close.includes(t.id));
           try {
             await chrome.tabs.remove(plan.close);
+            await recordSavings('close', closing.map((t) => ({ url: t.url, discarded: t.discarded })));
           } catch {
             // best effort: a tab that will not close is captured into the target next time
           }
@@ -752,6 +758,7 @@ export async function handleMessage(
           });
           if (final.status === 'done') await setRestoreCursor(null);
           opened = final.tabCursor;
+          await recordReopened(groups.flatMap((g) => g.urls).map((url) => ({ url })));
         }
 
         const after = await chrome.tabs.query({ windowId }).catch(() => []);
@@ -894,6 +901,7 @@ export async function handleMessage(
             await appendClientAction({
               kind: 'restore', tabIds: createdIds, tabs: createdTabs, sessionId: msg.sessionId,
             });
+            await recordReopened(createdTabs);
           }
           return {
             ok: true,
@@ -932,6 +940,7 @@ export async function handleMessage(
         if (final.status === 'done') await setRestoreCursor(null);
         if (createdIds.length) {
           await appendClientAction({ kind: 'restore', tabIds: createdIds, tabs: createdTabs, sessionId: msg.sessionId });
+          await recordReopened(createdTabs);
         }
         return { ok: true, data: { created: final.tabCursor, status: final.status } };
       }
@@ -971,6 +980,7 @@ export async function handleMessage(
           }
         }
         const closedUrls = new Set(closing.map((t) => t.url as string));
+        await recordSavings('close', closing.map((t) => ({ url: t.url, discarded: t.discarded })));
         await setBindings((await getBindings()).map((b) =>
           b.windowId === windowId
             ? {
@@ -1032,6 +1042,7 @@ export async function handleMessage(
             tabs: created.map((c) => ({ url: c.url, windowId: c.windowId })),
             sessionId: msg.sessionId,
           });
+          await recordReopened(created);
         }
         if (targets.length) await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: { opened: targets.length } };
@@ -1052,6 +1063,7 @@ export async function handleMessage(
         const target = usable.find((t) => t.active) ?? usable[0];
         if (!target) return { ok: false, error: 'tab-not-open' };
         await chrome.tabs.update(target.id!, { active: true });
+        if (target.discarded) await recordReopened([{ url: target.url }]);
         // tabs.update({active}) only changes the active tab *within* its window; it does not
         // raise that window. Without this the tab lights up in a window still behind us.
         await chrome.windows.update(target.windowId, { focused: true });
@@ -1304,6 +1316,7 @@ export async function handleMessage(
             tabs: extras.map((t) => ({ url: t.url, windowId: t.windowId })),
             sessionId: msg.sessionId,
           });
+          await recordSavings('close', extras);
         }
         // Same refresh chain TAB_DELETE uses: the App listener sees sessionTouchedAt and
         // refetches, which reruns the sweep and drops this cluster from the open panel.
