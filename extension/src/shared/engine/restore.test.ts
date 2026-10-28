@@ -335,3 +335,27 @@ test('flat style discards past the first ten and creates no groups', async () =>
   expect(groupCalls).toHaveLength(0);
   expect(discardCalls).toEqual([110, 111]);
 });
+test('reports each discarded tab with its url, after the discard succeeds', async () => {
+  const { adapter } = mkAdapter();
+  const list = urls('x', 12);
+  const suspended: { url: string; tabId: number }[] = [];
+  await executeRestore(adapter, cursorOf(list), {
+    suspend: { enabled: true },
+    onSuspended: (tabs) => suspended.push(...tabs),
+  });
+  expect(suspended).toEqual([
+    { url: list[10], tabId: 110 },
+    { url: list[11], tabId: 111 },
+  ]);
+});
+
+test('does not report a tab whose discard was rejected', async () => {
+  const { adapter } = mkAdapter({ discardThrows: [110] });
+  const list = urls('x', 12);
+  const suspended: { url: string; tabId: number }[] = [];
+  await executeRestore(adapter, cursorOf(list), {
+    suspend: { enabled: true },
+    onSuspended: (tabs) => suspended.push(...tabs),
+  });
+  expect(suspended).toEqual([{ url: list[11], tabId: 111 }]);
+});

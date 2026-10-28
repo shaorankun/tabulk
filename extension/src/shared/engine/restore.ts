@@ -54,6 +54,8 @@ export async function executeRestore(
   opts: {
     shouldCancel?: () => boolean | Promise<boolean>;
     onProgress?: (c: RestoreCursor) => void;
+    /** Called once per discarded batch, with the tabs that really went to sleep. */
+    onSuspended?: (tabs: { url: string; tabId: number }[]) => void;
     suspend?: { enabled: boolean; warmTabs?: number };
   },
 ): Promise<RestoreCursor> {
@@ -72,13 +74,17 @@ export async function executeRestore(
   let currentGroup: number | null = null;
   let pending: { id: number; index: number; ready: boolean }[] = [];
 
-  const discardTab = async (id: number) => {
+  const discardTab = async (id: number): Promise<boolean> => {
     try {
       await adapter.discard(id);
+      return true;
     } catch {
       // A tab that cannot be discarded stays live; the load itself must not fail.
+      return false;
     }
   };
+
+  const flatUrl = (index: number) => allTabs[index].url;
 
   const flushGroup = async (gi: number) => {
     if (flat || pending.length === 0) return;
@@ -89,7 +95,13 @@ export async function executeRestore(
       color: CHROME_GROUP_COLORS[g.colorIndex],
     });
     if (suspending) {
-      for (const p of pending) if (p.ready && p.index >= warmTabs) await discardTab(p.id);
+      const slept: { url: string; tabId: number }[] = [];
+      for (const p of pending) {
+        if (p.ready && p.index >= warmTabs && (await discardTab(p.id))) {
+          slept.push({ url: flatUrl(p.index), tabId: p.id });
+        }
+      }
+      if (slept.length) opts.onSuspended?.(slept);
     }
     pending = [];
   };
@@ -125,7 +137,13 @@ export async function executeRestore(
         }),
       );
       if (flat) {
-        for (const e of created) if (e.ready && e.index >= warmTabs) await discardTab(e.id);
+        const slept: { url: string; tabId: number }[] = [];
+        for (const e of created) {
+          if (e.ready && e.index >= warmTabs && (await discardTab(e.id))) {
+            slept.push({ url: flatUrl(e.index), tabId: e.id });
+          }
+        }
+        if (slept.length) opts.onSuspended?.(slept);
       }
     }
     cursor = { ...cursor, tabCursor: i };

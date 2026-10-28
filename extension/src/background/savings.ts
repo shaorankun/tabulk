@@ -41,7 +41,13 @@ export async function recordSavings(
   try {
     const events = tabs
       .filter((t): t is { url: string; discarded?: boolean } => !!t.url)
-      .map((t) => savingsEvent(kind, t.url, estimateTabMb(t) ?? 0))
+      .map((t) =>
+        savingsEvent(
+          kind,
+          t.url,
+          estimateTabMb(kind === 'suspend' ? { ...t, discarded: true } : t) ?? 0,
+        ),
+      )
       .filter((e): e is SavingsEvent => e !== null);
     await appendSavings(events);
   } catch {

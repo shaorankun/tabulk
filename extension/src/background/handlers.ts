@@ -755,6 +755,7 @@ export async function handleMessage(
             suspend: { enabled: settings.suspendBackgroundTabs },
             shouldCancel: async () => (await getRestoreCursor())?.status === 'cancelled',
             onProgress: (c) => void setRestoreCursor(c),
+            onSuspended: (tabs) => void recordSavings('suspend', tabs),
           });
           if (final.status === 'done') await setRestoreCursor(null);
           opened = final.tabCursor;
@@ -894,6 +895,7 @@ export async function handleMessage(
             onProgress: (c) => {
               void setRestoreCursor(c);
             },
+            onSuspended: (tabs) => void recordSavings('suspend', tabs),
           });
           await setRestoreCursor(final);
           if (final.status === 'done') await setRestoreCursor(null);
@@ -935,6 +937,7 @@ export async function handleMessage(
           onProgress: (c) => {
             void setRestoreCursor(c);
           },
+          onSuspended: (tabs) => void recordSavings('suspend', tabs),
         });
         await setRestoreCursor(final);
         if (final.status === 'done') await setRestoreCursor(null);

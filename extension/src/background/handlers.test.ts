@@ -2269,10 +2269,16 @@ test('RESTORE discards past the warm set when the setting is on', async () => {
   (chrome.tabs as any).discard = jest.fn().mockResolvedValue(undefined);
   try {
     await chrome.storage.sync.set({ settings: { suspendBackgroundTabs: true } });
+    await chrome.storage.local.remove('savingsQueue');
     await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'all' });
     expect((chrome.tabs as any).discard).toHaveBeenCalledTimes(2);
     expect((chrome.tabs as any).discard).toHaveBeenNthCalledWith(1, 110);
     expect((chrome.tabs as any).discard).toHaveBeenNthCalledWith(2, 111);
+    const slept = (await getSavingsQueue()).filter((e) => e.kind === 'suspend');
+    expect(slept.map((e) => [e.url, e.mb])).toEqual([
+      ['https://s10.com', 20],
+      ['https://s11.com', 20],
+    ]);
   } finally {
     await chrome.storage.sync.remove('settings');
     (chrome.tabs as any).get = jest.fn();
