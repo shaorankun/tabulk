@@ -5,8 +5,9 @@ import {
   getBindingForWindow, getBindingForSession, clearAllBindings, getSessionKeep,
   setSessionKeep, seedSessionKeep, getSessionClosedSince, setSessionClosedSince,
   getMaintenanceBySession, setSessionReport, updateBindings,
+  appendSavings, dropSavings, getSavingsQueue, SAVINGS_QUEUE_MAX,
 } from './storage';
-import type { WindowBinding } from './types';
+import type { SavingsEvent, WindowBinding } from './types';
 beforeEach(async () => {
   await chrome.storage.sync.clear();
   await chrome.storage.local.clear();
@@ -155,4 +156,39 @@ test('clientHistory persists in storage.local, never storage.session (P5f-D1)', 
   expect(chrome.storage.local.set).toHaveBeenCalledWith({ clientHistory: history });
   expect(chrome.storage.session.set).not.toHaveBeenCalled();
   expect(await getClientHistory()).toEqual(history);
+});
+
+describe('savings queue', () => {
+  const ev = (id: string, occurredAt = 1): SavingsEvent => ({
+    id,
+    kind: 'close',
+    url: 'https://example.com/',
+    domain: 'example.com',
+    mb: 90,
+    occurredAt,
+  });
+
+  test('appends events in order', async () => {
+    await appendSavings([ev('a'), ev('b')]);
+    expect((await getSavingsQueue()).map((e) => e.id)).toEqual(['a', 'b']);
+  });
+
+  test('caps the queue by dropping the oldest', async () => {
+    const many = Array.from({ length: SAVINGS_QUEUE_MAX + 2 }, (_v, i) => ev(`e${i}`));
+    await appendSavings(many);
+    const queue = await getSavingsQueue();
+    expect(queue).toHaveLength(SAVINGS_QUEUE_MAX);
+    expect(queue[0].id).toBe('e2');
+  });
+
+  test('drop removes exactly the given ids', async () => {
+    await appendSavings([ev('a'), ev('b'), ev('c')]);
+    await dropSavings(['b']);
+    expect((await getSavingsQueue()).map((e) => e.id)).toEqual(['a', 'c']);
+  });
+
+  test('concurrent appends do not lose an event', async () => {
+    await Promise.all([appendSavings([ev('a')]), appendSavings([ev('b')])]);
+    expect((await getSavingsQueue()).map((e) => e.id)).toEqual(['a', 'b']);
+  });
 });

@@ -142,3 +142,39 @@ export interface ClientHistoryListResult {
   /** Entry id -> true when the entry belongs to a session that is not loaded in any window. */
   needsLoad: Record<string, boolean>;
 }
+export type SavingsKind = 'close' | 'suspend' | 'reopen';
+
+/** One queued or stored RAM-savings event. `occurredAt` is epoch ms on the wire queue. */
+export interface SavingsEvent {
+  id: string;
+  kind: SavingsKind;
+  url: string;
+  domain: string;
+  mb: number;
+  occurredAt: number;
+}
+
+export interface SavingsDaily {
+  date: string;
+  savedMb: number;
+  closedMb: number;
+  suspendedMb: number;
+  closed: number;
+  suspended: number;
+  reversed: number;
+}
+
+export interface SavingsDomain {
+  domain: string;
+  savedMb: number;
+  tabs: number;
+}
+
+export interface SavingsSummary {
+  totalMb: number;
+  todayMb: number;
+  last7Mb: number;
+  firstEventAt: string | null;
+  daily: SavingsDaily[];
+  topDomains: SavingsDomain[];
+}

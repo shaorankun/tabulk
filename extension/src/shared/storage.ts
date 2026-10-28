@@ -5,6 +5,7 @@ import {
   WindowBinding,
   RestoreCursor,
   ClientHistory,
+  SavingsEvent,
 } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -187,4 +188,38 @@ export function onSettingsChanged(listener: () => void): () => void {
   };
   chrome.storage.onChanged.addListener(handler);
   return () => chrome.storage.onChanged.removeListener(handler);
+}
+
+export const SAVINGS_QUEUE_MAX = 2000;
+
+let savingsUpdates: Promise<unknown> = Promise.resolve();
+
+export const getSavingsQueue = async (): Promise<SavingsEvent[]> =>
+  ((await chrome.storage.local.get('savingsQueue')).savingsQueue as SavingsEvent[]) ?? [];
+
+function serialSavings<T>(op: () => Promise<T>): Promise<T> {
+  const next = savingsUpdates.then(op);
+  savingsUpdates = next.catch(() => undefined);
+  return next;
+}
+
+export function appendSavings(events: SavingsEvent[]): Promise<void> {
+  if (!events.length) return Promise.resolve();
+  return serialSavings(async () => {
+    const list = await getSavingsQueue();
+    await chrome.storage.local.set({
+      savingsQueue: [...list, ...events].slice(-SAVINGS_QUEUE_MAX),
+    });
+  });
+}
+
+export function dropSavings(ids: string[]): Promise<void> {
+  if (!ids.length) return Promise.resolve();
+  const drop = new Set(ids);
+  return serialSavings(async () => {
+    const list = await getSavingsQueue();
+    await chrome.storage.local.set({
+      savingsQueue: list.filter((e) => !drop.has(e.id)),
+    });
+  });
 }
