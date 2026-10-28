@@ -16,6 +16,7 @@ model User {
   password   String
   sessions   Session[]
   operations OperationLog[]
+  savingsEvents SavingsEvent[]
   createdAt  DateTime       @default(now())
 }
 
@@ -66,4 +67,23 @@ model OperationLog {
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([createdAt])
+}
+
+/// One RAM estimate emitted by the extension. `reopen` rows carry mb 0 and act as markers:
+/// they set `reversed` on the newest unreversed close/suspend for the same url.
+model SavingsEvent {
+  id         String   @id
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       String
+  url        String
+  domain     String
+  mb         Float
+  occurredAt DateTime
+  reversed   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([userId, occurredAt])
+  @@index([userId, domain])
+  @@index([userId, url, reversed])
 }
