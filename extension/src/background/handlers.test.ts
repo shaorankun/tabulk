@@ -2,6 +2,8 @@ import { handleMessage } from './handlers';
 import {
   getClientHistory,
   setClientHistory,
+  appendSavings,
+  getSavingsQueue,
 } from '../shared/storage';
 import type { SplitResult } from '../shared/apiClient';
 
@@ -52,6 +54,10 @@ jest.mock('../shared/apiClient', () => ({
     deleteSession: jest.fn().mockResolvedValue(undefined),
     exportSession: jest.fn().mockResolvedValue({ session: { name: 'Work' }, groups: [] }),
     importSession: jest.fn(),
+    postSavings: jest.fn().mockResolvedValue({ accepted: 1, duplicates: 0, reversed: 0 }),
+    getSavingsSummary: jest.fn().mockResolvedValue({
+      totalMb: 0, todayMb: 0, last7Mb: 0, firstEventAt: null, daily: [], topDomains: [],
+    }),
   }),
 }));
 jest.mock('../shared/storage', () => ({
@@ -2437,6 +2443,91 @@ describe('SORT_SESSION', () => {
     expect(await handleMessage({ type: 'SORT_SESSION', sessionId: 's1' })).toEqual({
       ok: false,
       error: 'sort-failed',
+    });
+  });
+});
+describe('savings', () => {
+  const storage = jest.requireMock('../shared/storage');
+  const savingsEvent = {
+    id: 'e1',
+    kind: 'close' as const,
+    url: 'https://example.com/',
+    domain: 'example.com',
+    mb: 90,
+    occurredAt: 1000,
+  };
+
+  beforeEach(async () => {
+    // `clearAllMocks` leaves a queued mockResolvedValueOnce in place, so a "no token"
+    // test elsewhere in this file can leak a null token or a stale binding into the
+    // flush below. Reset the mocks this describe depends on, once queue included.
+    const { apiClientFor } = jest.requireMock('../shared/apiClient');
+    const client = apiClientFor('http://localhost:3000');
+    Object.values(client).forEach((fn: any) => fn.mockReset?.());
+    client.syncMerge.mockResolvedValue({ added: 3, duplicates: 0, total: 3 });
+    client.getSession.mockResolvedValue({
+      id: 's1', name: 'S1', updatedAt: 0, groups: [{ id: 'g', name: 'G', tabs: [] }],
+    });
+    client.postSavings.mockResolvedValue({ accepted: 1, duplicates: 0, reversed: 0 });
+    client.getSavingsSummary.mockResolvedValue({
+      totalMb: 0, todayMb: 0, last7Mb: 0, firstEventAt: null, daily: [], topDomains: [],
+    });
+    await chrome.storage.local.remove('savingsQueue');
+    storage.getToken.mockReset().mockResolvedValue('tok');
+    storage.getBindings.mockReset().mockResolvedValue([
+      { windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: null },
+    ]);
+    storage.getBindingForSession.mockReset().mockResolvedValue({
+      windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: [],
+    });
+  });
+
+  test('FLUSH_SAVINGS posts the queue and clears it', async () => {
+    await appendSavings([savingsEvent]);
+    const res = await handleMessage({ type: 'FLUSH_SAVINGS' });
+    expect(res).toEqual({ ok: true, data: { sent: 1 } });
+    expect(await getSavingsQueue()).toEqual([]);
+  });
+
+  test('a successful CAPTURE_NOW flushes the queue', async () => {
+    storage.getBindings.mockResolvedValueOnce([
+      { windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: null },
+    ]);
+    await appendSavings([savingsEvent]);
+    const res = await handleMessage({ type: 'CAPTURE_NOW', windowId: 1 });
+    expect(res).toEqual({ ok: true, data: { added: 3, duplicates: 0, total: 3 } });
+    expect(await getSavingsQueue()).toEqual([]);
+  });
+
+  test('GET_SAVINGS forwards the range and the timezone offset', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    const res = await handleMessage({ type: 'GET_SAVINGS', days: 7, tzOffsetMinutes: -420 });
+    expect(client.getSavingsSummary).toHaveBeenCalledWith('tok', 7, -420);
+    expect(res).toEqual({
+      ok: true,
+      data: {
+        totalMb: 0, todayMb: 0, last7Mb: 0, firstEventAt: null, daily: [], topDomains: [],
+      },
+    });
+  });
+
+  test('GET_SAVINGS reports a server failure with the dashboard code', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    (client.getSavingsSummary as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('500'), { kind: 'server' }),
+    );
+    expect(await handleMessage({ type: 'GET_SAVINGS', days: 30, tzOffsetMinutes: 0 })).toEqual({
+      ok: false,
+      error: 'savings-load-failed',
+    });
+  });
+
+  test('GET_SAVINGS without a token asks for a login', async () => {
+    const storage = jest.requireMock('../shared/storage');
+    storage.getToken.mockResolvedValueOnce(null);
+    expect(await handleMessage({ type: 'GET_SAVINGS', days: 30, tzOffsetMinutes: 0 })).toEqual({
+      ok: false,
+      error: 'not-authenticated',
     });
   });
 });

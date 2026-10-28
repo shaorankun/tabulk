@@ -38,6 +38,7 @@ import type {
 } from '../shared/types';
 import { syncBadge } from './badge';
 import { scheduleFlush } from './alarms';
+import { flushSavings } from './savings';
 import {
   getSettings,
   getToken,
@@ -586,6 +587,7 @@ export async function handleMessage(
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         await cleanupSession(token, client, outcome.session, binding);
         await sweepAndStoreReport(client, token, sessionId, settings, windowId);
+        await flushSavings();
         return { ok: true, data: { ...result } };
       }
       case 'LOAD_PREVIEW': {
@@ -819,7 +821,34 @@ export async function handleMessage(
             break;
           }
         }
+        await flushSavings();
         return { ok: true, data: { flushed } };
+      }
+      case 'FLUSH_SAVINGS':
+        return { ok: true, data: { sent: await flushSavings() } };
+      case 'GET_SAVINGS': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const { apiBaseUrl } = await getSettings();
+        try {
+          const data = await apiClientFor(apiBaseUrl).getSavingsSummary(
+            token,
+            msg.days,
+            msg.tzOffsetMinutes,
+          );
+          return { ok: true, data };
+        } catch (e) {
+          const kind = (e as ApiError).kind;
+          return {
+            ok: false,
+            error:
+              kind === 'auth'
+                ? 'session-expired'
+                : kind === 'network'
+                  ? 'queued-offline'
+                  : 'savings-load-failed',
+          };
+        }
       }
       case 'RESTORE': {
         const token = await getToken();

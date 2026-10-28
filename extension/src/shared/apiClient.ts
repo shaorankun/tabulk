@@ -1,4 +1,4 @@
-import { BackendSession, BackendTab, CapturedTab, OperationRecord, SearchHit } from './types';
+import { BackendSession, BackendTab, CapturedTab, OperationRecord, SearchHit, SavingsEvent, SavingsSummary } from './types';
 import type { SessionMeta } from './protocol';
 
 export interface ApiError {
@@ -45,6 +45,15 @@ export interface ApiClient {
     token: string,
     text: string,
   ): Promise<{ id: string; name: string; groupCount: number; tabCount: number }>;
+  postSavings(
+    token: string,
+    events: SavingsEvent[],
+  ): Promise<{ accepted: number; duplicates: number; reversed: number }>;
+  getSavingsSummary(
+    token: string,
+    days: number,
+    tzOffsetMinutes: number,
+  ): Promise<SavingsSummary>;
 }
 
 function err(kind: ApiError['kind'], message?: string): ApiError {
@@ -204,6 +213,22 @@ export function createApiClient(
         method: 'POST',
         headers: authHeaders(token),
       }),
+    postSavings: (token, events) =>
+      req<{ accepted: number; duplicates: number; reversed: number }>('/savings/events', {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({
+          events: events.map((e) => ({
+            ...e,
+            occurredAt: new Date(e.occurredAt).toISOString(),
+          })),
+        }),
+      }),
+    getSavingsSummary: (token, days, tzOffsetMinutes) =>
+      req<SavingsSummary>(
+        `/savings/summary?days=${days}&tzOffsetMinutes=${tzOffsetMinutes}`,
+        { headers: authHeaders(token) },
+      ),
   };
 }
 

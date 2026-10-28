@@ -1,6 +1,7 @@
 import { getSettings } from '../shared/storage';
 import { getBuffer, getBindings } from '../shared/storage';
 import type { UiToSw, SwResponse } from '../shared/protocol';
+import { flushSavings } from './savings';
 
 export function scheduleFlush(sec: number) {
   void chrome.alarms.create('capture-flush', {
@@ -31,4 +32,5 @@ export async function flushIfDirty(dispatch: Dispatch): Promise<void> {
     await dispatch({ type: 'CAPTURE_NOW', windowId: binding.windowId });
   }
   await dispatch({ type: 'SYNC_FLUSH' });
+  void flushSavings();
 }

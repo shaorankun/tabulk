@@ -56,6 +56,9 @@ export type UiToSw =
   // Sorts the open tabs of the session's bound window to the stored order (WS1-WS11). Refused
   // rather than loaded when the session is dormant.
   | { type: 'SORT_SESSION'; sessionId: string }
+  // Savings dashboard: flush the local estimate queue, then read the backend summary.
+  | { type: 'FLUSH_SAVINGS' }
+  | { type: 'GET_SAVINGS'; days: number; tzOffsetMinutes: number }
   // Saves the sender window as a brand-new session and binds it (migration path for a window
   // that has never been loaded). The popup has no sender.tab, so the worker resolves the window
   // with chrome.windows.getCurrent().

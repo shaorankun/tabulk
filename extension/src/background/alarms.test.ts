@@ -1,6 +1,7 @@
 import { flushIfDirty } from './alarms';
 
 const dispatch = jest.fn().mockResolvedValue({ ok: true, data: {} });
+jest.mock('./savings', () => ({ flushSavings: jest.fn().mockResolvedValue(0) }));
 jest.mock('../shared/storage', () => ({
   getSettings: jest.fn(),
   getBuffer: jest.fn(),
@@ -8,6 +9,7 @@ jest.mock('../shared/storage', () => ({
 }));
 
 const { getSettings, getBuffer, getBindings } = jest.requireMock('../shared/storage');
+const { flushSavings } = jest.requireMock('./savings');
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -66,4 +68,11 @@ test('flushIfDirty captures every dirty binding, then flushes', async () => {
     { type: 'CAPTURE_NOW', windowId: 2 },
     { type: 'SYNC_FLUSH' },
   ]);
+});
+
+test('the alarm also flushes the savings queue', async () => {
+  getSettings.mockResolvedValue({ captureMode: 'auto' });
+  getBuffer.mockResolvedValue([]);
+  await flushIfDirty(dispatch);
+  expect(flushSavings).toHaveBeenCalled();
 });
