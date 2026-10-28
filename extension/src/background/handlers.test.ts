@@ -2618,3 +2618,65 @@ describe('savings capture points', () => {
     expect(await getSavingsQueue()).toEqual([]);
   });
 });
+
+describe('savings on undo and redo', () => {
+  const storage = jest.requireMock('../shared/storage');
+
+  beforeEach(async () => {
+    await chrome.storage.local.remove('savingsQueue');
+    storage.getBindingForSession.mockReset().mockResolvedValue({
+      windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: [],
+    });
+    (chrome.tabs.remove as jest.Mock).mockReset().mockResolvedValue(undefined);
+  });
+
+  test('undoing a restore records the tabs it closed', async () => {
+    await setClientHistory({
+      entries: [{
+        id: 'e1', kind: 'restore', tabIds: [7],
+        tabs: [{ url: 'https://a.com', windowId: 1 }], sessionId: 's1', createdAt: 1,
+      }],
+      cursor: 1,
+    });
+    (chrome.tabs.query as jest.Mock)
+      .mockResolvedValueOnce([{ id: 7, url: 'https://a.com', windowId: 1 }])
+      .mockResolvedValueOnce([]);
+    const res = await handleMessage({ type: 'CLIENT_UNDO' });
+    expect(res).toEqual({ ok: true, data: { kind: 'restore' } });
+    expect((await getSavingsQueue()).map((e) => [e.kind, e.url])).toEqual([
+      ['close', 'https://a.com'],
+    ]);
+  });
+
+  test('undoing a close-to-save records the tabs it reopened', async () => {
+    await setClientHistory({
+      entries: [{
+        id: 'e1', kind: 'close-to-save', tabIds: [7],
+        tabs: [{ url: 'https://a.com', windowId: 1 }], sessionId: 's1', createdAt: 1,
+      }],
+      cursor: 1,
+    });
+    (chrome.tabs.query as jest.Mock)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 50, url: 'https://a.com', windowId: 1 }]);
+    (chrome.tabs.create as jest.Mock).mockResolvedValue({ id: 50 });
+    const res = await handleMessage({ type: 'CLIENT_UNDO' });
+    expect(res).toEqual({ ok: true, data: { kind: 'close-to-save' } });
+    expect((await getSavingsQueue()).map((e) => [e.kind, e.mb])).toEqual([['reopen', 0]]);
+  });
+
+  test('a stale-archive step records nothing', async () => {
+    await setClientHistory({
+      entries: [{
+        id: 'e1', kind: 'stale-archive', tabIds: [7],
+        tabs: [{ url: 'https://a.com', windowId: 1 }], sessionId: 's1', createdAt: 1,
+      }],
+      cursor: 1,
+    });
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([
+      { id: 7, url: 'https://a.com', windowId: 1 },
+    ]);
+    await handleMessage({ type: 'CLIENT_UNDO' });
+    expect(await getSavingsQueue()).toEqual([]);
+  });
+});

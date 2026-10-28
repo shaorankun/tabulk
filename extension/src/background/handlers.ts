@@ -1446,14 +1446,13 @@ export async function handleMessage(
         if (!entry) return { ok: false, error: 'undo-failed' };
         const binding = entry.sessionId ? await getBindingForSession(entry.sessionId) : null;
         let resolved = { entry, found: 0 };
+        let before: TabIdentity[] = [];
         try {
           const live = await liveTabsSnapshot();
+          before = binding ? live.filter((t) => t.windowId === binding.windowId) : live;
           // W2: resolve inside the session's own window. A same-url tab in another window
           // belongs to another session, and this action must never touch it.
-          resolved = resolveEntryTabs(
-            entry,
-            binding ? live.filter((t) => t.windowId === binding.windowId) : live,
-          );
+          resolved = resolveEntryTabs(entry, before);
         } catch {
           resolved = { entry, found: 0 };
         }
@@ -1484,6 +1483,22 @@ export async function handleMessage(
           return { ok: false, error: 'undo-failed' };
         }
         await setClientHistory(next);
+        // A step that closed or opened tabs is itself a memory event: derive it from the ids
+        // that appeared and disappeared, so every kind is covered without per-kind rules.
+        if (entry.kind !== 'stale-archive') {
+          try {
+            const afterAll = await liveTabsSnapshot();
+            const after = binding
+              ? afterAll.filter((t) => t.windowId === binding.windowId)
+              : afterAll;
+            const beforeIds = new Set(before.map((t) => t.id));
+            const afterIds = new Set(after.map((t) => t.id));
+            await recordReopened(after.filter((t) => !beforeIds.has(t.id)));
+            await recordSavings('close', before.filter((t) => !afterIds.has(t.id)));
+          } catch {
+            // best effort: a failed snapshot must not fail the undo
+          }
+        }
         // stale-archive only moved Chrome groups; writing sessionTouchedAt would make the
         // manager refetch GET_SESSION, whose sweep would reverse the step we just made.
         if (entry.kind !== 'stale-archive') {
