@@ -443,3 +443,14 @@ Spec: `docs/superpowers/specs/2026-10-20-tab-ordering-design.md`, plan:
 - **ER1** - Every UI request that can be refused goes through `shared/failures.ts` (`reportFailure(res, fallback, t)`), so the background's code decides the sentence. A response without a code falls back to the caller's own copy; the caller no longer invents a generic sentence or drops `res.error`.
 - **ER2** - `queued-offline` is information, not an error: the offline queue toast uses the `info` kind, because nothing failed and the change will sync later. A missing response (the worker died mid-call) is reported as `background-unavailable` ("reload the page and try again"), which is a different problem from a refused action.
 - **ER3** - Previously silent actions now report: Restore, Close-to-save (popup and palette), Save this window, Show window, group restore, group/session rename, group/session create, and both tab-move paths. A batch move toasts the first failure once, not one per tab.
+Savings dashboard round (2026-10-27), decisions R1-R9, spec `docs/superpowers/specs/2026-10-27-ram-savings-dashboard-design.md`:
+
+- **R1** - RAM is estimated per domain in the extension and the amount is stored on the event, so a later change to the estimate table cannot rewrite history.
+- **R2** - Savings are net, not gross: a reopen is a marker event that reverses the newest un-reversed close/suspend for the same url on the backend, so a reopened tab stops counting without the client having to know which event to cancel.
+- **R3** - Events are queued in `storage.local` and flushed in batches after a successful capture/sync and when the dashboard opens; client-generated uuids make the POST idempotent, so a retried batch cannot double count.
+- **R4** - Daily buckets use the browser's `tzOffsetMinutes`, because a user near midnight would otherwise see today's savings in yesterday's bar.
+- **R5** - The dashboard is a view inside the manager, not a modal: a modal would cover the rail and the two things a user compares (tabs and savings) could not be seen together; clicking a rail row returns to the sessions view.
+- **R6** - The chart is hand-written (bars are buttons), because a charting dependency would be larger than the whole view and would fight the existing token/theme system.
+- **R7** - Events are kept 365 days and pruned opportunistically on insert (same pattern as `operationLog`); a scheduled job is not worth a new moving part for a dev-scale table.
+- **R8** - The local queue is capped at 2000 events, oldest dropped, so an offline browser cannot grow `storage.local` without bound.
+- **R9** - Recording is best-effort and happens after the Chrome call succeeded; queue and flush errors are swallowed, so a broken savings pipeline can never fail or alter the action it describes.

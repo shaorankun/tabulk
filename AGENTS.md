@@ -284,10 +284,67 @@ behind a failed action` / `fix(extension): surface why a popup action failed` /
   diff --stat` over `backend/` and `ai-service/` empty. Docker Desktop had stopped and was started
   again before the e2e (the usual `fetch failed` symptom).
 
+History of the 2026-10-27 RAM savings dashboard round (spec + 13-task plan, executed inline per task,
+TDD RED -> GREEN -> mutation -> commit; decisions R1-R9 in `docs/decisions.md`, spec
+`docs/superpowers/specs/2026-10-27-ram-savings-dashboard-design.md`, plan
+`docs/superpowers/plans/2026-10-27-ram-savings-dashboard.md`; ledger
+`.superpowers/sdd/2026-10-27-ram-savings/progress.md`; commits `e593f0d` (spec+plan) then
+`ecc685c`/`eac772d`/`a7f41c6`/`efa95da`/`4ca5b09`/`787cf43` (T1-T6 extension) / `fcd1f9d` (T7-T8
+backend) / `5059b71` (T10-T11 manager) / `65bf295` (T12 e2e), then this docs commit):
+- Skills: `writing-plans` (spec + plan), `executing-plans` + `test-driven-development` (RED ->
+  GREEN -> mutation -> commit per task), `verification-before-completion` (every count below read
+  from output), `chrome-extensions` (the capture/restore hooks and `storage.local` queue),
+  `systematic-debugging` (the ai-service model-cache hang below).
+- **What shipped** (R1-R9): a `SavingsEvent` table (kind `close`/`suspend`/`reopen`, url, domain,
+  `mb`, `occurredAt`, `reversed`, 365-day opportunistic prune) with `POST /savings/events` (batch
+  of at most 500, client uuids for idempotency, reopen reverses the newest un-reversed positive for
+  the same user+url inside one transaction) and `GET /savings/summary?days&tzOffsetMinutes`
+  (zero-filled local-day buckets, net totals, top 5 domains, `firstEventAt`). The extension
+  estimates RAM per domain in the pure `shared/engine/ramEstimate.ts`, queues events in
+  `storage.local` (cap 2000) and flushes after a successful capture/sync and when the dashboard
+  opens. Capture points: close-to-save, cleanup, `TAB_DELETE`/`GROUP_DELETE`, close-dupes, the
+  close and open phases of a load, restore/restore-tabs, a discarded `ACTIVATE_TAB`, and the undo
+  diff; `executeRestore` gained `onSuspended` so a real `tabs.discard` records `suspend`. The
+  manager gained a savings **view** (not a modal): topbar icon with `aria-pressed`, palette
+  `action:savings`, a rail click returns to sessions, and a hand-written bar chart (one focusable
+  button per day, no charting dependency). `ai-service/` untouched this round.
+- **Facts the runs caught**: `jest.clearAllMocks()` does not drain a queued
+  `mockResolvedValueOnce`, so savings handler tests reset the storage/client mocks explicitly
+  (otherwise queue reads leak across tests); `recordSavings('suspend', ...)` has to force
+  `discarded: true` because `onSuspended` carries no flag and would otherwise record the close
+  figure (a pin caught 90 instead of 20); `prisma migrate dev` cannot shadow the hand-authored
+  migration history (P1014), so the migration was handcrafted and applied with `migrate deploy`;
+  and the backend summary e2e has to use a 500 MB value for one domain because earlier tests in
+  the same file write into the same user, so a small value can be pushed out of the top 5.
+- **Mutations actually run** (each restored green): deleting the `TAB_CLOSE_DUPES`
+  `recordSavings` line, `if (false)` on the undo diff, removing the rail `setView('sessions')`,
+  removing the topbar `aria-pressed`, hardcoding a hex on `.savings-bar-closed`, and dropping the
+  `userId` filter from the reversal `findFirst` (cross-user isolation).
+- **The environment bug that looked like a regression**: the first full Playwright run had 27
+  passed / 1 failed - `e2e/search.spec.ts` timed out waiting for results. The backend log showed
+  no `/search` work and the DB no active query; the ai-service container had **no HuggingFace
+  model cache** (668 KB) and was hanging inside `SentenceTransformer` download, while the
+  backend's `/embed` call has no timeout, so `/search` never returned. Fixed by copying the worker
+  container's 88 MB `/root/.cache/huggingface` into the ai-service container (through the host:
+  PowerShell pipes corrupt the binary tar stream, and `docker cp` refuses container-to-container)
+  and restarting it. No code change; backend 28/28 and ai-service were otherwise untouched.
+- **Real bug the round found and fixed**: the extra topbar icon pushed `.topbar .meta` to
+  `right = 407` in a 400px window; a `@media (max-width: 480px)` rule tightens the meta gap, and
+  the pre-fix failing measurement is the mutation proof. Recorded in the stylesheet comment.
+- Verified (commands run, output read): extension `npx jest` **794/794**, `npx tsc --noEmit` **0**,
+  `npm run build` **OK**, `npx playwright test` **28/28**; backend `npx vitest run` **80/80** +
+  `npm run test:e2e` **119/119** + `npx tsc --noEmit` **0** + `npm run lint` 0 warnings;
+  `node scripts/check-english.mjs` **clean (298 files)**. Non-goals: no historical backfill, no
+  measured RSS, no per-event history UI, no export, no savings undo, no push/email, no
+  multi-device merge.
+
 ## Owed / not done yet (priority order)
-(The most recent round of work is the **2026-10-27 error-surface round** - an audit and fix, not a
-roadmap item; its History block is the last one in this file. It has no open item: the
-deliberately untouched sites are listed in that block. The round before it was the
+(The most recent round of work is the **2026-10-27 RAM savings dashboard round**; its History block
+is the last one in this file. Its non-goals (no historical backfill, no measured RSS, no per-event
+history UI, no export, no savings undo, no push/email, no multi-device merge) are deliberate, not
+owed. The round before it was the **2026-10-27 error-surface round** - an audit and fix, not a
+roadmap item; it has no open item: the deliberately untouched sites are listed in that block. The
+round before it was the
 **2026-10-26 window-sort round**, whose History block is the one before it; its non-goals (no undo
 for a reorder, no auto-sort, no cross-session sort, no restore of pinned state or the active tab,
 no sorting of a dormant session - WS9/WS2 and the spec's list) are deliberate, not owed. The round
