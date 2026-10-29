@@ -972,3 +972,10 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   .savings-domain { grid-template-columns: minmax(0, 1fr) auto auto; }
   .savings-domain-bar-wrap { display: none; }
 }
+
+/* The savings button made the meta cluster 7px too wide at 400px (measured: right edge 407 in a
+   400px window). The buttons are fixed-size and the count already clips, so the gap is the only
+   slack left; 8px to 4px over seven items buys more than the 7px needed without hiding anything. */
+@media (max-width: 480px) {
+  .topbar .meta { gap: 4px; }
+}
