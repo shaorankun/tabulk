@@ -83,6 +83,29 @@ export const en = {
   'sort.title': 'Sort this window to the session order',
   'sort.done': 'Sorted {tabs} tabs into {groups} groups',
 
+  'savings.title': 'RAM savings',
+  'savings.estimate': 'RAM SAVINGS · ESTIMATE',
+  'savings.totalLabel': 'Estimated RAM saved',
+  'savings.since': 'since {date}',
+  'savings.today': 'today',
+  'savings.range7': '7 days',
+  'savings.range30': '30 days',
+  'savings.range90': '90 days',
+  'savings.chartAria': 'Estimated RAM saved per day',
+  'savings.barLabel': '{date}: {mb} MB',
+  'savings.legendClosed': 'Closed',
+  'savings.legendSuspended': 'Suspended',
+  'savings.topDomains': 'Top domains',
+  'savings.tabsCount': { one: '1 tab', other: '{count} tabs' },
+  'savings.methodTitle': 'How this is calculated',
+  'savings.methodBody':
+    'Each tab is estimated by the kind of site it holds, using a fixed per-domain table (a video tab is assumed heavier than a docs tab). The figure is an estimate, not a measurement of real memory use, and it is reduced when a closed tab is opened again.',
+  'savings.emptyTitle': 'No savings recorded yet',
+  'savings.emptyBody':
+    'Close or suspend tabs in a loaded window and their estimated memory shows up here.',
+  'savings.emptyAction': 'Back to sessions',
+  'savings.errorRetry': 'Try again',
+
   'history.title': 'History',
   'history.openAria': 'History',
   'history.empty': 'No recent actions',
@@ -246,6 +269,7 @@ export const en = {
   'palette.exportSession': 'Export this session',
   'palette.importSession': 'Import a session...',
   'palette.sortSession': 'Sort the open window...',
+  'palette.savings': 'Open RAM savings',
 
   'error.notAuthenticated': 'Not signed in',
   'error.noSessionBinding': 'This window is not bound to a session - load one first.',
@@ -273,6 +297,7 @@ export const en = {
   'error.renameFailed': 'Could not rename it',
   'error.createFailed': 'Could not create it',
   'error.moveFailed': 'Could not move the tab',
+  'error.savingsLoadFailed': 'Could not load the savings summary',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -361,6 +386,29 @@ export const vi: Record<MessageKey, MessageValue> = {
   'sort.aria': 'Sắp xếp cửa sổ này',
   'sort.title': 'Sắp xếp cửa sổ này theo thứ tự phiên',
   'sort.done': 'Đã sắp xếp {tabs} tab vào {groups} nhóm',
+
+  'savings.title': 'Tiết kiệm RAM',
+  'savings.estimate': 'TIẾT KIỆM RAM · ƯỚC TÍNH',
+  'savings.totalLabel': 'RAM ước tính đã tiết kiệm',
+  'savings.since': 'từ {date}',
+  'savings.today': 'hôm nay',
+  'savings.range7': '7 ngày',
+  'savings.range30': '30 ngày',
+  'savings.range90': '90 ngày',
+  'savings.chartAria': 'RAM ước tính tiết kiệm mỗi ngày',
+  'savings.barLabel': '{date}: {mb} MB',
+  'savings.legendClosed': 'Đã đóng',
+  'savings.legendSuspended': 'Đã tạm ngưng',
+  'savings.topDomains': 'Tên miền hàng đầu',
+  'savings.tabsCount': { one: '1 tab', other: '{count} tab' },
+  'savings.methodTitle': 'Cách tính',
+  'savings.methodBody':
+    'Mỗi tab được ước tính theo loại trang nó chứa, dựa trên bảng cố định theo tên miền (tab video được coi là nặng hơn tab tài liệu). Con số này là ước tính, không phải đo lượng RAM thật, và sẽ giảm đi khi một tab đã đóng được mở lại.',
+  'savings.emptyTitle': 'Chưa ghi nhận tiết kiệm nào',
+  'savings.emptyBody':
+    'Đóng hoặc tạm ngưng tab trong một cửa sổ đã tải để thấy lượng RAM ước tính ở đây.',
+  'savings.emptyAction': 'Về danh sách phiên',
+  'savings.errorRetry': 'Thử lại',
 
   'history.title': 'Lịch sử',
   'history.openAria': 'Lịch sử',
@@ -531,6 +579,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   'palette.exportSession': 'Xuất phiên này',
   'palette.importSession': 'Nhập một phiên...',
   'palette.sortSession': 'Sắp xếp cửa sổ đang mở...',
+  'palette.savings': 'Mở tiết kiệm RAM',
 
   'error.notAuthenticated': 'Chưa đăng nhập',
   'error.noSessionBinding': 'Cửa sổ này chưa gắn với session nào - hãy tải một session trước.',
@@ -558,4 +607,5 @@ export const vi: Record<MessageKey, MessageValue> = {
   'error.renameFailed': 'Không đổi tên được',
   'error.createFailed': 'Không tạo được',
   'error.moveFailed': 'Không chuyển được tab',
+  'error.savingsLoadFailed': 'Không tải được bản tổng hợp tiết kiệm',
 };

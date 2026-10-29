@@ -16,6 +16,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { HelpPanel } from './HelpPanel';
 import { MaintenancePanel } from './MaintenancePanel';
 import { HistoryPanel } from './HistoryPanel';
+import { SavingsDashboard } from './SavingsDashboard';
 import { LoadDialog, type StrayChoice } from './LoadDialog';
 import type { MaintenanceReport } from '../shared/engine/maintenance';
 import { LoadingSkeleton } from './states/LoadingSkeleton';
@@ -39,6 +40,7 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [view, setView] = useState<'sessions' | 'savings'>('sessions');
   const [maintenanceBySession, setMaintenanceBySession] = useState<Record<string, MaintenanceReport>>({});
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
@@ -302,6 +304,7 @@ export function App() {
                 },
                 importSession: () => importRef.current?.click(),
                 sortSession: sortActiveSession,
+                openSavings: () => setView('savings'),
                 switchSession: (id) => {
                   userPicked.current = true;
                   setActiveId(id);
@@ -480,6 +483,7 @@ export function App() {
         onSelect={(id) => {
           userPicked.current = true;
           setActiveId(id);
+          setView('sessions');
           setRailOpen(false);
         }}
         onCreated={(id) => {
@@ -627,6 +631,21 @@ export function App() {
             <button
               type="button"
               className="icon-btn"
+              aria-label={t('savings.title')}
+              title={t('savings.title')}
+              aria-pressed={view === 'savings'}
+              onClick={() => setView((v) => (v === 'savings' ? 'sessions' : 'savings'))}
+            >
+              <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M40 200h176" />
+                <path d="M64 200V120" />
+                <path d="M120 200V72" />
+                <path d="M176 200V144" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
               aria-label={t('manager.settings')}
               title={t('manager.settings')}
               onClick={() => setSettingsOpen((o) => !o)}
@@ -681,7 +700,9 @@ export function App() {
             }}
           />
         )}
-        {sessionLoading && !session ? (
+        {view === 'savings' ? (
+          <SavingsDashboard onLeave={() => setView('sessions')} />
+        ) : sessionLoading && !session ? (
           <LoadingSkeleton />
         ) : session ? (
           <SessionDetail

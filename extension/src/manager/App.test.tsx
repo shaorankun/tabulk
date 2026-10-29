@@ -1092,3 +1092,73 @@ test('a refused Show window from the load dialog names the cause', async () => {
   );
   await waitFor(() => expect(toastText()).toBe(translate('vi', 'error.windowGone')));
 });
+function savingsSummary(days = 30) {
+  return {
+    totalMb: 1536,
+    todayMb: 800,
+    last7Mb: 1536,
+    firstEventAt: '2026-10-01T10:00:00.000Z',
+    daily: Array.from({ length: days }, (_, i) => ({
+      date: `2026-10-${String(i + 1).padStart(2, '0')}`,
+      savedMb: i === days - 1 ? 800 : 0,
+      closedMb: i === days - 1 ? 800 : 0,
+      suspendedMb: 0,
+      closed: i === days - 1 ? 1 : 0,
+      suspended: 0,
+      reversed: 0,
+    })),
+    topDomains: [{ domain: 'youtube.com', savedMb: 800, tabs: 3 }],
+  };
+}
+
+function withSavings(state: unknown) {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: state });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'GET_SAVINGS') cb?.({ ok: true, data: savingsSummary(msg.days) });
+    else cb?.({ ok: true });
+    return true;
+  });
+}
+
+describe('the savings view', () => {
+  test('the topbar button shows the dashboard and toggles back', async () => {
+    withSavings(mockState().data);
+    render(<App />);
+    await screen.findByText('Backend');
+    const button = screen.getByRole('button', { name: translate('vi', 'savings.title') });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(button);
+    expect(await screen.findByText('1.5')).toBeInTheDocument();
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(button);
+    await waitFor(() => expect(document.querySelector('.savings-view')).toBeNull());
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('selecting a session in the rail returns to the sessions view', async () => {
+    withSavings(twoSessionsState());
+    render(<App />);
+    await screen.findByText('Dev Task');
+    fireEvent.click(screen.getByRole('button', { name: translate('vi', 'savings.title') }));
+    expect(await screen.findByText('1.5')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: translate('vi', 'manager.railToggleAria') }));
+    const rail = document.querySelector('.session-rail') as HTMLElement;
+    fireEvent.click(within(rail).getByText('Research').closest('button') as HTMLElement);
+    await waitFor(() => expect(document.querySelector('.savings-view')).toBeNull());
+    expect(screen.getByRole('button', { name: /backend/i, expanded: false })).toBeInTheDocument();
+  });
+
+  test('the palette opens the savings dashboard', async () => {
+    withSavings(mockState().data);
+    render(<App />);
+    await screen.findByText('Backend');
+    fireEvent.keyDown(document, { key: 'p', ctrlKey: true });
+    await waitFor(() => expect(document.querySelector('.palette-input')).not.toBeNull());
+    const input = document.querySelector('.palette-input') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'tiet kiem' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(document.querySelector('.palette-input')).toBeNull());
+    expect(await screen.findByText('1.5')).toBeInTheDocument();
+  });
+});

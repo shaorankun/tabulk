@@ -35,6 +35,7 @@ export interface CommandActions {
   exportSession: () => void;
   importSession: () => void;
   sortSession: () => void;
+  openSavings: () => void;
 }
 
 export interface CommandContext {
@@ -61,6 +62,7 @@ export function buildCommands(ctx: CommandContext, t: TFn): Command[] {
     { id: 'action:export-session', label: t('palette.exportSession'), run: actions.exportSession },
     { id: 'action:import-session', label: t('palette.importSession'), run: actions.importSession },
     { id: 'action:sort-session', label: t('palette.sortSession'), run: actions.sortSession },
+    { id: 'action:savings', label: t('palette.savings'), run: actions.openSavings },
     ...THEMES.map((theme) => ({
       id: `action:theme:${theme.value}` as const,
       label: t(theme.key),

@@ -252,3 +252,16 @@ test('the drop indicator and the drag handle have their rules', () => {
   expect(css).toMatch(/\.tab-row\.drop-before\s*\{[^}]*var\(--accent\)/);
   expect(css).toMatch(/\.tab-row\.drop-after\s*\{[^}]*var\(--accent\)/);
 });
+test('the savings chart colours come from tokens', () => {
+  const closed = all.find((r) => r.selector === '.savings-bar-closed');
+  const suspended = all.find((r) => r.selector === '.savings-bar-suspended');
+  expect(closed?.body).toContain('var(--accent)');
+  expect(suspended?.body).toContain('var(--swatch-blue)');
+  expect(closed?.body).not.toMatch(/#[0-9a-f]{3,8}/i);
+  expect(suspended?.body).not.toMatch(/#[0-9a-f]{3,8}/i);
+});
+
+test('the selected savings range has a visible rule of its own', () => {
+  const pressed = all.find((r) => r.selector.includes('.savings-range[aria-pressed="true"]'));
+  expect(pressed?.body).toMatch(/background|border-color/);
+});

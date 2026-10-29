@@ -26,6 +26,7 @@ const actions = () => ({
   exportSession: jest.fn(),
   importSession: jest.fn(),
   sortSession: jest.fn(),
+  openSavings: jest.fn(),
 });
 
 // `activeSessionId` is null by default so every session in the fixture is listed; the one test that
@@ -155,4 +156,11 @@ test('the palette offers sorting the open window', () => {
   expect(byId(list, 'action:sort-session').label).toBe('palette.sortSession');
   byId(list, 'action:sort-session').run();
   expect(a.sortSession).toHaveBeenCalled();
+});
+test('the savings dashboard is reachable from the palette', () => {
+  const a = actions();
+  const list = buildCommands(ctx({ actions: a }), t);
+  expect(byId(list, 'action:savings').label).toBe('palette.savings');
+  byId(list, 'action:savings').run();
+  expect(a.openSavings).toHaveBeenCalled();
 });
