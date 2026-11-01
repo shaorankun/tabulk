@@ -994,6 +994,23 @@ test('Sort sends SORT_SESSION for the selected session and toasts the counts', a
     await screen.findByText(translate('vi', 'sort.done', { tabs: 7, groups: 2 })),
   ).toBeTruthy();
 });
+
+test('a flat sort toasts the flat wording, not a group count of zero', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'SORT_SESSION')
+      cb?.({ ok: true, data: { moved: 5, grouped: 0, strays: 0, style: 'flat' } });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'sort.aria') }));
+  expect(
+    await screen.findByText(translate('vi', 'sort.doneFlat', { tabs: 5 })),
+  ).toBeTruthy();
+});
 const toastText = () => document.querySelector('.toast')?.textContent;
 
 test('a refused sync from the topbar names the cause', async () => {

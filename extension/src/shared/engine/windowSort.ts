@@ -29,7 +29,12 @@ export interface WindowSortPlan {
   targetIds: number[];
   blocks: SortBlock[];
   strays: number;
+  /** Chrome groups titled `Synced` (case/space insensitive): the backend's synthetic bucket. */
+  syncedGroupIds: number[];
 }
+
+/** The backend files a tab with no Chrome group title into a group named this. */
+export const SYNCED_GROUP_NAME = 'Synced';
 
 /**
  * Turns "what the session stores" plus "what the window has" into the flat order the window must
@@ -88,11 +93,15 @@ export function planWindowSort({
   if (loose.length) strayBlocks.push({ tabIds: loose, group: null });
 
   const blocks = [...sessionBlocks, ...strayBlocks];
+  const syncedGroupIds = groups
+    .filter((g) => g.title.trim().toLowerCase() === SYNCED_GROUP_NAME.toLowerCase())
+    .map((g) => g.id);
   return {
     pinnedCount: pinned.length,
     targetIds: [...pinned.map((t) => t.id), ...blocks.flatMap((b) => b.tabIds)],
     blocks,
     strays: strayBlocks.reduce((n, b) => n + b.tabIds.length, 0),
+    syncedGroupIds,
   };
 }
 /** Everything `applyWindowSort` needs from Chrome; the handler supplies the real calls. */
@@ -100,8 +109,14 @@ export interface WindowSortAdapter {
   queryTabs(windowId: number): Promise<SortTab[]>;
   move(windowId: number, tabIds: number[], index: number): Promise<void>;
   group(windowId: number, tabIds: number[]): Promise<number>;
+  /** Adds tabs to an existing group (no group is created); used to repair a broken membership. */
+  groupInto(groupId: number, tabIds: number[]): Promise<void>;
   updateGroup(groupId: number, opts: { title: string; color: string }): Promise<void>;
+  ungroup(tabIds: number[]): Promise<void>;
 }
+
+/** `native` mirrors the session's groups; `flat` only orders and drops the synthetic Synced one. */
+export type WindowSortStyle = 'native' | 'flat';
 
 export interface WindowSortResult {
   moved: number;
@@ -113,6 +128,7 @@ export async function applyWindowSort(
   adapter: WindowSortAdapter,
   windowId: number,
   plan: WindowSortPlan,
+  style: WindowSortStyle = 'native',
 ): Promise<WindowSortResult> {
   const unpinned = plan.targetIds.slice(plan.pinnedCount);
   const before = await adapter.queryTabs(windowId);
@@ -124,6 +140,32 @@ export async function applyWindowSort(
 
   if (!ordered && unpinned.length) await adapter.move(windowId, plan.targetIds, plan.pinnedCount);
   const after = ordered ? before : await adapter.queryTabs(windowId);
+
+  if (style === 'flat') {
+    // Flat means "one ordered strip": keep whatever real groups the user has, but the
+    // backend's Synced bucket is not a group anyone chose, so its tabs are let loose. A batch
+    // move can silently ungroup tabs (measured on Edge 156), so a real block whose membership
+    // broke is put back into the group its surviving members still hold - never into a new one.
+    const synced = new Set(plan.syncedGroupIds);
+    const groupIdOf = new Map(after.map((t) => [t.id, t.groupId]));
+    for (const block of plan.blocks) {
+      if (!block.group) continue;
+      const live = block.tabIds.filter((id) => groupIdOf.get(id) !== TAB_GROUP_ID_NONE);
+      const candidates = live
+        .map((id) => groupIdOf.get(id) as number)
+        .filter((g) => !synced.has(g) && g !== TAB_GROUP_ID_NONE);
+      if (!candidates.length) continue;
+      const counts = new Map<number, number>();
+      for (const g of candidates) counts.set(g, (counts.get(g) ?? 0) + 1);
+      const [keep] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+      const missing = block.tabIds.filter((id) => groupIdOf.get(id) !== keep);
+      if (missing.length) await adapter.groupInto(keep, missing);
+    }
+    const ids = after.filter((t) => !t.pinned && synced.has(t.groupId)).map((t) => t.id);
+    if (ids.length) await adapter.ungroup(ids);
+    return { moved: unpinned.length, grouped: 0, strays: plan.strays };
+  }
+
   const groupIdOf = new Map(after.map((t) => [t.id, t.groupId]));
 
   let grouped = 0;

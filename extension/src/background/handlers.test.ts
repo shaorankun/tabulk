@@ -2412,7 +2412,7 @@ describe('SORT_SESSION', () => {
       { id: 10, url: 'https://a.com', index: 1 },
     ]);
     const res = await handleMessage({ type: 'SORT_SESSION', sessionId: 's1' });
-    expect(res).toEqual({ ok: true, data: { moved: 2, grouped: 1, strays: 1 } });
+    expect(res).toEqual({ ok: true, data: { moved: 2, grouped: 1, strays: 1, style: 'native' } });
     expect(chrome.tabs.move).toHaveBeenCalledWith([10, 11], { windowId: 1, index: 0 });
     expect((chrome.tabs as any).group).toHaveBeenCalledWith({
       tabIds: [10],
@@ -2430,7 +2430,7 @@ describe('SORT_SESSION', () => {
       { id: 7, title: 'Work', color: 'blue' },
     ]);
     const res = await handleMessage({ type: 'SORT_SESSION', sessionId: 's1' });
-    expect(res).toEqual({ ok: true, data: { moved: 1, grouped: 1, strays: 0 } });
+    expect(res).toEqual({ ok: true, data: { moved: 1, grouped: 1, strays: 0, style: 'native' } });
     expect(chrome.tabs.move).not.toHaveBeenCalled();
     expect((chrome.tabs as any).group).not.toHaveBeenCalled();
     expect((chrome as any).tabGroups.update).toHaveBeenCalledWith(7, {
@@ -2450,6 +2450,33 @@ describe('SORT_SESSION', () => {
       ok: false,
       error: 'sort-failed',
     });
+  });
+
+  test('flat restore style orders the window without grouping and reports the style', async () => {
+    client().getSession.mockResolvedValueOnce({
+      id: 's1',
+      name: 'S',
+      updatedAt: 0,
+      groups: [
+        {
+          id: 'g1',
+          name: 'Synced',
+          tabs: [{ id: 't1', title: 'A', url: 'https://a.com', groupId: 'g1' }],
+        },
+      ],
+    });
+    setWindow([{ id: 10, url: 'https://a.com', index: 0, groupId: 7 }], [
+      { id: 7, title: 'Synced', color: 'grey' },
+    ]);
+    (chrome.tabs as any).ungroup = jest.fn().mockResolvedValue(undefined);
+    (chrome.storage.sync.get as jest.Mock).mockResolvedValueOnce({
+      settings: { restoreStyle: 'flat' },
+    });
+    const res = await handleMessage({ type: 'SORT_SESSION', sessionId: 's1' });
+    expect(res).toEqual({ ok: true, data: { moved: 1, grouped: 0, strays: 0, style: 'flat' } });
+    expect((chrome.tabs as any).group).not.toHaveBeenCalled();
+    expect((chrome as any).tabGroups.update).not.toHaveBeenCalled();
+    expect((chrome.tabs as any).ungroup).toHaveBeenCalledWith([10]);
   });
 });
 describe('savings', () => {
@@ -2680,3 +2707,5 @@ describe('savings on undo and redo', () => {
     expect(await getSavingsQueue()).toEqual([]);
   });
 });
+
+

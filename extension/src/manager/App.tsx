@@ -248,8 +248,18 @@ export function App() {
           toast(errorMessage(res.error, t), 'error');
           return;
         }
-        const data = res.data as { moved: number; grouped: number; strays: number };
-        toast(t('sort.done', { tabs: data.moved, groups: data.grouped }), 'success');
+        const data = res.data as {
+          moved: number;
+          grouped: number;
+          strays: number;
+          style?: 'native' | 'flat';
+        };
+        toast(
+          data.style === 'flat'
+            ? t('sort.doneFlat', { tabs: data.moved })
+            : t('sort.done', { tabs: data.moved, groups: data.grouped }),
+          'success',
+        );
       })
       .catch((e) => toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error'));
   };

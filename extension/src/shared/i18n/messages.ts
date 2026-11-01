@@ -82,6 +82,7 @@ export const en = {
   'sort.aria': 'Sort the open window',
   'sort.title': 'Sort this window to the session order',
   'sort.done': 'Sorted {tabs} tabs into {groups} groups',
+  'sort.doneFlat': 'Sorted {tabs} tabs, flat',
 
   'savings.title': 'RAM savings',
   'savings.estimate': 'RAM SAVINGS · ESTIMATE',
@@ -386,6 +387,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   'sort.aria': 'Sắp xếp cửa sổ này',
   'sort.title': 'Sắp xếp cửa sổ này theo thứ tự phiên',
   'sort.done': 'Đã sắp xếp {tabs} tab vào {groups} nhóm',
+  'sort.doneFlat': 'Đã sắp xếp {tabs} tab (phẳng)',
 
   'savings.title': 'Tiết kiệm RAM',
   'savings.estimate': 'TIẾT KIỆM RAM · ƯỚC TÍNH',

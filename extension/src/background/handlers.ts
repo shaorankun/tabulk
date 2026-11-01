@@ -151,11 +151,17 @@ const windowSortAdapter: WindowSortAdapter = {
   },
   group: async (windowId, tabIds) =>
     chrome.tabs.group({ tabIds, createProperties: { windowId } }),
+  groupInto: async (groupId, tabIds) => {
+    await chrome.tabs.group({ tabIds, groupId });
+  },
   updateGroup: async (groupId, opts) => {
     await chrome.tabGroups.update(groupId, {
       title: opts.title,
       color: opts.color as chrome.tabGroups.ColorEnum,
     });
+  },
+  ungroup: async (tabIds) => {
+    await chrome.tabs.ungroup(tabIds);
   },
 };
 
@@ -1180,10 +1186,9 @@ export async function handleMessage(
             ),
           ]);
           const plan = planWindowSort({ session, tabs, groups });
-          return {
-            ok: true,
-            data: await applyWindowSort(windowSortAdapter, binding.windowId, plan),
-          };
+          const style = settings.restoreStyle;
+          const result = await applyWindowSort(windowSortAdapter, binding.windowId, plan, style);
+          return { ok: true, data: { ...result, style } };
         } catch {
           return { ok: false, error: 'sort-failed' };
         }

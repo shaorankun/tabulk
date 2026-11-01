@@ -161,7 +161,7 @@ test('sorts the open window to the session order without reloading', async () =>
     const res = await sort(popup, sid);
     expect(res).toEqual({
       ok: true,
-      data: { moved: expectedMoved, grouped: expectedGrouped, strays: expectedStrays },
+      data: { moved: expectedMoved, grouped: expectedGrouped, strays: expectedStrays, style: 'native' },
     });
 
     const tabs: { id: number; url: string; pinned: boolean; groupId: number }[] = await popup.evaluate(

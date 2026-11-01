@@ -137,3 +137,16 @@ test('a session whose tabs are not open leaves every open tab a stray', () => {
   expect(plan.blocks).toEqual([{ tabIds: [2], group: null }]);
   expect(plan.strays).toBe(1);
 });
+
+test('records the chrome groups titled Synced, so flat sorting knows what to drop', () => {
+  const plan = planWindowSort({
+    session: session([{ id: 'gA', name: 'Synced', urls: ['https://a.com/1'] }]),
+    tabs: [tab(1, 'https://a.com/1', { groupId: 7 })],
+    groups: [
+      { id: 7, title: 'Synced', color: 'grey' },
+      { id: 8, title: '  synced ', color: 'blue' },
+      { id: 9, title: 'Work', color: 'red' },
+    ] as SortGroup[],
+  });
+  expect(plan.syncedGroupIds).toEqual([7, 8]);
+});

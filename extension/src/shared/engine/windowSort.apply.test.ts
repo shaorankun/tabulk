@@ -19,6 +19,7 @@ const plan = (over: Partial<WindowSortPlan> = {}): WindowSortPlan => ({
   targetIds: [10, 11],
   blocks: [{ tabIds: [10, 11], group: { title: 'Work', color: 'blue' } }],
   strays: 0,
+  syncedGroupIds: [],
   ...over,
 });
 
@@ -39,6 +40,12 @@ function fake(tabs: SortTab[][]) {
     }),
     updateGroup: jest.fn(async () => {
       calls.push('updateGroup');
+    }),
+    groupInto: jest.fn(async () => {
+      calls.push('groupInto');
+    }),
+    ungroup: jest.fn(async () => {
+      calls.push('ungroup');
     }),
   };
   return { adapter, calls };
@@ -110,4 +117,69 @@ test('surfaces a rejected move instead of reporting a sort', async () => {
   const { adapter } = fake([[live(11, { index: 0 }), live(10, { index: 1 })]]);
   (adapter.move as jest.Mock).mockRejectedValue(new Error('move-incomplete'));
   await expect(applyWindowSort(adapter, 1, plan())).rejects.toThrow('move-incomplete');
+});
+
+test('flat sorting orders the tabs but never creates or updates a group', async () => {
+  const { adapter, calls } = fake([
+    [live(11, { index: 0 }), live(10, { index: 1 })],
+    [live(10, { groupId: 5 }), live(11, { groupId: 5 })],
+  ]);
+  const result = await applyWindowSort(adapter, 1, plan(), 'flat');
+  expect(adapter.move).toHaveBeenCalledWith(1, [10, 11], 0);
+  expect(adapter.group).not.toHaveBeenCalled();
+  expect(adapter.updateGroup).not.toHaveBeenCalled();
+  expect(calls).toEqual(['queryTabs', 'move', 'queryTabs']);
+  expect(result).toEqual({ moved: 2, grouped: 0, strays: 0 });
+});
+
+test('flat sorting ungroups the synthetic Synced group and leaves real groups alone', async () => {
+  const { adapter } = fake([
+    [
+      live(10, { groupId: 5 }),
+      live(11, { groupId: 5 }),
+      live(12, { groupId: 8 }),
+      live(13, { groupId: -1 }),
+    ],
+  ]);
+  await applyWindowSort(
+    adapter,
+    1,
+    plan({
+      targetIds: [10, 11, 12, 13],
+      blocks: [
+        { tabIds: [10, 11], group: { title: 'Work', color: 'blue' } },
+        { tabIds: [12], group: { title: 'Synced', color: 'grey' } },
+        { tabIds: [13], group: null },
+      ],
+      syncedGroupIds: [8],
+    }),
+    'flat',
+  );
+  expect(adapter.ungroup).toHaveBeenCalledTimes(1);
+  expect(adapter.ungroup).toHaveBeenCalledWith([12]);
+  expect(adapter.group).not.toHaveBeenCalled();
+});
+
+test('flat sorting calls no ungroup when the window holds no Synced group', async () => {
+  const { adapter } = fake([[live(10, { groupId: 5 }), live(11, { groupId: 5 })]]);
+  await applyWindowSort(adapter, 1, plan(), 'flat');
+  expect(adapter.ungroup).not.toHaveBeenCalled();
+});
+
+test('flat sorting repairs group membership the move broke, without creating a group', async () => {
+  const { adapter } = fake([
+    [live(11, { index: 0 }), live(10, { index: 1 })],
+    [live(10, { groupId: 5 }), live(11, { groupId: -1 })],
+  ]);
+  await applyWindowSort(adapter, 1, plan(), 'flat');
+  expect(adapter.groupInto).toHaveBeenCalledWith(5, [11]);
+  expect(adapter.group).not.toHaveBeenCalled();
+  expect(adapter.updateGroup).not.toHaveBeenCalled();
+});
+
+test('flat sorting creates nothing when none of a block is still in a group', async () => {
+  const { adapter } = fake([[live(10), live(11)]]);
+  await applyWindowSort(adapter, 1, plan(), 'flat');
+  expect(adapter.groupInto).not.toHaveBeenCalled();
+  expect(adapter.group).not.toHaveBeenCalled();
 });
