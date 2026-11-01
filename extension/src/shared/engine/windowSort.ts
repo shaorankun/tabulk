@@ -188,3 +188,8 @@ export async function applyWindowSort(
 
   return { moved: unpinned.length, grouped, strays: plan.strays };
 }
+
+/** Ids of every tab currently inside a Chrome group; empty for an already-flat window. */
+export function planUngroup(tabs: SortTab[]): number[] {
+  return tabs.filter((t) => t.groupId !== TAB_GROUP_ID_NONE).map((t) => t.id);
+}

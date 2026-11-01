@@ -1,4 +1,4 @@
-import { planWindowSort, type SortGroup, type SortTab } from './windowSort';
+import { planUngroup, planWindowSort, type SortGroup, type SortTab } from './windowSort';
 import type { BackendSession } from '../types';
 import { CHROME_GROUP_COLORS, groupColorIndex } from '../tabGroupColor';
 
@@ -149,4 +149,16 @@ test('records the chrome groups titled Synced, so flat sorting knows what to dro
     ] as SortGroup[],
   });
   expect(plan.syncedGroupIds).toEqual([7, 8]);
+});
+
+describe('planUngroup', () => {
+  test('returns every grouped id, pinned tabs included, and nothing for a flat window', () => {
+    const tabs = [
+      tab(1, 'https://a.com', { pinned: true, groupId: 4 }),
+      tab(2, 'https://b.com'),
+      tab(3, 'https://c.com', { groupId: 4 }),
+    ];
+    expect(planUngroup(tabs)).toEqual([1, 3]);
+    expect(planUngroup([tab(2, 'https://b.com')])).toEqual([]);
+  });
 });
