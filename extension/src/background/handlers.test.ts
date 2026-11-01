@@ -2502,6 +2502,48 @@ describe('SORT_SESSION', () => {
     expect(res).toEqual({ ok: false, error: 'session-not-loaded' });
     expect((chrome.tabs as any).ungroup).not.toHaveBeenCalled();
   });
+
+  test('rebuilds the session groups and leaves a stray tab flat', async () => {
+    client().getSession.mockResolvedValueOnce({
+      id: 's1',
+      name: 'S',
+      updatedAt: 0,
+      groups: [
+        {
+          id: 'g1',
+          name: 'Work',
+          tabs: [
+            { id: 't1', title: 'A', url: 'https://a.com', groupId: 'g1' },
+            { id: 't2', title: 'B', url: 'https://b.com', groupId: 'g1' },
+          ],
+        },
+      ],
+    });
+    setWindow(
+      [
+        { id: 10, url: 'https://a.com', index: 0 },
+        { id: 11, url: 'https://stray.com', index: 1 },
+        { id: 12, url: 'https://b.com', index: 2 },
+      ],
+      [],
+    );
+    const res = await handleMessage({ type: 'SET_WINDOW_GROUPING', sessionId: 's1', mode: 'group' });
+    expect(res).toEqual({ ok: true, data: { mode: 'group', moved: 3, grouped: 1, strays: 1 } });
+    expect((chrome.tabs as any).group).toHaveBeenCalledWith({
+      tabIds: [10, 12],
+      createProperties: { windowId: 1 },
+    });
+    expect((chrome as any).tabGroups.update).toHaveBeenCalledWith(7, {
+      title: 'Work',
+      color: expect.any(String),
+    });
+  });
+
+  test('a closed window refuses the grouping', async () => {
+    (chrome.windows as any).get = jest.fn().mockRejectedValue(new Error("no window"));
+    const res = await handleMessage({ type: 'SET_WINDOW_GROUPING', sessionId: 's1', mode: 'group' });
+    expect(res).toEqual({ ok: false, error: 'window-gone' });
+  });
 });
 describe('savings', () => {
   const storage = jest.requireMock('../shared/storage');

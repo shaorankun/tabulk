@@ -1208,7 +1208,15 @@ export async function handleMessage(
             if (ids.length) await windowSortAdapter.ungroup(ids);
             return { ok: true, data: { mode: 'ungroup', ungrouped: ids.length } };
           }
-          return { ok: false, error: 'grouping-failed' };
+          const settings = await getSettings();
+          const client = apiClientFor(settings.apiBaseUrl);
+          const session = await client.getSession(token, msg.sessionId);
+          const groups = await chrome.tabGroups
+            .query({ windowId: binding.windowId })
+            .then((gs) => gs.map((g) => ({ id: g.id, title: g.title ?? '', color: g.color ?? 'grey' })));
+          const plan = planWindowSort({ session, tabs, groups });
+          const result = await applyWindowSort(windowSortAdapter, binding.windowId, plan, 'native');
+          return { ok: true, data: { mode: 'group', ...result } };
         } catch {
           return { ok: false, error: 'grouping-failed' };
         }
