@@ -4,6 +4,7 @@ import { mergeTabs } from '../shared/engine/merge';
 import { planRestore, executeRestore, RestoreAdapter } from '../shared/engine/restore';
 import {
   applyWindowSort,
+  planUngroup,
   planWindowSort,
   type WindowSortAdapter,
 } from '../shared/engine/windowSort';
@@ -1191,6 +1192,25 @@ export async function handleMessage(
           return { ok: true, data: { ...result, style } };
         } catch {
           return { ok: false, error: 'sort-failed' };
+        }
+      }
+      case 'SET_WINDOW_GROUPING': {
+        const token = await getToken();
+        if (!token) return { ok: false, error: 'not-authenticated' };
+        const binding = await getBindingForSession(msg.sessionId);
+        if (!binding?.sessionId) return { ok: false, error: 'session-not-loaded' };
+        const win = await chrome.windows.get(binding.windowId).catch(() => null);
+        if (!win || win.type !== 'normal') return { ok: false, error: 'window-gone' };
+        try {
+          const tabs = await windowSortAdapter.queryTabs(binding.windowId);
+          if (msg.mode === 'ungroup') {
+            const ids = planUngroup(tabs);
+            if (ids.length) await windowSortAdapter.ungroup(ids);
+            return { ok: true, data: { mode: 'ungroup', ungrouped: ids.length } };
+          }
+          return { ok: false, error: 'grouping-failed' };
+        } catch {
+          return { ok: false, error: 'grouping-failed' };
         }
       }
       case 'GROUP_ORDER': {

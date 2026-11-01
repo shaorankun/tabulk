@@ -2478,6 +2478,30 @@ describe('SORT_SESSION', () => {
     expect((chrome as any).tabGroups.update).not.toHaveBeenCalled();
     expect((chrome.tabs as any).ungroup).toHaveBeenCalledWith([10]);
   });
+
+  test('ungroups every grouped tab of the loaded window', async () => {
+    setWindow(
+      [
+        { id: 10, url: 'https://a.com', index: 0, groupId: 3, pinned: true },
+        { id: 11, url: 'https://b.com', index: 1 },
+        { id: 12, url: 'https://c.com', index: 2, groupId: 3 },
+      ],
+      [{ id: 3, title: 'Work', color: 'blue' }],
+    );
+    (chrome.tabs as any).ungroup = jest.fn().mockResolvedValue(undefined);
+    const res = await handleMessage({ type: 'SET_WINDOW_GROUPING', sessionId: 's1', mode: 'ungroup' });
+    expect(res).toEqual({ ok: true, data: { mode: 'ungroup', ungrouped: 2 } });
+    expect((chrome.tabs as any).ungroup).toHaveBeenCalledWith([10, 12]);
+  });
+
+  test('a dormant session refuses to change the window grouping', async () => {
+    const { getBindingForSession } = jest.requireMock('../shared/storage');
+    (getBindingForSession as jest.Mock).mockResolvedValueOnce(undefined);
+    (chrome.tabs as any).ungroup = jest.fn().mockResolvedValue(undefined);
+    const res = await handleMessage({ type: 'SET_WINDOW_GROUPING', sessionId: 's1', mode: 'ungroup' });
+    expect(res).toEqual({ ok: false, error: 'session-not-loaded' });
+    expect((chrome.tabs as any).ungroup).not.toHaveBeenCalled();
+  });
 });
 describe('savings', () => {
   const storage = jest.requireMock('../shared/storage');

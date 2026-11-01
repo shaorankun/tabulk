@@ -56,6 +56,8 @@ export type UiToSw =
   // Sorts the open tabs of the session's bound window to the stored order (WS1-WS11). Refused
   // rather than loaded when the session is dormant.
   | { type: 'SORT_SESSION'; sessionId: string }
+  // Flattens or rebuilds the Chrome groups of the session's bound window; never loads it.
+  | { type: 'SET_WINDOW_GROUPING'; sessionId: string; mode: 'group' | 'ungroup' }
   // Savings dashboard: flush the local estimate queue, then read the backend summary.
   | { type: 'FLUSH_SAVINGS' }
   | { type: 'GET_SAVINGS'; days: number; tzOffsetMinutes: number }
