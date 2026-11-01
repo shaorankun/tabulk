@@ -118,6 +118,23 @@ test('unchecking the suspend toggle dispatches SET_SETTING with suspendBackgroun
     }),
   );
 });
+it('lays each boolean option out as a checkbox beside its own label text', () => {
+  // The two toggles used to render through the same column layout as the selects, so the
+  // checkbox sat under the heading in an empty 200px cell and read as detached from its
+  // option. The row layout is stylesheet work (styles.test.ts), but this pins the DOM shape it
+  // depends on: the input first, the text in its own span.
+  render(<SettingsPanel settings={settings} />);
+  const labels = Array.from(document.querySelectorAll('.settings-panel label.toggle'));
+  expect(labels).toHaveLength(2);
+  for (const label of labels) {
+    const [first, second] = Array.from(label.children);
+    expect(first.tagName).toBe('INPUT');
+    expect((first as HTMLInputElement).type).toBe('checkbox');
+    expect(second.tagName).toBe('SPAN');
+    expect(second.textContent?.trim()).not.toBe('');
+  }
+});
+
 test('a refused setting names the cause instead of a generic sentence', async () => {
   jest
     .mocked(managerService.send)

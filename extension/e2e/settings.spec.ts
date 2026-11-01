@@ -95,6 +95,26 @@ test('a chosen setting sticks, and switching to English repaints the UI (not jus
     const title = manager.locator('.modal .modal-title');
     const selects = manager.locator('.settings-panel select');
 
+    // The two boolean options must read as "tick beside its own text": the panel's other labels
+    // are columns (heading above control), and a checkbox inheriting that column landed in an
+    // empty cell. jsdom cannot lay anything out, so the row alignment is measured here.
+    const toggleRows = await manager.locator('.settings-panel label.toggle').evaluateAll((labels) =>
+      labels.map((label) => {
+        const box = label.querySelector('input')!.getBoundingClientRect();
+        const text = label.querySelector('span')!.getBoundingClientRect();
+        return {
+          centreDy: Math.abs(box.top + box.height / 2 - (text.top + text.height / 2)),
+          gap: text.left - box.right,
+        };
+      }),
+    );
+    expect(toggleRows).toHaveLength(2);
+    for (const row of toggleRows) {
+      expect(row.centreDy, 'the checkbox and its text must sit on one line').toBeLessThanOrEqual(2);
+      expect(row.gap, 'the checkbox must be beside its text').toBeGreaterThanOrEqual(0);
+      expect(row.gap).toBeLessThanOrEqual(24);
+    }
+
     // Pin the select order, so a reorder fails loudly here instead of silently asserting the
     // wrong field. 0 captureMode, 1 restoreStyle, 2 theme, 3 language, 4 stale threshold.
     expect(selects).toHaveCount(5);

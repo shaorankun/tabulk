@@ -105,23 +105,23 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
           <option value={-1}>{t('settings.staleNever')}</option>
         </select>
       </label>
-      <label>
-        {t('settings.autoArchive')}
+      <label className="toggle">
         <input
           type="checkbox"
           aria-label={t('settings.autoArchive')}
           checked={settings.autoArchiveStale}
           onChange={(e) => dispatch('autoArchiveStale', e.target.checked)}
         />
+        <span>{t('settings.autoArchive')}</span>
       </label>
-      <label>
-        {t('settings.suspendTabs')}
+      <label className="toggle">
         <input
           type="checkbox"
           aria-label={t('settings.suspendTabs')}
           checked={settings.suspendBackgroundTabs}
           onChange={(e) => dispatch('suspendBackgroundTabs', e.target.checked)}
         />
+        <span>{t('settings.suspendTabs')}</span>
       </label>
     </form>
   );

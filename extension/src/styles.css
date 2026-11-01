@@ -548,6 +548,11 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 }
 .settings-panel label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 11px; flex: 1 1 200px; }
 .settings-panel select { width: 100%; }
+/* The panel's labels are columns so a heading sits above its select. A checkbox in that same
+   column landed in an empty cell under its heading, so the two boolean options read as if the
+   tick belonged to nothing. They opt out into a row, box first. */
+.settings-panel label.toggle { flex-direction: row; align-items: center; gap: var(--grid); }
+.settings-panel label.toggle input { margin: 0; flex: none; }
 
 /* One column, heading above body: the old auto/1fr grid needed `nowrap` on the dt, which a
    long catalog heading no longer fits (the capture-mode one is the widest). */

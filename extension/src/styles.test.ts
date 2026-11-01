@@ -265,3 +265,12 @@ test('the selected savings range has a visible rule of its own', () => {
   const pressed = all.find((r) => r.selector.includes('.savings-range[aria-pressed="true"]'));
   expect(pressed?.body).toMatch(/background|border-color/);
 });
+
+test('the boolean settings rows put the checkbox beside the text, not under it', () => {
+  // The panel's labels are columns so a heading sits above its select; a checkbox in that same
+  // column floats in an empty cell and reads as belonging to no option. The toggle rows opt out.
+  const toggle = all.find((r) => r.selector === '.settings-panel label.toggle');
+  expect(toggle).toBeDefined();
+  expect(toggle?.body).toMatch(/flex-direction:\s*row/);
+  expect(toggle?.body).toMatch(/align-items:\s*center/);
+});
