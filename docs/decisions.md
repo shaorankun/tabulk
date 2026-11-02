@@ -467,3 +467,8 @@ Window grouping round (2026-11-01), decisions WG1-WG10, spec `docs/superpowers/s
 - **WG8** - The menu is a popover with real menu semantics (`aria-haspopup`, `aria-expanded`, `role="menu"`/`menuitem`, Escape, outside click), not a second modal: it is three actions on the current window and a dialog would overstate them.
 - **WG9** - The palette gains matching `action:ungroup-window` / `action:group-window` commands, because every topbar action is reachable from `Ctrl/Cmd+P`.
 - **WG10** - Flat/grouped is ephemeral window state; nothing is persisted, so a later sort or load owns the layout again.
+
+Binding race round (2026-11-03), decisions BR1-BR2:
+
+- **BR1** - A binding write that can outlive an await must match both `windowId` and `sessionId` and go through `updateBindings` (the serialized chain from W10); a stale snapshot is never written back. `CAPTURE_NOW` held one across its network round trip and overwrote the rebind a concurrent `LOAD_SESSION` had just made, which is what left the popup and manager showing the previous session after a load.
+- **BR2** - When a capture finishes and the window no longer belongs to the captured session, the finishing half (dirty/lastSyncAt, cleanup, sweep) is skipped, not just the binding write: cleanup and the sweep take the outgoing session's observation but act on the new window, so they can delete or archive rows of the session that was just switched away from. The capture's sync result is still returned - the tabs really were saved.

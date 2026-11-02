@@ -387,10 +387,40 @@ RED -> GREEN -> mutation -> commit; decisions WG1-WG10 in `docs/decisions.md`, s
   `npx tsc --noEmit` **0**, `npm run build` **OK**, `npx playwright test` **30/30**;
   `node scripts/check-english.mjs` **clean (298 files)**. `backend/` and `ai-service/` untouched.
 
+History of the 2026-11-03 binding-race round (a bounded inline bugfix, TDD RED -> GREEN ->
+mutation -> commit; decisions BR1-BR2 in `docs/decisions.md`):
+- Bug the user hit: loading a 1-tab session from the popup while a 70-tab session was loaded
+  switched the window but left the popup and the manager showing the 70-tab session, even after
+  reopening both - so the stored binding was wrong, not only the UI refresh.
+- Root cause: `CAPTURE_NOW` snapshots `windowBindings` before its network round trip and then
+  wrote that snapshot back. A periodic auto-capture overlaps the load (closing 60+ tabs makes a
+  capture certain), so `LOAD_SESSION`'s rebind was overwritten by the capture's stale list a few
+  hundred ms later. `cleanupSession` keyed its `observedUrls` write on `windowId` alone, so the
+  same race could stamp the outgoing session's observation onto the new binding, and the capture
+  then ran cleanup and the sweep against the new window (BR2).
+- Fix (BR1/BR2): both writes go through `updateBindings` (the serialized chain from W10) and
+  match `windowId` + `sessionId`; `CAPTURE_NOW` only finishes (dirty/lastSyncAt, cleanup, sweep)
+  when the window still belongs to the captured session, and otherwise returns the capture result
+  without touching the rebind. The capture itself is still saved - only the finishing half is
+  skipped.
+- Pins: 2 handler tests start the capture/cleanup, rebind the window mid-flight, then release it
+  and assert the binding still names the new session and that `getSession` ran once (so cleanup
+  and the sweep did not run against the new window). Both mutation-proved: forcing the guard true
+  fails the call-count pin, and dropping `sessionId` from the cleanup guard fails the
+  `observedUrls` pin.
+- Trap: these tests make the handlers read the store directly, so they restore the mocked
+  `getBindings` implementation and remove `windowBindings` in `afterEach`; without that, the
+  existing CAPTURE_NOW fixtures (which only mock `getBindings`) saw the leftover seeded binding.
+- Verified (commands run, output read): extension `npx jest` **816/816 (68 suites)**, `npx tsc
+  --noEmit` **0**, `npm run build` **OK**, `npx playwright test` **30/30**; `node
+  scripts/check-english.mjs` **clean (298 files)** + self-test all rules pass. `backend/` and
+  `ai-service/` untouched.
+
 ## Owed / not done yet (priority order)
-(The most recent round of work is the **2026-11-01 window-grouping round**; its History block
-is the last one in this file. Its non-goals (no group-title editing, no persisted layout, no sorting
-of a dormant session, no undo for an ungroup) are deliberate, not owed. The round before it was the
+(The most recent round of work is the **2026-11-03 binding-race round**; its History block is the
+last one in this file, and a bugfix owes nothing. The round before it was the **2026-11-01
+window-grouping round**; its non-goals (no group-title editing, no persisted layout, no sorting
+of a dormant session, no undo for an ungroup) are deliberate, not owed. The round before that was the
 **2026-10-30 flat restore-style round**, whose non-goals are covered by the window-sort round's list.
 The round before that was the **2026-10-27 RAM savings dashboard round**; its non-goals (no
 historical backfill, no measured RSS, no per-event
