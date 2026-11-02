@@ -78,6 +78,18 @@ test('the active search-scope button is filled, not merely aria-pressed', () => 
   expect(pressed[0].body).toMatch(/border-color\s*:/);
 });
 
+test('the layout menu floats over the topbar and left-aligns its rows', () => {
+  // jsdom cannot lay out an absolutely positioned popover either, so the sheet is the only guard
+  // that the menu does not push the topbar's meta cluster sideways (the P3/LS regressions were
+  // exactly that) and that each row reads as a list item rather than a centered button.
+  const panel = all.filter((r) => r.selector.includes('.layout-items'));
+  expect(panel.length).toBeGreaterThan(0);
+  expect(panel.some((r) => /position\s*:\s*absolute/.test(r.body))).toBe(true);
+  const rows = all.filter((r) => r.selector.includes('.layout-items button'));
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.some((r) => /text-align\s*:\s*left/.test(r.body))).toBe(true);
+});
+
 /* The group swatch palette: nine tokens standing in for the nine chrome.tabGroups colours.
  *
  * The same trap as the two guards above, one level down. The swatch is a 3px x 24px bar inside

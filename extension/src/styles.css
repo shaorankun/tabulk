@@ -244,6 +244,21 @@ gap: calc(var(--grid) * 2); min-width: 0; }
 }
 .icon-btn:hover { color: var(--ink); background: var(--bg-2); }
 
+/* The window-layout popover. It opens under a 24px icon, so it needs to float above the
+ * detail column rather than push the topbar's meta cluster sideways. */
+.layout-menu { position: relative; }
+.layout-items {
+  position: absolute; top: calc(100% + var(--grid) / 2); right: 0; z-index: 20;
+  display: flex; flex-direction: column; min-width: 168px; padding: calc(var(--grid) / 2);
+  background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-ctl);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+.layout-items button {
+  text-align: left; padding: calc(var(--grid) / 2); border: 0; border-radius: var(--radius-ctl);
+  background: transparent; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer;
+}
+.layout-items button:hover, .layout-items button:focus-visible { background: var(--bg-2); }
+
 button.ghost { background: transparent; border-color: transparent; }
 button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 

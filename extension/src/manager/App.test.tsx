@@ -983,7 +983,8 @@ test('Sort sends SORT_SESSION for the selected session and toasts the counts', a
   });
   render(<App />);
   await screen.findByText('Dev Task');
-  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'sort.aria') }));
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'layout.aria') }));
+  fireEvent.click(screen.getByRole('menuitem', { name: translate('vi', 'layout.sort') }));
   await waitFor(() =>
     expect(gChrome.runtime.sendMessage).toHaveBeenCalledWith(
       { type: 'SORT_SESSION', sessionId: 's1' },
@@ -1006,10 +1007,61 @@ test('a flat sort toasts the flat wording, not a group count of zero', async () 
   });
   render(<App />);
   await screen.findByText('Dev Task');
-  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'sort.aria') }));
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'layout.aria') }));
+  fireEvent.click(screen.getByRole('menuitem', { name: translate('vi', 'layout.sort') }));
   expect(
     await screen.findByText(translate('vi', 'sort.doneFlat', { tabs: 5 })),
   ).toBeTruthy();
+});
+test('the layout menu ungroups and groups the loaded window', async () => {
+  const calls: any[] = [];
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    calls.push(msg);
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else if (msg.type === 'SET_WINDOW_GROUPING')
+      cb?.({
+        ok: true,
+        data:
+          msg.mode === 'ungroup'
+            ? { mode: 'ungroup', ungrouped: 3 }
+            : { mode: 'group', moved: 3, grouped: 2, strays: 0 },
+      });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByText('Dev Task');
+  const trigger = screen.getByRole('button', { name: translate('vi', 'layout.aria') });
+
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('menuitem', { name: translate('vi', 'layout.ungroup') }));
+  await screen.findByText(translate('vi', 'group.ungrouped', { tabs: 3 }));
+  expect(calls.some((m) => m.type === 'SET_WINDOW_GROUPING' && m.mode === 'ungroup')).toBe(true);
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('menuitem', { name: translate('vi', 'layout.group') }));
+  await screen.findByText(translate('vi', 'group.grouped', { tabs: 3, groups: 2 }));
+  expect(calls.some((m) => m.type === 'SET_WINDOW_GROUPING' && m.mode === 'group')).toBe(true);
+});
+
+test('the layout menu closes on Escape without dispatching anything', async () => {
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'layout.aria') }));
+  expect(screen.getByRole('menu')).toBeTruthy();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
+test('the layout menu closes on an outside click', async () => {
+  render(<App />);
+  await screen.findByText('Dev Task');
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'layout.aria') }));
+  expect(screen.getByRole('menu')).toBeTruthy();
+  fireEvent.mouseDown(document.body);
+  expect(screen.queryByRole('menu')).toBeNull();
 });
 const toastText = () => document.querySelector('.toast')?.textContent;
 

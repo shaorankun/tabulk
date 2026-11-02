@@ -53,6 +53,8 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  const layoutRef = useRef<HTMLDivElement>(null);
   // Set once the user picks a session by hand, so the auto-select below stops overriding them.
   const userPicked = useRef(false);
   // A reveal armed by a dormant search hit (W17): it runs only after the load succeeds.
@@ -239,6 +241,21 @@ export function App() {
     }
   };
 
+  useEffect(() => {
+    if (!layoutOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!layoutRef.current?.contains(e.target as Node)) setLayoutOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLayoutOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [layoutOpen]);
   const sortActiveSession = () => {
     const target = boundSessionId ?? activeId;
     if (!target) return;
@@ -262,6 +279,26 @@ export function App() {
         );
       })
       .catch((e) => toast(errorMessage(e instanceof Error ? e.message : String(e), t), 'error'));
+  };
+
+  const setGrouping = (mode: 'group' | 'ungroup') => {
+    const target = boundSessionId ?? activeId;
+    if (!target) return;
+    void send({ type: 'SET_WINDOW_GROUPING', sessionId: target, mode })
+      .then((res) => {
+        if (!res.ok) {
+          reportFailure(res, 'error.groupingFailed', t);
+          return;
+        }
+        const data = res.data as { ungrouped?: number; moved?: number; grouped?: number };
+        toast(
+          mode === 'ungroup'
+            ? t('group.ungrouped', { tabs: data.ungrouped ?? 0 })
+            : t('group.grouped', { tabs: data.moved ?? 0, groups: data.grouped ?? 0 }),
+          'success',
+        );
+      })
+      .catch(() => reportCrash(t));
   };
 
   const paletteCommands = useMemo<Command[]>(
@@ -579,21 +616,38 @@ export function App() {
                 <path d="M40 208h176" />
               </svg>
             </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={t('sort.aria')}
-              title={t('sort.title')}
-              onClick={sortActiveSession}
-            >
-              <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M40 64h120" />
-                <path d="M40 128h88" />
-                <path d="M40 192h56" />
-                <path d="M200 96v112" />
-                <path d="M176 184l24 24 24-24" />
-              </svg>
-            </button>
+            <div className="layout-menu" ref={layoutRef}>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={t('layout.aria')}
+                title={t('layout.aria')}
+                aria-haspopup="menu"
+                aria-expanded={layoutOpen}
+                onClick={() => setLayoutOpen((v) => !v)}
+              >
+                <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M40 64h120" />
+                  <path d="M40 128h88" />
+                  <path d="M40 192h56" />
+                  <path d="M200 96v112" />
+                  <path d="M176 184l24 24 24-24" />
+                </svg>
+              </button>
+              {layoutOpen && (
+                <div className="layout-items" role="menu" aria-label={t('layout.aria')}>
+                  <button type="button" role="menuitem" onClick={() => { setLayoutOpen(false); sortActiveSession(); }}>
+                    {t('layout.sort')}
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => { setLayoutOpen(false); setGrouping('ungroup'); }}>
+                    {t('layout.ungroup')}
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => { setLayoutOpen(false); setGrouping('group'); }}>
+                    {t('layout.group')}
+                  </button>
+                </div>
+              )}
+            </div>
             <input
               ref={importRef}
               className="import-input"
