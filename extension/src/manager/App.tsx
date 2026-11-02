@@ -351,6 +351,8 @@ export function App() {
                 },
                 importSession: () => importRef.current?.click(),
                 sortSession: sortActiveSession,
+                ungroupWindow: () => setGrouping('ungroup'),
+                groupWindow: () => setGrouping('group'),
                 openSavings: () => setView('savings'),
                 switchSession: (id) => {
                   userPicked.current = true;

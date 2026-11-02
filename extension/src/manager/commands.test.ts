@@ -26,6 +26,8 @@ const actions = () => ({
   exportSession: jest.fn(),
   importSession: jest.fn(),
   sortSession: jest.fn(),
+  ungroupWindow: jest.fn(),
+  groupWindow: jest.fn(),
   openSavings: jest.fn(),
 });
 
@@ -42,6 +44,16 @@ const ctx = (over: Partial<CommandContext> = {}): CommandContext => ({
 });
 
 const byId = (list: ReturnType<typeof buildCommands>, id: string) => list.find((c) => c.id === id)!;
+test('the palette offers ungrouping and grouping the open window', () => {
+  const a = { ...actions(), ungroupWindow: jest.fn(), groupWindow: jest.fn() };
+  const list = buildCommands(ctx({ actions: a }), t);
+  expect(byId(list, 'action:ungroup-window').label).toBe('palette.ungroupWindow');
+  byId(list, 'action:ungroup-window').run();
+  byId(list, 'action:group-window').run();
+  expect(a.ungroupWindow).toHaveBeenCalledTimes(1);
+  expect(a.groupWindow).toHaveBeenCalledTimes(1);
+});
+
 
 test('every session is a command, and the live one is marked', () => {
   const calls: Array<[MessageKey, Params | undefined]> = [];
