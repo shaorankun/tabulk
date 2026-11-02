@@ -240,11 +240,15 @@ async function cleanupSession(
   await setSessionClosedSince(sessionId, closedSinceNext);
   // A legacy binding starts with no observedUrls: this first pass observes the window and
   // deletes nothing, because every observed url is open (W5/W14).
-  await setBindings(
-    (await getBindings()).map((b) =>
-      b.windowId === binding.windowId ? { ...b, observedUrls: observed } : b,
-    ),
-  );
+  await updateBindings((list) => {
+    const idx = list.findIndex(
+      (b) => b.windowId === binding.windowId && b.sessionId === sessionId,
+    );
+    if (idx === -1) return list;
+    const next = [...list];
+    next[idx] = { ...next[idx], observedUrls: observed };
+    return next;
+  });
   const byId = new Map(existing.map((t) => [t.id, t.url]));
   for (const id of toDelete) {
     try {
@@ -589,15 +593,24 @@ export async function handleMessage(
         }
         if (outcome.error) return { ok: false, error: outcome.error };
         const result = outcome.result!;
-        await setBindings(
-          bindings.map((b) =>
-            b.windowId === windowId ? { ...b, dirty: false, lastSyncAt: Date.now() } : b,
-          ),
-        );
-        await syncBadge();
-        await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
-        await cleanupSession(token, client, outcome.session, binding);
-        await sweepAndStoreReport(client, token, sessionId, settings, windowId);
+        // A load can rebind this window while the capture is in flight. The capture is still
+        // valid (it saved the outgoing session), but writing the snapshot's binding back would
+        // undo the load, and cleanup would then act on the wrong session's window.
+        if ((await getBindings()).find((b) => b.windowId === windowId)?.sessionId === sessionId) {
+          await updateBindings((list) => {
+            const idx = list.findIndex(
+              (b) => b.windowId === windowId && b.sessionId === sessionId,
+            );
+            if (idx === -1) return list;
+            const next = [...list];
+            next[idx] = { ...next[idx], dirty: false, lastSyncAt: Date.now() };
+            return next;
+          });
+          await syncBadge();
+          await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
+          await cleanupSession(token, client, outcome.session, binding);
+          await sweepAndStoreReport(client, token, sessionId, settings, windowId);
+        }
         await flushSavings();
         return { ok: true, data: { ...result } };
       }

@@ -90,6 +90,84 @@ test('CAPTURE_NOW: capture → mergeTabs → apiClient.syncMerge (deletes nothin
   expect(res).toEqual({ ok: true, data: { added: 3, duplicates: 0, total: 3 } });
 });
 
+describe('a binding write that races a load', () => {
+  const storageMocks = () => jest.requireMock('../shared/storage') as any;
+  let original: () => Promise<unknown>;
+
+  beforeEach(() => {
+    original = storageMocks().getBindings.getMockImplementation();
+    storageMocks().getBindings.mockImplementation(async () =>
+      ((await chrome.storage.local.get('windowBindings')).windowBindings as unknown[]) ?? []);
+  });
+
+  afterEach(async () => {
+    storageMocks().getBindings.mockImplementation(original);
+    // The handlers now read the store directly too, so no seeded binding may outlive these tests.
+    await chrome.storage.local.remove('windowBindings');
+  });
+
+  test('a capture that outlives a load never puts the old binding back', async () => {
+    await storageMocks().setBindings([
+      { windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: null, observedUrls: [] },
+    ]);
+
+    const m = (await import('../shared/apiClient')).apiClientFor;
+    const client = m('http://localhost:3000');
+    let release: (() => void) | undefined;
+    (client.getSession as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ id: 's1', name: 'S1', updatedAt: 0, groups: [{ id: 'g', name: 'G', tabs: [] }] });
+        }),
+    );
+
+    const capture = handleMessage({ type: 'CAPTURE_NOW' }, 1);
+    while (!release) await new Promise((r) => setTimeout(r, 1));
+
+    // The popup's LOAD_SESSION rebinds this window while the capture is still in flight.
+    await storageMocks().setBindings([
+      { windowId: 1, sessionId: 's2', dirty: false, lastSyncAt: null, observedUrls: [] },
+    ]);
+    release();
+    await capture;
+
+    const stored = (await chrome.storage.local.get('windowBindings')).windowBindings as any[];
+    expect(stored).toHaveLength(1);
+    expect(stored[0].sessionId).toBe('s2');
+    // Only the capture's own read: cleanup and the sweep must not run against the new window.
+    expect(client.getSession).toHaveBeenCalledTimes(1);
+  });
+
+  test('cleanup for the outgoing session never stamps its observation onto the rebind', async () => {
+    await storageMocks().setBindings([
+      { windowId: 1, sessionId: 's2', dirty: false, lastSyncAt: null, observedUrls: [] },
+    ]);
+    // The binding read before the load still names s1 with an empty observation.
+    storageMocks().getBindingForSession.mockResolvedValueOnce({
+      windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: [],
+    });
+
+    const m = (await import('../shared/apiClient')).apiClientFor;
+    const client = m('http://localhost:3000');
+    let release: (() => void) | undefined;
+    (client.getSession as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ id: 's1', name: 'S1', updatedAt: 0, groups: [{ id: 'g', name: 'G', tabs: [] }] });
+        }),
+    );
+
+    const get = handleMessage({ type: 'GET_SESSION', sessionId: 's1' } as any);
+    while (!release) await new Promise((r) => setTimeout(r, 1));
+    release();
+    await get;
+
+    const stored = (await chrome.storage.local.get('windowBindings')).windowBindings as any[];
+    expect(stored[0].sessionId).toBe('s2');
+    expect(stored[0].observedUrls).toEqual([]);
+  });
+});
+
 test('GET_STATE loads the real sessions from apiClient.getSessions when a token is present', async () => {
   const m = (await import('../shared/apiClient')).apiClientFor;
   const client = m('http://localhost:3000');
