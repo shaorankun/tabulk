@@ -454,3 +454,16 @@ Savings dashboard round (2026-10-27), decisions R1-R9, spec `docs/superpowers/sp
 - **R7** - Events are kept 365 days and pruned opportunistically on insert (same pattern as `operationLog`); a scheduled job is not worth a new moving part for a dev-scale table.
 - **R8** - The local queue is capped at 2000 events, oldest dropped, so an offline browser cannot grow `storage.local` without bound.
 - **R9** - Recording is best-effort and happens after the Chrome call succeeded; queue and flush errors are swallowed, so a broken savings pipeline can never fail or alter the action it describes.
+
+Window grouping round (2026-11-01), decisions WG1-WG10, spec `docs/superpowers/specs/2026-11-01-window-grouping-design.md`:
+
+- **WG1** - One message `SET_WINDOW_GROUPING { sessionId, mode }` covers both directions; a second message type would duplicate the guards for no benefit.
+- **WG2** - It acts on every tab of the bound window, strays included. Ungroup empties the groups rather than deleting them, because `chrome.tabGroups` has no delete API: Chrome destroys a group when its last tab leaves, so nothing is left behind to pile up.
+- **WG3** - The menu's Sort is the existing `SORT_SESSION`, still driven by `Settings > Restore style`; grouping must not fork a second sort.
+- **WG4** - Group re-runs `planWindowSort` + `applyWindowSort` in `native` style, so session names, colours and order come back and strays stay flat (WG2).
+- **WG5** - Ungroup is a pure `planUngroup(tabs)` plus one `chrome.tabs.ungroup(ids)`; it moves, closes and reloads nothing.
+- **WG6** - Guards are `not-authenticated`, `session-not-loaded` (a dormant session is never auto-loaded), `window-gone` and `grouping-failed`; zero groups is a success with count 0, not an error.
+- **WG7** - The per-group domain-sort button stays; it answers a different question (sort inside one group) and the new menu must not remove it.
+- **WG8** - The menu is a popover with real menu semantics (`aria-haspopup`, `aria-expanded`, `role="menu"`/`menuitem`, Escape, outside click), not a second modal: it is three actions on the current window and a dialog would overstate them.
+- **WG9** - The palette gains matching `action:ungroup-window` / `action:group-window` commands, because every topbar action is reachable from `Ctrl/Cmd+P`.
+- **WG10** - Flat/grouped is ephemeral window state; nothing is persisted, so a later sort or load owns the layout again.

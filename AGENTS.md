@@ -338,9 +338,62 @@ backend) / `5059b71` (T10-T11 manager) / `65bf295` (T12 e2e), then this docs com
   measured RSS, no per-event history UI, no export, no savings undo, no push/email, no
   multi-device merge.
 
+History of the 2026-10-30 flat restore-style round (bounded inline work, TDD RED -> GREEN ->
+mutation -> commit; commits `6ce5d69` then `462e15d`):
+- `SORT_SESSION` now reads `settings.restoreStyle`: `native` keeps the 2026-10-26 behaviour, `flat`
+  sorts by URL **and** moves every tab out of its Chrome group, ungrouping only the `Synced` bucket
+  that the backend invents for ungrouped captures (`sync.service.ts` `resolveGroup(t.groupTitle ||
+  'Synced')`) while repairing a broken real-group membership without ever creating a group. The
+  manager toast gained a flat branch (`sort.doneFlat`).
+- Pinned by engine tests, `SORT_SESSION` handler tests, an App toast test and a real-browser case in
+  `e2e/order.spec.ts` (order kept, only `Work` left, `Synced` gone, `Work` still 2 tabs).
+  Mutations: dropping the ungroup left `"Synced"` present; dropping the membership repair left
+  `Work` with one tab.
+- Verified: extension `npx jest` **804/804**, `npx tsc --noEmit` **0**, `npm run build` **OK**,
+  `npx playwright test` **29/29**; `node scripts/check-english.mjs` clean. `backend/` and
+  `ai-service/` untouched.
+
+History of the 2026-11-01 window-grouping round (spec + 6-task plan, executed inline per task, TDD
+RED -> GREEN -> mutation -> commit; decisions WG1-WG10 in `docs/decisions.md`, spec
+`docs/superpowers/specs/2026-11-01-window-grouping-design.md`, plan
+`docs/superpowers/plans/2026-11-01-window-grouping.md`; ledger
+`.superpowers/sdd/2026-11-01-window-grouping/progress.md`; commits `54836fe` (spec) /
+`bcac12b` (plan) / `1cafd19` (T1) / `122b1b5` (T2) / `f1cc5b6` (T3) / `1c77681` (T4) /
+`048c7d3` (T5) / `4b45d57` (T6), then the docs commit):
+- Skills: `writing-plans` (spec + plan), `executing-plans` + `test-driven-development` (RED ->
+  GREEN -> mutation -> commit per task), `verification-before-completion` (every count below read
+  from output), `chrome-extensions` (no `tabGroups.delete` exists; emptying a group is the only way
+  to remove it).
+- **What shipped** (WG1-WG10): one message `SET_WINDOW_GROUPING { sessionId, mode: 'group' |
+  'ungroup' }` acting on **every tab of the bound window** (strays included). `ungroup` is the pure
+  `planUngroup(tabs)` + one `chrome.tabs.ungroup(ids)` and returns `{ ungrouped }` - it moves,
+  closes and reloads nothing, and Chrome drops the emptied groups itself. `group` re-runs the
+  already-proven sort path in `native` style (`planWindowSort` + `applyWindowSort`), so session
+  names, colours and order come back and strays stay flat; it returns `{ moved, grouped, strays }`.
+  Guards are `not-authenticated` / `session-not-loaded` (a dormant session is never auto-loaded) /
+  `window-gone` / `grouping-failed`; zero groups is a success with count 0. The manager's single
+  sort icon became a popover menu (**Sort · Ungroup · Group**; `aria-haspopup="menu"`,
+  `aria-expanded`, `role="menu"`/`menuitem`, closes on Escape, outside click or a choice), and the
+  palette gained `action:ungroup-window` / `action:group-window` beside `action:sort-session`. The
+  per-group domain-sort button is unchanged (WG7). Flat/grouped is ephemeral window state - nothing
+  is persisted (WG10).
+- Deliberately not done: no group-title editing, no persistence of the layout, no sorting of a
+  dormant session, no undo for an ungroup (Group puts the session groups back).
+- Traps hit: the repo's `jest` cache can serve a stale compiled module, so a mutation can look
+  green - `--no-cache` is required when proving a handler pin (a removed `ungroup` call passed
+  without it and failed with it). `e2e/order.spec.ts` has mixed CRLF/LF, so a scripted append must
+  normalise line endings first.
+- Verified (commands run, output read): extension `npx jest` **814/814 (68 suites)**,
+  `npx tsc --noEmit` **0**, `npm run build` **OK**, `npx playwright test` **30/30**;
+  `node scripts/check-english.mjs` **clean (298 files)**. `backend/` and `ai-service/` untouched.
+
 ## Owed / not done yet (priority order)
-(The most recent round of work is the **2026-10-27 RAM savings dashboard round**; its History block
-is the last one in this file. Its non-goals (no historical backfill, no measured RSS, no per-event
+(The most recent round of work is the **2026-11-01 window-grouping round**; its History block
+is the last one in this file. Its non-goals (no group-title editing, no persisted layout, no sorting
+of a dormant session, no undo for an ungroup) are deliberate, not owed. The round before it was the
+**2026-10-30 flat restore-style round**, whose non-goals are covered by the window-sort round's list.
+The round before that was the **2026-10-27 RAM savings dashboard round**; its non-goals (no
+historical backfill, no measured RSS, no per-event
 history UI, no export, no savings undo, no push/email, no multi-device merge) are deliberate, not
 owed. The round before it was the **2026-10-27 error-surface round** - an audit and fix, not a
 roadmap item; it has no open item: the deliberately untouched sites are listed in that block. The
