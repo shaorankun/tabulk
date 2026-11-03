@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tabulk - Category standard</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#ffffff;--sunken:#f9fafb;--ink:#111827;--mute:#6b7280;--line:#e5e7eb;--accent:#2563eb;--accent-soft:#eff6ff}
+html,body{width:1440px;height:900px;overflow:hidden}
+body{background:var(--sunken);color:var(--ink);font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;display:flex}
+aside{width:272px;background:var(--bg);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:9px;padding:18px 18px 14px;font-weight:700;font-size:15px;letter-spacing:-.01em}
+.mark{width:24px;height:24px;border-radius:6px;background:var(--accent);display:grid;place-content:center;gap:2px}
+.mark i{display:block;height:2px;background:#fff;border-radius:1px;width:12px}
+.mark i:nth-child(2){width:8px}.mark i:nth-child(3){width:4px}
+.new{margin:0 14px 12px;padding:8px 12px;border-radius:7px;background:var(--accent);color:#fff;font-size:13px;font-weight:600;text-align:center}
+.lbl{padding:6px 18px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.ses{margin:1px 10px;padding:9px 10px;border-radius:7px;display:grid;grid-template-columns:1fr auto;font-size:13px;color:#374151}
+.ses small{grid-column:1 / span 2;color:var(--mute);font-size:11px;margin-top:2px}
+.ses .c{font-size:11px;color:var(--mute)}
+.ses.on{background:var(--accent-soft);color:#1d4ed8;font-weight:600}
+.ses.on small,.ses.on .c{color:#3b82f6}
+.bottom{margin-top:auto;border-top:1px solid var(--line);padding:12px 18px;font-size:12px;color:var(--mute)}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+.top{height:58px;background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 22px}
+.search{width:320px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--sunken);color:var(--mute);font-size:13px;display:flex;align-items:center;padding:0 12px}
+.acts{margin-left:auto;display:flex;gap:8px;align-items:center}
+button{font:inherit;font-size:13px;padding:7px 13px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:#374151}
+.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.content{padding:26px 28px;overflow:hidden}
+.head{display:flex;align-items:flex-start;gap:16px;margin-bottom:22px}
+h1{font-size:26px;letter-spacing:-.02em;line-height:1.15}
+.sub{color:var(--mute);font-size:13px;margin-top:6px}
+.badge{margin-left:auto;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card span{font-size:11px;color:var(--mute);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.card b{display:block;font-size:24px;margin-top:6px;letter-spacing:-.02em}
+.panel{background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.phead{display:grid;grid-template-columns:1fr 260px 100px 100px;gap:12px;padding:10px 16px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);background:var(--sunken);border-bottom:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:8px;padding:9px 16px;border-bottom:1px solid var(--line);background:#fff;font-size:13px;font-weight:600}
+.grp span{background:var(--sunken);border:1px solid var(--line);border-radius:999px;font-size:11px;font-weight:500;color:var(--mute);padding:1px 8px}
+.row{display:grid;grid-template-columns:1fr 260px 100px 100px;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);font-size:13px}
+.row:last-child{border-bottom:none}
+.row .u{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:right}
+.row .s{font-size:12px;color:var(--mute)}
+.row .k{font-size:11px;font-weight:600;color:#047857;background:#ecfdf5;border-radius:999px;padding:2px 8px;justify-self:end}
+.row .x{font-size:12px;color:var(--mute);justify-self:end}
+.toggle{width:34px;height:18px;border-radius:999px;background:var(--accent);position:relative;justify-self:end}
+.toggle:after{content:"";position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span>Tabulk</div>
+  <div class="new">+ New session</div>
+  <div class="lbl">Sessions</div>
+  <div class="ses on"><span>Q4 pricing research</span><span class="c">64</span><small>Loaded · window 1</small></div>
+  <div class="ses"><span>DSP evaluation</span><span class="c">38</span><small>Saved 2 days ago</small></div>
+  <div class="ses"><span>Onboarding rewrite</span><span class="c">27</span><small>Saved 4 days ago</small></div>
+  <div class="ses"><span>Vietnam travel</span><span class="c">41</span><small>Saved 1 week ago</small></div>
+  <div class="ses"><span>Reading list</span><span class="c">19</span><small>Saved 2 weeks ago</small></div>
+  <div class="bottom">6 sessions · 214 tabs</div>
+</aside>
+<main>
+  <div class="top">
+    <div class="search">Search tabs, sessions, or URLs</div>
+    <div class="acts"><button>Sort</button><button>Group</button><button class="primary">Sync now</button></div>
+  </div>
+  <div class="content">
+    <div class="head">
+      <div><h1>Q4 pricing research</h1><div class="sub">Loaded in window 1 · last captured 12 minutes ago</div></div>
+      <div class="badge">Synced</div>
+    </div>
+    <div class="cards">
+      <div class="card"><span>Tabs</span><b>64</b></div>
+      <div class="card"><span>Groups</span><b>3</b></div>
+      <div class="card"><span>Suspended</span><b>12</b></div>
+      <div class="card"><span>RAM saved</span><b>1.4 GB</b></div>
+    </div>
+    <div class="panel">
+      <div class="phead"><span>Tab</span><span>URL</span><span>State</span><span>Keep</span></div>
+      <div class="grp">Pricing docs <span>22</span></div>
+      <div class="row"><span>Pricing experiments in B2B SaaS</span><span class="u">posthog.com/blog/pricing-experiments</span><span class="s">Open</span><span class="toggle"></span></div>
+      <div class="row"><span>Stripe pricing - usage based billing</span><span class="u">stripe.com/pricing</span><span class="s">Changed</span><span class="x">—</span></div>
+      <div class="row"><span>Linear changelog: plan changes</span><span class="u">linear.app/changelog</span><span class="s">Suspended</span><span class="x">—</span></div>
+      <div class="grp">Competitors <span>18</span></div>
+      <div class="row"><span>Arc browser pricing page</span><span class="u">arc.net/pricing</span><span class="s">Suspended</span><span class="x">—</span></div>
+      <div class="row"><span>Tab manager comparison 2026</span><span class="u">tabs.spacecompare.io</span><span class="s">Suspended</span><span class="x">—</span></div>
+      <div class="grp">Data <span>14</span></div>
+      <div class="row"><span>Churn cohort Q3 - warehouse</span><span class="u">metabase.internal/q3-churn</span><span class="k">Kept</span><span class="x">—</span></div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

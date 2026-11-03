@@ -472,3 +472,34 @@ Binding race round (2026-11-03), decisions BR1-BR2:
 
 - **BR1** - A binding write that can outlive an await must match both `windowId` and `sessionId` and go through `updateBindings` (the serialized chain from W10); a stale snapshot is never written back. `CAPTURE_NOW` held one across its network round trip and overwrote the rebind a concurrent `LOAD_SESSION` had just made, which is what left the popup and manager showing the previous session after a load.
 - **BR2** - When a capture finishes and the window no longer belongs to the captured session, the finishing half (dirty/lastSyncAt, cleanup, sweep) is skipped, not just the binding write: cleanup and the sweep take the outgoing session's observation but act on the new window, so they can delete or archive rows of the session that was just switched away from. The capture's sync result is still returned - the tabs really were saved.
+
+UI redesign round (2026-11-03) - Night Crib direction, decisions NC1-NC8, spec
+`docs/superpowers/specs/2026-11-03-ui-redesign-design.md`, plan
+`docs/superpowers/plans/2026-11-03-ui-redesign.md`, system sheet `DESIGN.md`:
+
+- **NC1** - The user picked the Night Crib direction (tool crib + night console) from the three
+  generated sketches; the other two (`Split Bench`, `Crib Console`) are kept in
+  `.impeccable/mocks/decision/` as the record, not shipped. Build path is code-led: nothing is
+  reimplemented from a screenshot.
+- **NC2** - Fonts are self-hosted (Barlow Condensed / Archivo / Roboto Mono, Vietnamese + latin
+  subsets). A runtime font CDN would need a network permission the extension does not declare,
+  would break offline, and a system fallback would silently change every measurement. The
+  downloader and the generated `fonts.css` are in the repo so the build never fetches.
+- **NC3** - Square world: `--radius-ctl: 0px` applied to every surface. The status dot stays a
+  6px round mark and the logo tile keeps its 20px corner because they are glyphs, not controls.
+- **NC4** - The rail is kraft and the work column is paper; the loaded session is flooded with
+  safety yellow and the merely selected one gets an ink edge. Yellow therefore means "this window
+  is working here", which is a state, not a selection.
+- **NC5** - The topbar carries no destructive session control. The sketch drew a Remove button
+  with no matching action; session deletion stays on the rail row (Load/Export/Delete) behind the
+  existing confirm, with deliberate empty space between it and its neighbours.
+- **NC6** - Three type roles only: condensed display for stencilled labels, Archivo for body,
+  Roboto Mono for figures/urls. Headings moved to the display face, tab titles stayed in the UI
+  face so the list remains readable at speed.
+- **NC7** - The palette is stated as tokens (`--bg`, `--panel`, `--ink`, `--accent`, `--kraft`,
+  `--oxide`, ...) with measured ratios; `styles.test.ts` resolves each text and graphical pair in
+  both themes. `--accent-on-inverse` exists because the toast surface flips from near-black to
+  near-white, so one action colour cannot serve both.
+- **NC8** - The mark is redrawn on the new palette (`#F0C000` tile, `#1C1F1D` bars, 10.82:1) and
+  the PNGs are regenerated from `gen-icons.ps1`; a test pins the script's constants to the
+  component's fills, because the manifest can see icon sizes but not their pixels.

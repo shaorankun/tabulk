@@ -416,9 +416,77 @@ mutation -> commit; decisions BR1-BR2 in `docs/decisions.md`):
   scripts/check-english.mjs` **clean (298 files)** + self-test all rules pass. `backend/` and
   `ai-service/` untouched.
 
+History of the 2026-11-03 UI redesign round (spec + 9-task plan, executed inline per task, TDD
+RED -> GREEN -> mutation where a pin could change; decisions NC1-NC8 in `docs/decisions.md`, spec
+`docs/superpowers/specs/2026-11-03-ui-redesign-design.md`, plan
+`docs/superpowers/plans/2026-11-03-ui-redesign.md`, system sheet `DESIGN.md`, surface contract
+`.impeccable/surfaces/extension-src-manager-app-tsx.md`; direction picked from
+`.impeccable/mocks/decision/assigned3.html`):
+- Skills: `writing-plans` (surface contract, spec and plan), `executing-plans` +
+  `test-driven-development` (RED -> GREEN per task), `verification-before-completion` (every count
+  below read from output), `chrome-extensions` (offline/CSP constraints behind self-hosting fonts
+  and the icon pipeline), `avoid-ai-design` (anti-slop rulings: no gradients, no shadows, no
+  rounded cards), `systematic-debugging` (the popup overflow and the primary hover that measured
+  1.0 difference).
+- **What shipped** (NC1-NC8): the extension's whole visual layer, with no flow changed. A
+  self-hosted font pipeline (14 woff2, 289,664 B, Vietnamese + latin per family, generated
+  `src/fonts.css`, `public/fonts/LICENSES.md`), a new token set (paper, ink, safety yellow,
+  kraft, oxide; light and dark measured), three type roles, square primitives, a kraft rail
+  whose loaded bin is flooded with yellow, a pick strip that owns the session name and counts,
+  a shelf list with stencilled group headers and mono urls, restyled panels/palette/toasts/states,
+  a ticket popup, and a redrawn mark with regenerated 16/48/128 icons. `backend/` and
+  `ai-service/` untouched (`git diff --stat` empty on both).
+- **Pins added or moved**: `styles.test.ts` now resolves every text pair (4.5:1) and graphical
+  pair (3:1) in both themes from the tokens, pins the zero radius, the three type roles, the
+  toast action on the inverse surface, the display face on shelf headers and the mono/right url;
+  `fonts.test.ts` pins per-family Vietnamese coverage, local URLs only and the size budget;
+  `Logo.test.tsx` pins the new fills **and** that `gen-icons.ps1` carries the same two colours;
+  `SessionRail.test.tsx` pins `data-loaded` + the bin number; `App.test.tsx` pins the pick strip
+  and the absence of a destructive topbar control. Browser pins live in
+  `e2e/responsive.spec.ts` (rail width 264, kraft `rgb(201,169,122)`, display font, zero radius,
+  bundled fonts actually available) and `e2e/legibility.spec.ts` (new keep/muted literals).
+- **What the runs caught**: the popup did not fit once the bound name became 20px display type -
+  the document measured 360px wide in a 320px popup, so the name got `flex: 1 1 0`, the bound row
+  `min-width: 0` and the select a 40% cap; the pressed search-scope toggle painted `--on-accent`
+  on `--accent-ink` (3.06:1) and now fills `--accent` like a primary; `button.primary:hover` kept
+  the exact accent, so the legibility hover pin failed on a 1.0 difference, and hover is now
+  `--kraft`; a decorative `--kraft-ink` at 75% opacity on the bin number dropped it under 4.5:1,
+  so the opacity was removed. Two `findByText` timing traps came from moving `<h1>` into the pick
+  strip: rendering it from `activeMeta` duplicated the rail name before the session loaded, so it
+  renders only once `session` is present. The `.tab-row .url` selector appears twice (the narrow
+  `display:none` rule comes first), which is why that pin reads all matching bodies.
+- **Mutation proofs actually run**: reverting the logo fills failed `Logo.test.tsx`; the toast
+  action test was rewritten to read `--accent-on-inverse` because the old dark-selector version
+  failed once that rule was gone; the pre-fix popup and press-state runs **were** the mutated
+  states, so their failing measurements are the proof.
+- Verified (commands run, output read): extension `npx jest` **831/831 (69 suites)**, `npx tsc
+  --noEmit` **0**, `npm run build` **OK**, `npx playwright test` **30/30** (the 28 existing tests +
+  the extended responsive/legibility pins); `node scripts/check-english.mjs` **clean (319 files)**.
+  `backend/` and `ai-service/` untouched and not run.
+- Deliberate non-goals: no copy changes, no new controls (the sketch's topbar Remove is not
+  implemented), no layout persistence, no theme toggle redesign, no icon font, no runtime font
+  CDN, and no changes to what any button does.
+- **Two bugs the user found after the first report, both fixed and pinned.** (1) A group taller
+  than the window could not be scrolled. `.session-detail` is a column flex container, and its
+  children shrunk by default, so a long `.group-row` was compressed to the free height and its
+  own `overflow: hidden` clipped the rest; the shelf's `scrollHeight` therefore never grew.
+  Measured at 1280x900 before the fix: `.group-row` clientHeight 593 vs scrollHeight 2688, and
+  `scrollTop` stayed 0 after a wheel. `.session-detail > * { flex: none }` restores the height and
+  the shelf scrolls. Pinned by `e2e/scroll.spec.ts` (40-tab group: group clientHeight equals
+  scrollHeight, the wheel moves the shelf, the last row is in the viewport) and a `styles.test.ts`
+  declaration pin. (2) The Load/Export/Delete icons on an unselected rail row used `--muted`, a
+  grey chosen for paper, and nearly vanished on kraft; they now use `--kraft-ink` (4.70:1 light,
+  5.11:1 dark), with the loaded row still overriding to `--on-accent`. The same e2e asserts the
+  computed `rgb(78, 61, 28)`. Both first failed against the built `dist` and passed after
+  `npm run build`, which is the reminder e2e reads the bundle, not the source. Final gate: jest
+  **832/832 (69 suites)**, tsc **0**, build **OK**, Playwright **31/31**, check-english
+  **clean (321 files)**.
+
 ## Owed / not done yet (priority order)
-(The most recent round of work is the **2026-11-03 binding-race round**; its History block is the
-last one in this file, and a bugfix owes nothing. The round before it was the **2026-11-01
+(The most recent round of work is the **2026-11-03 UI redesign round**; its non-goals (no copy
+changes, no new controls, no layout persistence, no runtime font CDN, no behaviour change) are
+deliberate, not owed. The round before it was the **2026-11-03 binding-race round**, a bugfix
+that owes nothing. The round before that was the **2026-11-01
 window-grouping round**; its non-goals (no group-title editing, no persisted layout, no sorting
 of a dormant session, no undo for an ungroup) are deliberate, not owed. The round before that was the
 **2026-10-30 flat restore-style round**, whose non-goals are covered by the window-sort round's list.

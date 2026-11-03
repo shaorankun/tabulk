@@ -1,0 +1,154 @@
+{
+  "title": "Choose the visual world",
+  "question": "A fresh hand after the re-roll. Keep the assigned direction, take an alternate, or re-roll again.",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "Tool Crib",
+      "kicker": "THE ROLL",
+      "lineage": "factory tool crib and bin stock system",
+      "thesis": "Every session is a labelled bin, every tab a stocked item, and the loaded window is the pick list.",
+      "palette": ["#eceee9", "#7a837c", "#f0c000", "#c9a97a", "#1c1f1d"],
+      "materials": ["steel shelving", "kraft bin boxes", "stencilled bin tickets"],
+      "viewport": "A pick-list strip for the loaded window over shelf rows: stencilled bin labels on the left, tab rows with stock states on the right, bin numbers at poster scale.",
+      "risk": "Reads as a workshop costume if the stencil caps and safety yellow decorate labels the data does not need.",
+      "raised": [
+        {
+          "from": "digital-design-canon-dark-first-developer-console",
+          "raise": "Destructive actions are separated by deliberate empty space, never by colour alone."
+        },
+        {
+          "from": "aww2-zoo-gardens-guide-map",
+          "raise": "The loaded session's pick-list band is one saturated kraft field that owns the full width; everything below is quieter ground."
+        },
+        {
+          "from": "notation-diagram-systems-labanotation",
+          "raise": "Each group's band height is its tab count, so the shelf's shape reads the session's weight."
+        },
+        {
+          "from": "brand-identity-canon-saville-catalog-sleeve",
+          "raise": "The bin number is the only headline, set at poster scale in the margin."
+        }
+      ],
+      "html": ".impeccable/mocks/decision/assigned2.html"
+    },
+    {
+      "id": "model-pick",
+      "kind": "pick",
+      "kicker": "IMPECCABLE’S PICK",
+      "label": "Auction Catalogue",
+      "lineage": "printed auction sale catalogue",
+      "thesis": "Each session is a lot with its count as the estimate and its sync state as the condition note.",
+      "palette": ["#fbf9f2", "#1f1c18", "#a33327", "#b8ad97", "#5b6b5e"],
+      "materials": ["coated stock", "lot numbers", "raking studio light"],
+      "viewport": "A sale index on the left and the open lot on the right: lot number and title, condition and estimate columns, tabs listed as sub-lots.",
+      "risk": "The lot-number catalogue is familiar and sedate; its distinction depends on the estimate column carrying real counts.",
+      "html": ".impeccable/mocks/decision/model-pick2.html"
+    },
+    {
+      "id": "challenger-console",
+      "kind": "challenger",
+      "catalogId": "digital-design-canon-dark-first-developer-console",
+      "label": "Dark Console",
+      "verdict": "competitive",
+      "lineage": "dark-first developer console",
+      "thesis": "A graphite working surface where panels divide by hairline seams and state speaks in syntax accents.",
+      "palette": ["#14161a", "#1c1f24", "#e6e8eb", "#7aa2f7", "#e0af68"],
+      "materials": ["graphite ground", "hairline seams", "monospaced figures"],
+      "viewport": "Persistent panels for sessions, the open session and its tab table, with the destructive action isolated at the far edge.",
+      "case": "Holds both axes for tab-heavy technical users: the panel grammar is a working product of this category, and destructive isolation is a real state rule; loses audience breadth for a public extension.",
+      "risk": "Reads as an IDE skin, and the dark ground becomes the whole identity if the accent roles are not strictly held.",
+      "html": ".impeccable/mocks/decision/challenger-console.html"
+    },
+    {
+      "id": "challenger-exposure",
+      "kind": "challenger",
+      "catalogId": "operate-b-exposure-record-zone-sheets",
+      "label": "Exposure Record",
+      "verdict": "declined",
+      "lineage": "darkroom exposure record on translucent zone sheets",
+      "thesis": "Overlapping translucent sheets carry hatch density and stop-deltas over a backlit zone ramp.",
+      "palette": ["#0f0f0f", "#e8e6e1", "#c026a3", "#8a8a85"],
+      "materials": ["translucent sheets", "backlit zone ramp", "hatch fills"],
+      "viewport": "Stacked squared sheets where a hatched region marks a held-back area.",
+      "case": "Fuses poorly: hatch density encodes exposure, and the product has no per-tab load data to spend it on.",
+      "risk": "A beautiful record of a process the tool does not perform.",
+      "kept": "A conflict is drawn structurally, with crossed marks, instead of by colour alone."
+    },
+    {
+      "id": "challenger-zoo",
+      "kind": "challenger",
+      "catalogId": "aww2-zoo-gardens-guide-map",
+      "label": "Guide Map",
+      "verdict": "declined",
+      "lineage": "zoo and gardens guide map",
+      "thesis": "Flat colour lobes divided by their coastline, one lobe swelling off the frame.",
+      "palette": ["#8ed462", "#f5f1e4", "#2c2e2a", "#ff705d"],
+      "materials": ["flat unmodulated colour", "capsule labels"],
+      "viewport": "One green lobe filling the screen with cream water at two edges.",
+      "case": "Fuses poorly: its geography replaces the list with a map, which is a navigation costume rather than a working screen.",
+      "risk": "A map that cannot answer what is in the session.",
+      "kept": "One region owning the frame while the rest reads as ground."
+    },
+    {
+      "id": "challenger-labanotation",
+      "kind": "challenger",
+      "catalogId": "notation-diagram-systems-labanotation",
+      "label": "Labanotation",
+      "verdict": "declined",
+      "lineage": "labanotation dance score",
+      "thesis": "A vertical centre staff where block length is exact duration and shading is level.",
+      "palette": ["#ffffff", "#111111", "#d8d8d8", "#9a9a9a"],
+      "materials": ["score paper", "hatched symbol blocks"],
+      "viewport": "A mirrored staff running bottom to top with marginal count numerals.",
+      "case": "Fuses poorly: duration-shaped blocks need time data no tab carries, and the mirrored staff would reorganise the list into a score.",
+      "risk": "Notation precision spent on facts the product does not have.",
+      "kept": "Quantity encoded as block length instead of a separate number."
+    },
+    {
+      "id": "challenger-character",
+      "kind": "challenger",
+      "catalogId": "pop-culture-shelf-character-goods-catalog",
+      "label": "Character Roster",
+      "verdict": "declined",
+      "lineage": "character goods catalog",
+      "thesis": "A ranked roster of rounded mascots, each with a name plate and one personal line.",
+      "palette": ["#fbe7ef", "#ffffff", "#ff705d", "#3a3a3a"],
+      "materials": ["soft pastel grounds", "rounded name plates"],
+      "viewport": "A pastel grid of cells ranked by popularity.",
+      "case": "Fuses poorly: it needs mascot artwork the product cannot supply, and the roster's ranking is not a fact about sessions.",
+      "risk": "Empty creature frames the moment real data arrives.",
+      "kept": "The active cell takes the one saturated ribbon colour while the others stay quiet."
+    },
+    {
+      "id": "challenger-saville",
+      "kind": "challenger",
+      "catalogId": "brand-identity-canon-saville-catalog-sleeve",
+      "label": "Fac Catalogue",
+      "verdict": "declined",
+      "lineage": "factory records catalog identity",
+      "thesis": "Matte black fields, a white pulse plot, and colour strips that encode names.",
+      "palette": ["#0c0c0c", "#f2f2f2", "#e8452c", "#1f6feb"],
+      "materials": ["matte board", "hairline plot", "colour code strips"],
+      "viewport": "Vast unprinted black with one white line plot and a fac number.",
+      "case": "Fuses poorly: codes replacing labels is the opposite of the clarity a workspace needs, and the plot has no data source here.",
+      "risk": "Opaque by design, in a tool people must read at a glance.",
+      "kept": "The index number as the only headline, at poster scale."
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code" },
+  "canon": true,
+  "steer": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "The category standard",
+    "thesis": "A neutral admin shell with a light sidebar, one accent colour and a system sans.",
+    "palette": ["#ffffff", "#111827", "#2563eb", "#6b7280"],
+    "materials": ["clean grid", "soft cards"],
+    "viewport": "Sidebar of sessions, header with search and one primary button, white content cards.",
+    "risk": "By design indistinguishable from every other tab manager.",
+    "html": ".impeccable/mocks/decision/canon2.html"
+  }
+}

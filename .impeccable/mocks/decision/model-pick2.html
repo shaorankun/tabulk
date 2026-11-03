@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tabulk - Auction Catalogue</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Archivo:wght@400;500;600&family=Roboto+Mono:wght@400;500&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--paper:#fbf9f2;--ink:#1f1c18;--red:#a33327;--rule:#c9bfa9;--sage:#5b6b5e;--mute:#7d7466}
+html,body{width:1440px;height:900px;overflow:hidden}
+body{background:var(--paper);color:var(--ink);font-family:Archivo,system-ui,sans-serif;display:flex}
+.mono{font-family:"Roboto Mono",monospace;font-variant-numeric:tabular-nums}
+.sc{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+aside{width:286px;border-right:1px solid var(--ink);display:flex;flex-direction:column;background:#f6f2e7}
+.brand{display:flex;align-items:center;gap:9px;padding:20px 18px 14px;border-bottom:1px solid var(--rule)}
+.mark{width:20px;height:20px;background:var(--ink);display:grid;place-content:center;gap:2px}
+.mark i{display:block;height:2px;background:var(--paper);width:11px}
+.mark i:nth-child(2){width:7px}.mark i:nth-child(3){width:3px}
+.brand b{letter-spacing:.24em;font-size:14px}
+.brand span{margin-left:auto;font-size:9px;letter-spacing:.14em;color:var(--mute)}
+.sale{padding:14px 18px 6px}
+.lot{display:grid;grid-template-columns:46px 1fr auto;gap:8px;align-items:baseline;padding:9px 18px;border-bottom:1px solid #ded4bf;font-size:12px}
+.lot .n{font-family:"Roboto Mono",monospace;font-size:11px;color:var(--mute)}
+.lot .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lot .c{font-family:"Roboto Mono",monospace;font-size:10px;color:var(--mute)}
+.lot.on{background:var(--ink);color:var(--paper)}
+.lot.on .n,.lot.on .c{color:#b9ac93}
+.asidefoot{margin-top:auto;padding:12px 18px;border-top:1px solid var(--rule);font-family:"Roboto Mono",monospace;font-size:10px;color:var(--mute)}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+.top{height:52px;border-bottom:1px solid var(--ink);display:flex;align-items:center;gap:8px;padding:0 26px}
+.top .sc b{color:var(--ink)}
+.acts{margin-left:auto;display:flex;gap:8px}
+button{font:inherit;font-size:11px;letter-spacing:.02em;padding:6px 12px;border:1px solid #a99c85;background:transparent;color:var(--ink)}
+.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.head{padding:30px 34px 18px;display:grid;grid-template-columns:96px 1fr;gap:18px;border-bottom:1px solid var(--ink)}
+.lotno{font-family:"Roboto Mono",monospace;font-size:42px;line-height:1;letter-spacing:-.03em}
+h1{font-family:"Source Serif 4",Georgia,serif;font-size:40px;line-height:1.02;letter-spacing:-.02em;font-weight:600}
+.head .sub{margin-top:8px;font-size:10px;letter-spacing:.16em;color:var(--mute)}
+.est{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--ink)}
+.est div{padding:12px 18px;border-right:1px solid var(--rule)}
+.est div:last-child{border-right:none}
+.est span{display:block;font-size:8px;letter-spacing:.2em;color:var(--mute);margin-bottom:5px}
+.est b{font-size:15px;font-weight:500}
+.est .num{font-family:"Roboto Mono",monospace;font-size:24px;letter-spacing:-.02em}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{font-size:8px;letter-spacing:.2em;font-weight:500;color:var(--mute);text-align:left;padding:10px 34px 8px;border-bottom:1px solid var(--rule)}
+th.r,td.r{text-align:right}
+td{padding:7px 0;border-bottom:1px solid #e8e0cf}
+td:first-child,th:first-child{padding-left:34px}
+td:last-child,th:last-child{padding-right:34px}
+td.n{font-family:"Roboto Mono",monospace;font-size:10px;color:var(--mute);width:86px}
+td.url{font-family:"Roboto Mono",monospace;font-size:9px;color:var(--mute);width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl}
+td.st{width:110px;font-size:10px;letter-spacing:.1em}
+td.st.k{color:var(--sage)}
+td.st.c{color:var(--red)}
+td.est{width:90px;font-family:"Roboto Mono",monospace;font-size:11px}
+.sec-row td{background:#f3eddf;font-family:"Archivo",sans-serif;font-size:10px;letter-spacing:.14em;text-transform:uppercase;padding:8px 34px;border-top:1px solid var(--ink)}
+.sec-row .cnt{float:right;font-family:"Roboto Mono",monospace;letter-spacing:0;color:var(--mute)}
+.sold{border:1.5px solid var(--red);color:var(--red);font-size:8px;letter-spacing:.14em;padding:1px 5px;transform:rotate(-3deg);display:inline-block}
+.foot{margin-top:auto;border-top:1px solid var(--ink);display:flex;gap:30px;padding:11px 34px;font-size:9px;letter-spacing:.14em;color:var(--mute)}
+.foot b{color:var(--ink);font-family:"Roboto Mono",monospace;font-size:11px;letter-spacing:0}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span><b>TABULK</b><span>SALE 01</span></div>
+  <div class="sale sc">Lots 001–006 · session sale</div>
+  <div class="lot on"><span class="n">003</span><span class="nm">Q4 pricing research</span><span class="c">64</span></div>
+  <div class="lot"><span class="n">001</span><span class="nm">DSP evaluation</span><span class="c">38</span></div>
+  <div class="lot"><span class="n">004</span><span class="nm">Onboarding rewrite</span><span class="c">27</span></div>
+  <div class="lot"><span class="n">005</span><span class="nm">Vietnam travel</span><span class="c">41</span></div>
+  <div class="lot"><span class="n">006</span><span class="nm">Reading list</span><span class="c">19</span></div>
+  <div class="asidefoot">6 LOTS · 214 TABS · 2 SYNCED</div>
+</aside>
+<main>
+  <div class="top">
+    <div class="sc">SALE 01&nbsp; / &nbsp;<b>LOT 003</b></div>
+    <div class="acts"><button>Sort</button><button>Group</button><button>Split</button><button class="primary">Sync now</button></div>
+  </div>
+  <div class="head">
+    <div class="lotno">003</div>
+    <div><h1>Q4 pricing research</h1><div class="sub">LOADED IN WINDOW 01 · CAPTURED 09:41 · 12 MIN AGO</div></div>
+  </div>
+  <div class="est">
+    <div><span>ESTIMATE</span><b class="num">64 tabs</b></div>
+    <div><span>SUB-LOTS</span><b class="num">3</b></div>
+    <div><span>CONDITION</span><b>Synced, 12 suspended</b></div>
+    <div><span>PROVENANCE</span><b>Window 01 · 2 days</b></div>
+  </div>
+  <table>
+    <thead><tr><th>LOT</th><th>TAB</th><th>URL</th><th>STATE</th><th class="r">EST.</th></tr></thead>
+    <tbody>
+      <tr class="sec-row"><td colspan="4">Pricing docs</td><td class="r"><span class="cnt">22</span></td></tr>
+      <tr><td class="n">003.01</td><td>Pricing experiments in B2B SaaS</td><td class="url">posthog.com/blog/pricing-experiments</td><td class="st k">KEPT</td><td class="est r">—</td></tr>
+      <tr><td class="n">003.02</td><td>Stripe pricing — usage based billing</td><td class="url">stripe.com/pricing</td><td class="st c">EDITED</td><td class="est r"><span class="sold">SOLD</span></td></tr>
+      <tr><td class="n">003.03</td><td>Linear changelog: plan changes</td><td class="url">linear.app/changelog</td><td class="st">SUSPENDED</td><td class="est r">—</td></tr>
+      <tr><td class="n">003.04</td><td>SaaS pricing teardown, 2026</td><td class="url">priceintelligently.com/teardown</td><td class="st">OPEN</td><td class="est r">—</td></tr>
+      <tr><td class="n">003.05</td><td>Usage-based pricing calculator</td><td class="url">metronome.com/calculator</td><td class="st">SUSPENDED</td><td class="est r">—</td></tr>
+      <tr class="sec-row"><td colspan="4">Competitors</td><td class="r"><span class="cnt">18</span></td></tr>
+      <tr><td class="n">003.23</td><td>Arc browser pricing page</td><td class="url">arc.net/pricing</td><td class="st">SUSPENDED</td><td class="est r">—</td></tr>
+      <tr><td class="n">003.24</td><td>Tab manager comparison 2026</td><td class="url">tabs.spacecompare.io</td><td class="st">SUSPENDED</td><td class="est r">—</td></tr>
+      <tr class="sec-row"><td colspan="4">Data</td><td class="r"><span class="cnt">14</span></td></tr>
+      <tr><td class="n">003.41</td><td>Churn cohort Q3 — warehouse</td><td class="url">metabase.internal/q3-churn</td><td class="st">OPEN</td><td class="est r">—</td></tr>
+    </tbody>
+  </table>
+  <div class="foot"><span><b>64</b> TABS</span><span><b>3</b> SUB-LOTS</span><span><b>12</b> SUSPENDED</span><span><b>1.4 GB</b> SAVED</span><span style="margin-left:auto">CONDITION CHECKED 09:41</span></div>
+</main>
+</body>
+</html>

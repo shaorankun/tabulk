@@ -1,0 +1,54 @@
+{
+  "title": "Choose the merge",
+  "question": "The re-roll was steered: tool crib × dark console. Pick the mix.",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "Night Crib",
+      "kicker": "YOUR STEER",
+      "lineage": "tool crib under night-shift lighting",
+      "thesis": "The crib stays, but the lights are down: graphite shelving, kraft tickets and one safety-yellow bin that is picked.",
+      "palette": ["#101210", "#1d211d", "#e8ebe4", "#f0c000", "#a5865c"],
+      "materials": ["dark steel shelving", "kraft bin tickets", "stencilled stock cards"],
+      "viewport": "A dark pick-list strip for the loaded window over graphite shelf rows, bin numbers at poster scale, tab states in mono, and the Remove action isolated at the far edge.",
+      "risk": "The yellow can turn into a highlighter if it marks more than the picked bin and the primary action.",
+      "html": ".impeccable/mocks/decision/assigned3.html"
+    },
+    {
+      "id": "mix-split",
+      "kind": "grounded",
+      "label": "Split Bench",
+      "thesis": "A light steel index rail stands against a dark workbench: the catalogue reads in daylight, the work happens under the lamp.",
+      "palette": ["#e9ebe6", "#171a1d", "#e6e8eb", "#f0c000", "#5b6b5e"],
+      "materials": ["light steel rail", "dark bench panel", "stencil labels"],
+      "viewport": "A pale bin rail on the left, a dark tab bench on the right with mono counts, and one yellow state strip.",
+      "risk": "The two grounds can read as two products if the type and rules do not bridge the seam.",
+      "html": ".impeccable/mocks/decision/mix-split.html"
+    },
+    {
+      "id": "mix-console",
+      "kind": "grounded",
+      "label": "Crib Console",
+      "thesis": "The console's panel grammar carries crib paper: bin tickets as panel headers, stencil caps, mono quantities, yellow only for the picked.",
+      "palette": ["#14161a", "#1c1f24", "#e6e8eb", "#f0c000", "#8b939e"],
+      "materials": ["hairline panels", "paper tickets", "stencilled caps"],
+      "viewport": "Persistent session rail, a dense tab panel, and a session inspector whose header is a clipped bin ticket.",
+      "risk": "Closest to the console it came from; the crib paper must survive as structure, not as a texture.",
+      "html": ".impeccable/mocks/decision/mix-console.html"
+    }
+  ],
+  "buildPath": { "value": "code" },
+  "canon": true,
+  "steer": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "The category standard",
+    "thesis": "A neutral admin shell with a light sidebar, one accent colour and a system sans.",
+    "palette": ["#ffffff", "#111827", "#2563eb", "#6b7280"],
+    "materials": ["clean grid", "soft cards"],
+    "viewport": "Sidebar of sessions, header with search and one primary button, white content cards.",
+    "risk": "By design indistinguishable from every other tab manager.",
+    "html": ".impeccable/mocks/decision/canon3.html"
+  }
+}

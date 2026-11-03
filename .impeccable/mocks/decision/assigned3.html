@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tabulk - Night Crib</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Roboto+Mono:wght@400;500&family=Archivo:wght@400;500;600&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#101210;--panel:#171b17;--panel2:#1d211d;--seam:#2b312b;--ink:#e8ebe4;--mute:#8c948c;--yellow:#f0c000;--kraft:#a5865c;--oxide:#d0574a}
+html,body{width:1440px;height:900px;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font-family:Archivo,System-ui,sans-serif;display:flex;font-size:13px}
+.mono{font-family:"Roboto Mono",monospace;font-variant-numeric:tabular-nums}
+.st{font-family:"Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.1em;font-weight:600}
+aside{width:280px;background:var(--panel);border-right:1px solid var(--seam);display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:10px;padding:17px 16px;border-bottom:1px solid var(--seam)}
+.mark{width:22px;height:22px;background:var(--yellow);display:grid;place-content:center;gap:2px}
+.mark i{display:block;height:2px;background:var(--bg);width:12px}
+.mark i:nth-child(2){width:8px}.mark i:nth-child(3){width:4px}
+.brand b{font-size:15px;letter-spacing:.24em}
+.brand span{margin-left:auto;font-size:9px;letter-spacing:.16em;color:var(--mute)}
+.sec{padding:12px 16px 5px;font-size:9px;letter-spacing:.2em;color:var(--mute)}
+.bin{margin:2px 10px;padding:8px 10px;display:grid;grid-template-columns:46px 1fr auto;gap:8px;align-items:center;border:1px solid transparent;color:#c3c9c1}
+.bin .no{font-family:"Roboto Mono",monospace;font-size:12px;color:var(--mute)}
+.bin .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bin .ct{font-family:"Roboto Mono",monospace;font-size:11px;color:var(--mute)}
+.bin.on{background:var(--yellow);color:#151200;border-color:var(--yellow)}
+.bin.on .no,.bin.on .ct{color:#4a3d00}
+.railfoot{margin-top:auto;padding:12px 16px;border-top:1px solid var(--seam);font-family:"Roboto Mono",monospace;font-size:10px;color:var(--mute)}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+.top{height:52px;display:flex;align-items:center;gap:8px;padding:0 20px;border-bottom:1px solid var(--seam)}
+.top .t{font-family:"Barlow Condensed",sans-serif;font-size:10px;letter-spacing:.2em;color:var(--mute);text-transform:uppercase}
+.top .t b{color:var(--ink)}
+.acts{margin-left:auto;display:flex;gap:7px;align-items:center}
+button{font:inherit;font-size:11px;padding:6px 11px;border:1px solid var(--seam);background:var(--panel2);color:#d5dad2}
+.primary{background:var(--yellow);border-color:var(--yellow);color:#151200;font-weight:600}
+.danger{margin-left:28px;background:transparent;border-color:#5c2f2b;color:var(--oxide)}
+.pick{background:#252a22;border-bottom:1px solid var(--seam);padding:10px 22px;display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr 1.3fr;position:relative}
+.pick:before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--yellow)}
+.cell{border-left:1px dashed #4a5044;padding:6px 14px 2px}
+.cell:first-child{border-left:none;padding-left:0}
+.cell span{display:block;font-family:"Barlow Condensed",sans-serif;font-size:9px;letter-spacing:.2em;color:#9aa28f;margin-bottom:3px}
+.cell b{font-size:13px;font-weight:500}
+.cell .big{font-family:"Roboto Mono",monospace;font-size:24px;letter-spacing:-.02em;color:var(--yellow)}
+.shelf{flex:1;padding:12px 20px 0;overflow:hidden;display:flex;flex-direction:column;gap:8px}
+.grp{display:grid;grid-template-columns:240px 1fr;border:1px solid var(--seam);background:var(--panel)}
+.ticket{background:var(--panel2);border-right:1px solid var(--seam);padding:9px 12px;display:flex;gap:10px}
+.ticket .n{font-family:"Roboto Mono",monospace;font-size:40px;line-height:.9;letter-spacing:-.04em;color:var(--yellow)}
+.ticket .nm{font-family:"Barlow Condensed",sans-serif;font-size:15px;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ticket .stat{font-family:"Roboto Mono",monospace;font-size:8px;color:var(--mute);line-height:1.7;margin-top:6px}
+.tall .ticket .n{font-size:50px}
+.rows{padding:3px 10px}
+.row{display:grid;grid-template-columns:32px 1fr 240px 74px 34px;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #232823;font-size:12px;color:#d7dcd4}
+.pos{font-family:"Roboto Mono",monospace;font-size:10px;color:#6f776e;text-align:right}
+.u{font-family:"Roboto Mono",monospace;font-size:9px;color:#6f776e;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl}
+.s{font-family:"Barlow Condensed",sans-serif;font-size:10px;letter-spacing:.14em;text-align:right;color:var(--mute)}
+.s.keep{color:#9ece6a}.s.sleep{color:#c9a24a}.s.chg{color:var(--oxide);border-bottom:3px double var(--oxide)}
+.kb{width:13px;height:13px;border:1px solid #4a5044;justify-self:center}
+.kb.on{background:var(--yellow);border-color:var(--yellow)}
+.stock{height:58px;border-top:1px solid var(--seam);display:grid;grid-template-columns:repeat(5,1fr);background:var(--panel)}
+.stock div{padding:8px 16px;border-right:1px solid var(--seam);display:flex;flex-direction:column;justify-content:center}
+.stock span{font-family:"Barlow Condensed",sans-serif;font-size:8px;letter-spacing:.2em;color:var(--mute)}
+.stock b{font-family:"Roboto Mono",monospace;font-size:15px;font-weight:500}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span><b>TABULK</b><span>CRIB 01</span></div>
+  <div class="sec">SESSIONS</div>
+  <div class="bin on"><span class="no">B-03</span><span class="nm">Q4 pricing research</span><span class="ct">64</span></div>
+  <div class="bin"><span class="no">B-01</span><span class="nm">DSP evaluation</span><span class="ct">38</span></div>
+  <div class="bin"><span class="no">B-04</span><span class="nm">Onboarding rewrite</span><span class="ct">27</span></div>
+  <div class="bin"><span class="no">B-05</span><span class="nm">Vietnam travel</span><span class="ct">41</span></div>
+  <div class="bin"><span class="no">B-06</span><span class="nm">Reading list</span><span class="ct">19</span></div>
+  <div class="railfoot">6 BINS · 214 ITEMS · 1 PICKED</div>
+</aside>
+<main>
+  <div class="top">
+    <div class="t">PICK LIST&nbsp; / &nbsp;<b>B-03 · WINDOW 01</b></div>
+    <div class="acts"><button>Sort</button><button>Group</button><button>Sync now</button><button class="primary">Load</button><button class="danger">Remove bin</button></div>
+  </div>
+  <div class="pick">
+    <div class="cell"><span>SESSION</span><b>Q4 pricing research</b></div>
+    <div class="cell"><span>WINDOW</span><b class="mono">01</b></div>
+    <div class="cell"><span>PICKED</span><b class="mono">09:41</b></div>
+    <div class="cell"><span>ITEMS</span><b class="big">64</b></div>
+    <div class="cell"><span>STOCK STATE</span><b><span class="mono">3</span> bins · <span class="mono">12</span> sleeping</b></div>
+  </div>
+  <div class="shelf">
+    <div class="grp tall">
+      <div class="ticket"><span class="n">03</span><div><div class="nm">Pricing docs</div><div class="stat">22 ITEMS · 3 SLEEPING<br>4 KEPT</div></div></div>
+      <div class="rows">
+        <div class="row"><span class="pos">01</span><span>Pricing experiments in B2B SaaS</span><span class="u">posthog.com/blog/pricing-experiments</span><span class="s keep">KEPT</span><span class="kb on"></span></div>
+        <div class="row"><span class="pos">02</span><span>Stripe pricing — usage based billing</span><span class="u">stripe.com/pricing</span><span class="s chg">EDITED</span><span class="kb"></span></div>
+        <div class="row"><span class="pos">03</span><span>Linear changelog: plan changes</span><span class="u">linear.app/changelog</span><span class="s sleep">SLEEP</span><span class="kb"></span></div>
+        <div class="row"><span class="pos">04</span><span>SaaS pricing teardown, 2026</span><span class="u">priceintelligently.com/teardown</span><span class="s">OPEN</span><span class="kb"></span></div>
+        <div class="row"><span class="pos">05</span><span>Usage-based pricing calculator</span><span class="u">metronome.com/calculator</span><span class="s sleep">SLEEP</span><span class="kb"></span></div>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="ticket"><span class="n">07</span><div><div class="nm">Competitors</div><div class="stat">18 ITEMS · 6 SLEEPING</div></div></div>
+      <div class="rows">
+        <div class="row"><span class="pos">23</span><span>Arc browser pricing page</span><span class="u">arc.net/pricing</span><span class="s sleep">SLEEP</span><span class="kb"></span></div>
+        <div class="row"><span class="pos">24</span><span>Tab manager comparison 2026</span><span class="u">tabs.spacecompare.io</span><span class="s sleep">SLEEP</span><span class="kb"></span></div>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="ticket"><span class="n">14</span><div><div class="nm">Data</div><div class="stat">14 ITEMS · 3 SLEEPING</div></div></div>
+      <div class="rows">
+        <div class="row"><span class="pos">41</span><span>Churn cohort Q3 — warehouse</span><span class="u">metabase.internal/q3-churn</span><span class="s">OPEN</span><span class="kb"></span></div>
+      </div>
+    </div>
+  </div>
+  <div class="stock">
+    <div><span>BINS</span><b>03</b></div>
+    <div><span>ITEMS</span><b>064</b></div>
+    <div><span>SLEEPING</span><b>012</b></div>
+    <div><span>SPACE RELEASED</span><b>1.4 GB</b></div>
+    <div><span>LAST PICK</span><b>09:41</b></div>
+  </div>
+</main>
+</body>
+</html>

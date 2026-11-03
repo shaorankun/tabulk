@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tabulk - Crib Console</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Roboto+Mono:wght@400;500&family=Archivo:wght@400;500;600&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#14161a;--panel:#181b20;--panel2:#1c2026;--seam:#2a3037;--ink:#e6e8eb;--mute:#8b939e;--yellow:#f0c000;--kraft:#b3945f;--red:#d0574a;--green:#9ece6a}
+html,body{width:1440px;height:900px;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font-family:Archivo,system-ui,sans-serif;display:flex;font-size:13px}
+.mono{font-family:"Roboto Mono",monospace;font-variant-numeric:tabular-nums}
+.st{font-family:"Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.1em;font-weight:600}
+aside{width:264px;background:var(--panel);border-right:1px solid var(--seam);display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:9px;padding:16px 16px 14px;border-bottom:1px solid var(--seam)}
+.mark{width:20px;height:20px;background:var(--yellow);display:grid;place-content:center;gap:2px}
+.mark i{display:block;height:2px;background:var(--bg);width:11px}
+.mark i:nth-child(2){width:7px}.mark i:nth-child(3){width:3px}
+.brand b{letter-spacing:.22em;font-size:13px}
+.brand span{margin-left:auto;font-size:9px;color:var(--mute);letter-spacing:.12em}
+.rail{padding:8px;display:flex;flex-direction:column;gap:2px}
+.ses{padding:7px 8px;border-left:2px solid transparent;display:grid;grid-template-columns:1fr auto;font-size:12px;color:#c3c9d1}
+.ses small{grid-column:1 / span 2;font-size:9px;color:var(--mute);margin-top:2px;font-family:"Roboto Mono",monospace}
+.ses.on{background:var(--panel2);border-left-color:var(--yellow);color:var(--ink)}
+.ses .c{font-family:"Roboto Mono",monospace;font-size:10px;color:var(--mute)}
+.railfoot{margin-top:auto;padding:10px 16px;border-top:1px solid var(--seam);font-family:"Roboto Mono",monospace;font-size:10px;color:var(--mute)}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+.top{height:48px;border-bottom:1px solid var(--seam);display:flex;align-items:center;gap:8px;padding:0 14px;background:var(--panel)}
+.cmd{width:310px;height:26px;border:1px solid var(--seam);background:var(--bg);display:flex;align-items:center;padding:0 9px;font-size:11px;color:var(--mute)}
+.cmd span{margin-left:auto;font-size:9px;border:1px solid var(--seam);padding:0 4px;font-family:"Roboto Mono",monospace}
+.acts{margin-left:auto;display:flex;gap:6px;align-items:center}
+button{font:inherit;font-size:11px;padding:5px 10px;border:1px solid var(--seam);background:var(--panel2);color:#c3c9d1}
+.primary{background:var(--yellow);border-color:var(--yellow);color:#151200;font-weight:600}
+.danger{margin-left:22px;background:transparent;border-color:#5c2f2b;color:var(--red)}
+.work{flex:1;display:grid;grid-template-columns:1fr 336px;min-height:0}
+.tabs{display:flex;flex-direction:column;border-right:1px solid var(--seam);min-width:0}
+.ticketbar{height:54px;display:grid;grid-template-columns:1fr auto;align-items:center;padding:0 14px;border-bottom:1px solid var(--seam);background:
+repeating-linear-gradient(90deg,transparent 0 23px,rgba(179,148,95,.07) 23px 24px)}
+.ticketbar h1{font-size:15px;font-weight:600}
+.ticketbar .sub{font-family:"Roboto Mono",monospace;font-size:9px;color:var(--kraft);margin-top:3px}
+.ticketbar .counts{display:flex;gap:16px;font-family:"Roboto Mono",monospace;font-size:9px;color:var(--mute)}
+.ticketbar .counts b{color:var(--ink);font-size:12px}
+.cols,.row{display:grid;grid-template-columns:30px 1fr 250px 78px 30px;gap:8px;align-items:center;padding:0 14px}
+.cols{height:24px;border-bottom:1px solid var(--seam);font-size:8px;letter-spacing:.16em;color:var(--mute);text-transform:uppercase}
+.row{height:30px;border-bottom:1px solid #20242a;font-size:12px;color:#d3d8de}
+.row .pos{font-family:"Roboto Mono",monospace;font-size:10px;color:#626a75;text-align:right}
+.row .u{font-family:"Roboto Mono",monospace;font-size:9px;color:#6b7480;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl}
+.row .s{font-family:"Barlow Condensed",sans-serif;font-size:10px;letter-spacing:.12em;text-align:right}
+.s.open{color:var(--yellow)}.s.sleep{color:#c9a24a}.s.keep{color:var(--green)}.s.chg{color:var(--red);border-bottom:3px double var(--red)}
+.kb{width:12px;height:12px;border:1px solid #465057;justify-self:center}
+.kb.on{background:var(--yellow);border-color:var(--yellow)}
+.grp{height:28px;display:flex;align-items:center;gap:8px;padding:0 14px;background:var(--panel2);border-bottom:1px solid var(--seam);font-family:"Barlow Condensed",sans-serif;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#aab2bd}
+.grp .cnt{margin-left:auto;font-family:"Roboto Mono",monospace;font-size:9px;color:var(--mute);letter-spacing:0}
+.insp{background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.ticket{position:relative;margin:14px 14px 0;background:var(--kraft);color:#211a0d;padding:12px 14px}
+.ticket:before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:repeating-linear-gradient(90deg,#8f7444 0 12px,#d8c096 12px 20px)}
+.ticket .lab{font-family:"Barlow Condensed",sans-serif;font-size:8px;letter-spacing:.24em}
+.ticket .nm{font-size:15px;font-weight:600;margin-top:5px}
+.ticket .row2{display:flex;justify-content:space-between;margin-top:10px;font-family:"Roboto Mono",monospace;font-size:9px}
+.ticket .big{font-size:22px}
+.kv{display:grid;grid-template-columns:1fr auto;gap:8px;padding:7px 14px;border-bottom:1px solid #20242a;font-size:11px;color:#c3c9d1}
+.kv span{color:var(--mute);font-size:9px;letter-spacing:.12em;text-transform:uppercase}
+.kv b{font-family:"Roboto Mono",monospace;font-weight:400}
+.acts2{padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.acts2 button{text-align:left}
+.dangerzone{margin-top:auto;padding:0 14px 16px}
+.dangerzone p{font-size:9px;color:#626a75;line-height:1.5;margin:18px 0 8px;max-width:220px}
+.ghost{width:100%;text-align:left;border-color:#4a2b33;color:var(--red);background:transparent}
+.foot{height:46px;border-top:1px solid var(--seam);display:grid;grid-template-columns:repeat(5,1fr);background:var(--panel)}
+.foot div{padding:6px 14px;border-right:1px solid var(--seam)}
+.foot span{display:block;font-family:"Barlow Condensed",sans-serif;font-size:8px;letter-spacing:.2em;color:var(--mute)}
+.foot b{font-family:"Roboto Mono",monospace;font-size:13px;font-weight:500}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span><b>TABULK</b><span>CRIB 01</span></div>
+  <div class="rail">
+    <div class="ses on"><span>Q4 pricing research</span><span class="c">64</span><small>picked · 09:41</small></div>
+    <div class="ses"><span>DSP evaluation</span><span class="c">38</span><small>stored</small></div>
+    <div class="ses"><span>Onboarding rewrite</span><span class="c">27</span><small>stored</small></div>
+    <div class="ses"><span>Vietnam travel</span><span class="c">41</span><small>stored</small></div>
+    <div class="ses"><span>Reading list</span><span class="c">19</span><small>stored</small></div>
+  </div>
+  <div class="railfoot">6 SESSIONS · 214 ITEMS</div>
+</aside>
+<main>
+  <div class="top">
+    <div class="cmd">Search tabs, sessions, URLs<span>Ctrl K</span></div>
+    <div class="acts"><button>Sort</button><button>Group</button><button>Sync now</button><button class="primary">Load</button><button class="danger">Remove</button></div>
+  </div>
+  <div class="work">
+    <div class="tabs">
+      <div class="ticketbar">
+        <div><h1>Q4 pricing research</h1><div class="sub">BIN 03 · WINDOW 01 · CAPTURED 09:41</div></div>
+        <div class="counts"><span><b>64</b> ITEMS</span><span><b>3</b> BINS</span><span><b>12</b> SLEEPING</span></div>
+      </div>
+      <div class="cols"><span></span><span>tab</span><span>url</span><span>state</span><span></span></div>
+      <div class="grp">bin 03 · pricing docs<span class="cnt">22</span></div>
+      <div class="row"><span class="pos">01</span><span>Pricing experiments in B2B SaaS</span><span class="u">posthog.com/blog/pricing-experiments</span><span class="s keep">KEPT</span><span class="kb on"></span></div>
+      <div class="row"><span class="pos">02</span><span>Stripe pricing — usage based billing</span><span class="u">stripe.com/pricing</span><span class="s chg">EDITED</span><span class="kb"></span></div>
+      <div class="row"><span class="pos">03</span><span>Linear changelog: plan changes</span><span class="u">linear.app/changelog</span><span class="s sleep">SLEEP</span><span class="kb"></span></div>
+      <div class="row"><span class="pos">04</span><span>SaaS pricing teardown, 2026</span><span class="u">priceintelligently.com/teardown</span><span class="s open">OPEN</span><span class="kb"></span></div>
+      <div class="row"><span class="pos">05</span><span>Usage-based pricing calculator</span><span class="u">metronome.com/calculator</span><span class="s sleep">SLEEP</span><span class="kb"></span></div>
+      <div class="grp">bin 07 · competitors<span class="cnt">18</span></div>
+      <div class="row"><span class="pos">23</span><span>Arc browser pricing page</span><span class="u">arc.net/pricing</span><span class="s sleep">SLEEP</span><span class="kb"></span></div>
+      <div class="row"><span class="pos">24</span><span>Tab manager comparison 2026</span><span class="u">tabs.spacecompare.io</span><span class="s sleep">SLEEP</span><span class="kb"></span></div>
+      <div class="grp">bin 14 · data<span class="cnt">14</span></div>
+      <div class="row"><span class="pos">41</span><span>Churn cohort Q3 — warehouse</span><span class="u">metabase.internal/q3-churn</span><span class="s open">OPEN</span><span class="kb"></span></div>
+    </div>
+    <div class="insp">
+      <div class="ticket">
+        <div class="lab">PICK TICKET · BIN 03</div>
+        <div class="nm">Q4 pricing research</div>
+        <div class="row2"><span>PICKED 09:41</span><span class="big">64</span></div>
+        <div class="row2"><span>WINDOW 01</span><span>12 SLEEPING</span></div>
+      </div>
+      <div class="kv"><span>groups</span><b>3</b></div>
+      <div class="kv"><span>ram saved</span><b>1.4 GB</b></div>
+      <div class="kv"><span>last capture</span><b>09:41</b></div>
+      <div class="kv"><span>dirty</span><b>yes</b></div>
+      <div class="acts2"><button>Sort window</button><button>Group window</button><button>Export JSON</button></div>
+      <div class="dangerzone">
+        <p>Deleting a bin cannot be undone from here.</p>
+        <button class="ghost">Delete session</button>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <div><span>BINS</span><b>03</b></div>
+    <div><span>ITEMS</span><b>064</b></div>
+    <div><span>SLEEPING</span><b>012</b></div>
+    <div><span>RELEASED</span><b>1.4 GB</b></div>
+    <div><span>CAPTURE</span><b>09:41</b></div>
+  </div>
+</main>
+</body>
+</html>

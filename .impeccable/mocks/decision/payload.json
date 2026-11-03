@@ -1,0 +1,149 @@
+{
+  "title": "Choose the visual world",
+  "question": "The roll assigned the drawing set. Keep it, take an alternate, or re-roll.",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "Drawing Set",
+      "kicker": "THE ROLL",
+      "lineage": "architect's drawing set and sheet index",
+      "thesis": "Sessions are sheets in one working drawing set, and the loaded window is the current sheet.",
+      "palette": ["#f4f3ec", "#1b2a41", "#b33a2b", "#6d7f6a", "#d9dcd2"],
+      "materials": ["vellum", "ink linework", "title block"],
+      "viewport": "A numbered sheet index on the left, the loaded session as the current sheet in the middle, and a title block along the bottom carrying its counts.",
+      "risk": "Reads as a blueprint costume unless the grid, hairlines and mono numerals carry real data.",
+      "raised": [
+        {
+          "from": "digital-design-canon-metro-typographic-tiles",
+          "raise": "The loaded session's index band is a flooded ink field, and each group number is set at poster scale in the margin."
+        },
+        {
+          "from": "signals-instruments-split-flap-concourse",
+          "raise": "A row changed since the last capture keeps an amber revision lamp until the next capture clears it."
+        },
+        {
+          "from": "rw-manual-acetate-tab-board",
+          "raise": "State changes are two-frame steps with no easing curve, and index tab bands grow in proportion to their tab count."
+        }
+      ],
+      "html": ".impeccable/mocks/decision/assigned.html"
+    },
+    {
+      "id": "model-pick",
+      "kind": "pick",
+      "kicker": "IMPECCABLE’S PICK",
+      "label": "Card Catalogue",
+      "lineage": "research library card catalogue",
+      "thesis": "Every session is a drawer in a working catalogue, and every group is a divider card inside it.",
+      "palette": ["#f1e6cf", "#7a5230", "#b08d57", "#1f1a16", "#b23a2a"],
+      "materials": ["oak cabinet", "typed cards", "brass label holders"],
+      "viewport": "A brass-edged drawer rail, the open drawer holding the session's groups as divider cards, and a stamped count on every row.",
+      "risk": "The card-catalogue motif is the most familiar answer for tab tools; its familiarity is the trade.",
+      "html": ".impeccable/mocks/decision/model-pick.html"
+    },
+    {
+      "id": "challenger-gate-board",
+      "kind": "challenger",
+      "catalogId": "vernacular-ephemera-boarding-pass-and-gate-board",
+      "label": "Gate Board",
+      "verdict": "competitive",
+      "lineage": "segmented boarding pass and live gate board",
+      "thesis": "The session is a pass, tabs are rows on a board that re-ranks in place.",
+      "palette": ["#f2f3f1", "#101418", "#d9822b", "#7c8794"],
+      "materials": ["high-contrast panels", "tabular figures", "scannable block"],
+      "viewport": "A segmented pass header for the loaded session over a ranked tab board whose rows hold their identity when reordered.",
+      "case": "Holds product clarity: segmented metadata and in-place re-ranking map to the session summary and tab order; loses audience identification for a browser extension.",
+      "risk": "Airport chrome on a work tool if the alert colour is used for anything but changes.",
+      "html": ".impeccable/mocks/decision/challenger-gate-board.html"
+    },
+    {
+      "id": "challenger-split-flap",
+      "kind": "challenger",
+      "catalogId": "signals-instruments-split-flap-concourse",
+      "label": "Split-Flap Board",
+      "verdict": "declined",
+      "lineage": "rail concourse departure board",
+      "thesis": "Rows cascade to their new value and settle.",
+      "palette": ["#17181a", "#f5f5f2", "#d9a21b", "#8d949b"],
+      "materials": ["matte flap faces", "brushed steel", "row lamps"],
+      "viewport": "A ruled board where session rows update in place.",
+      "case": "Fuses poorly: the concourse ranks departures, not workspaces, and the cascade costs motion for no reading gain.",
+      "risk": "Novelty animation on every update.",
+      "kept": "Row-level change held in place until it has been seen."
+    },
+    {
+      "id": "challenger-metro",
+      "kind": "challenger",
+      "catalogId": "digital-design-canon-metro-typographic-tiles",
+      "label": "Metro Tiles",
+      "verdict": "declined",
+      "lineage": "typographic tile signage",
+      "thesis": "Giant cropped words and colour fields are the interface.",
+      "palette": ["#0b0b0b", "#00b3c8", "#ff2e88", "#f2f2f2"],
+      "materials": ["flat colour fields", "oversized type"],
+      "viewport": "A black panorama of cropped headlines and colour tiles.",
+      "case": "Fuses poorly: it spends the viewport on type scale and leaves no room for counts and states.",
+      "risk": "Poster first, tool second.",
+      "kept": "One saturated field owning a whole region instead of an accent stripe."
+    },
+    {
+      "id": "challenger-orienteering",
+      "kind": "challenger",
+      "catalogId": "notation-diagram-systems-orienteering-map",
+      "label": "Orienteering Map",
+      "verdict": "declined",
+      "lineage": "orienteering course over an ISOM map",
+      "thesis": "Terrain is a fixed colour language, the active course rides above it.",
+      "palette": ["#ffffff", "#d9c58a", "#7f8f4f", "#8c5a3c", "#6a3fa0"],
+      "materials": ["ISOM inks", "contour lines", "purple course overlay"],
+      "viewport": "A legend-led map where the active route is the only purple thing.",
+      "case": "Fuses poorly: a map answers 'where am I going', while the manager answers 'what is in this session'.",
+      "risk": "Map metaphor becomes decoration the first time no route is drawn.",
+      "kept": "A legend that ranks symbols by importance instead of explaining every one."
+    },
+    {
+      "id": "challenger-acetate",
+      "kind": "challenger",
+      "catalogId": "rw-manual-acetate-tab-board",
+      "label": "Acetate Manual",
+      "verdict": "declined",
+      "lineage": "boxed-software manual with punched acetate leaves",
+      "thesis": "Each layer is a clear leaf hinged over a coloured divider board.",
+      "palette": ["#f2c400", "#e2662c", "#2f6f6a", "#f7f7f4"],
+      "materials": ["milk acetate", "coloured boards", "punch holes"],
+      "viewport": "A stepped tab rail down the fore edge and a single measured text column.",
+      "case": "Fuses poorly: the ply hierarchy has no product fact behind it, and a punched-hole control is not a known web control.",
+      "risk": "Lovely artifact, unusable working screen.",
+      "kept": "Proportional tab bands and step motion instead of easing."
+    },
+    {
+      "id": "challenger-streaming",
+      "kind": "challenger",
+      "catalogId": "pop-culture-shelf-streaming-title-card-wall",
+      "label": "Streaming Wall",
+      "verdict": "declined",
+      "lineage": "streaming catalog rows of poster tiles",
+      "thesis": "A wall of rows where the focused tile expands and tells you what it is.",
+      "palette": ["#0e1014", "#1a1d24", "#e8e6e0", "#e0b23c"],
+      "materials": ["poster artwork", "deep neutral ground"],
+      "viewport": "Horizontal rows of fixed-ratio tiles under row headings.",
+      "case": "Fuses poorly: it depends on artwork the product does not have, and horizontal rails read slower than a dense list.",
+      "risk": "Empty poster frames the moment real data arrives.",
+      "kept": "One focused row lifting while the rest recede."
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code" },
+  "canon": true,
+  "steer": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "The category standard",
+    "thesis": "A neutral admin shell with a light sidebar, one accent colour and a system sans.",
+    "palette": ["#ffffff", "#111827", "#2563eb", "#6b7280"],
+    "materials": ["clean grid", "soft cards"],
+    "viewport": "Sidebar of sessions, header with search and one primary button, white content cards.",
+    "risk": "By design indistinguishable from every other tab manager."
+  }
+}

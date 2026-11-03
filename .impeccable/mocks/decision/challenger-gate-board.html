@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tabulk - Gate Board</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--panel:#f2f3f1;--ink:#101418;--rule:#d3d8dc;--amber:#d9822b;--mute:#7c8794;--white:#fff}
+html,body{width:1440px;height:900px;overflow:hidden}
+body{background:var(--panel);color:var(--ink);font-family:Archivo,system-ui,sans-serif;display:flex}
+.mono{font-family:"Roboto Mono",monospace;font-variant-numeric:tabular-nums}
+aside{width:264px;border-right:1px solid var(--rule);background:#e9ebe8;display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:9px;padding:18px 18px 14px}
+.mark{width:20px;height:20px;background:var(--ink);display:grid;place-content:center;gap:2px}
+.mark i{display:block;height:2px;background:#f2f3f1;width:11px}
+.mark i:nth-child(2){width:7px}.mark i:nth-child(3){width:3px}
+.brand b{letter-spacing:.2em;font-size:14px}
+.brand span{margin-left:auto;font-size:9px;letter-spacing:.14em;color:var(--mute)}
+.lbl{padding:10px 18px 4px;font-size:9px;letter-spacing:.18em;color:var(--mute)}
+.ses{display:grid;grid-template-columns:1fr auto;gap:1px 8px;padding:9px 18px;border-top:1px solid var(--rule);font-size:13px}
+.ses small{grid-column:1 / span 2;font-size:9px;letter-spacing:.12em;color:var(--mute)}
+.ses.on{background:var(--ink);color:var(--white)}
+.ses.on small{color:#aab4bf}
+.ses .c{text-align:right;font-size:11px}
+.bottom{margin-top:auto;border-top:1px solid var(--rule);padding:12px 18px;font-size:9px;letter-spacing:.14em;color:var(--mute)}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+.top{height:54px;border-bottom:1px solid var(--ink);display:flex;align-items:center;gap:8px;padding:0 22px;background:var(--white)}
+.top .t{font-size:10px;letter-spacing:.18em;color:var(--mute)}
+.top .t b{color:var(--ink)}
+.acts{margin-left:auto;display:flex;gap:6px}
+button{font:inherit;font-size:11px;padding:6px 11px;border:1px solid var(--rule);background:var(--white);color:var(--ink)}
+.primary{background:var(--ink);color:var(--white);border-color:var(--ink)}
+.pass{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr 1.2fr;margin:18px 22px;border:1px solid var(--ink);background:var(--white)}
+.seg{padding:12px 14px;border-right:1px dashed var(--rule);position:relative}
+.seg:last-child{border-right:none}
+.seg span{display:block;font-size:8px;letter-spacing:.2em;color:var(--mute);margin-bottom:5px}
+.seg b{font-size:15px;font-weight:600}
+.seg .big{font-size:26px;letter-spacing:-.02em}
+.barcode{display:flex;align-items:flex-end;gap:2px;height:34px}
+.barcode i{display:block;width:2px;background:var(--ink)}
+.board{margin:0 22px;background:var(--white);border:1px solid var(--ink);display:flex;flex-direction:column;overflow:hidden;flex:1}
+.bhead,.row{display:grid;grid-template-columns:44px 34px 1fr 280px 92px 70px;align-items:center;gap:10px;padding:0 14px}
+.bhead{height:32px;border-bottom:1px solid var(--ink);font-size:8px;letter-spacing:.18em;color:var(--mute)}
+.row{height:36px;border-bottom:1px solid #e3e6e8;font-size:12px}
+.row .pos{font-size:11px;color:var(--mute)}
+.row .fav{width:15px;height:15px;border:1px solid var(--rule);background:#eef0f1}
+.row .u{font-size:9px;color:var(--mute);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl}
+.row .s{font-size:9px;letter-spacing:.12em;text-align:right;color:var(--mute)}
+.row.chg{background:#fdf4e8;border-left:3px solid var(--amber);padding-left:11px}
+.row.chg .s{color:var(--amber)}
+.row .pin{font-size:9px;letter-spacing:.1em;color:var(--mute);text-align:right}
+.foot{display:flex;gap:28px;border-top:1px solid var(--ink);background:var(--white);padding:12px 22px;font-size:9px;letter-spacing:.14em;color:var(--mute)}
+.foot b{color:var(--ink);font-size:12px}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span><b>TABULK</b><span>W1</span></div>
+  <div class="lbl">SESSIONS</div>
+  <div class="ses"><span>Q4 pricing research</span><span class="c mono">64</span><small>LOADED · 09:41</small></div>
+  <div class="ses"><span>DSP evaluation</span><span class="c mono">38</span><small>STORED</small></div>
+  <div class="ses"><span>Onboarding rewrite</span><span class="c mono">27</span><small>STORED</small></div>
+  <div class="ses"><span>Vietnam travel</span><span class="c mono">41</span><small>STORED</small></div>
+  <div class="ses on"><span>Reading list</span><span class="c mono">19</span><small>PREVIEW</small></div>
+  <div class="bottom">6 SESSIONS · 214 TABS</div>
+</aside>
+<main>
+  <div class="top">
+    <div class="t">GATE&nbsp; / &nbsp;<b>A-03 · Q4 PRICING RESEARCH</b></div>
+    <div class="acts"><button>Sort</button><button>Group</button><button>Ungroup</button><button class="primary">Sync now</button></div>
+  </div>
+  <div class="pass">
+    <div class="seg"><span>SESSION</span><b>Q4 pricing research</b></div>
+    <div class="seg"><span>WINDOW</span><b class="mono">01</b></div>
+    <div class="seg"><span>CAPTURED</span><b class="mono">09:41</b></div>
+    <div class="seg"><span>TABS</span><b class="big mono">64</b></div>
+    <div class="seg"><span>SEQUENCE</span><div class="barcode"><i style="height:34px"></i><i style="height:22px"></i><i style="height:30px"></i><i style="height:14px"></i><i style="height:34px"></i><i style="height:26px"></i><i style="height:18px"></i><i style="height:32px"></i><i style="height:12px"></i><i style="height:28px"></i><i style="height:34px"></i><i style="height:20px"></i><i style="height:30px"></i></div></div>
+  </div>
+  <div class="board">
+    <div class="bhead"><span>POS</span><span></span><span>TAB</span><span>URL</span><span>STATE</span><span>GROUP</span></div>
+    <div class="row"><span class="pos mono">01</span><span class="fav"></span><span>Pricing experiments in B2B SaaS</span><span class="u">posthog.com/blog/pricing-experiments</span><span class="s">KEPT</span><span class="pin">DOCS</span></div>
+    <div class="row chg"><span class="pos mono">02</span><span class="fav"></span><span>Stripe pricing - usage based billing</span><span class="u">stripe.com/pricing</span><span class="s">GATE CHANGED</span><span class="pin">DOCS</span></div>
+    <div class="row"><span class="pos mono">03</span><span class="fav"></span><span>Linear changelog: plan changes</span><span class="u">linear.app/changelog</span><span class="s">SUSPENDED</span><span class="pin">DOCS</span></div>
+    <div class="row"><span class="pos mono">04</span><span class="fav"></span><span>SaaS pricing teardown, 2026</span><span class="u">priceintelligently.com/teardown</span><span class="s">OPEN</span><span class="pin">DOCS</span></div>
+    <div class="row"><span class="pos mono">05</span><span class="fav"></span><span>Arc browser pricing page</span><span class="u">arc.net/pricing</span><span class="s">SUSPENDED</span><span class="pin">COMP</span></div>
+    <div class="row"><span class="pos mono">06</span><span class="fav"></span><span>Tab manager comparison 2026</span><span class="u">tabs.spacecompare.io</span><span class="s">SUSPENDED</span><span class="pin">COMP</span></div>
+    <div class="row"><span class="pos mono">07</span><span class="fav"></span><span>Churn cohort Q3 - warehouse</span><span class="u">metabase.internal/q3-churn</span><span class="s">OPEN</span><span class="pin">DATA</span></div>
+    <div class="row"><span class="pos mono">08</span><span class="fav"></span><span>Pricing page teardown video</span><span class="u">youtube.com/watch?v=price</span><span class="s">SUSPENDED</span><span class="pin">COMP</span></div>
+  </div>
+  <div class="foot"><span><b>64</b> TABS</span><span><b>3</b> GROUPS</span><span><b>12</b> SUSPENDED</span><span><b>1.4 GB</b> SAVED</span><span style="margin-left:auto">RERANKED IN PLACE · ROW 02 HELD</span></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tabulk - Card Catalogue</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;600&family=Courier+Prime:wght@400;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--card:#f1e6cf;--oak:#7a5230;--brass:#b08d57;--ink:#1f1a16;--red:#b23a2a;--oak2:#66421f}
+html,body{width:1440px;height:900px;overflow:hidden}
+body{background:#e6dcc6;color:var(--ink);font-family:"Courier Prime",ui-monospace,monospace;display:flex}
+aside{width:288px;background:var(--oak);border-right:6px solid var(--oak2);display:flex;flex-direction:column;padding:16px 14px;gap:7px}
+.brand{display:flex;align-items:center;gap:9px;color:#f4ecd9;padding:4px 4px 16px}
+.mark{width:20px;height:20px;background:#f4ecd9;display:grid;place-content:center;gap:2px}
+.mark i{display:block;height:2px;background:var(--oak);width:11px}
+.mark i:nth-child(2){width:7px}.mark i:nth-child(3){width:3px}
+.brand b{letter-spacing:.24em;font-family:Archivo,sans-serif;font-size:15px}
+.drawer{background:linear-gradient(#9b6c40,#7d5330);border:1px solid #55371a;border-top-color:#b98a5a;border-radius:2px;padding:9px 10px;display:grid;grid-template-columns:1fr auto;gap:2px 8px;cursor:pointer}
+.drawer .h{grid-column:1 / span 2;height:14px;margin:-4px 34px 4px;background:var(--brass);border:1px solid #6f5527;font-family:Archivo,sans-serif;font-size:8px;letter-spacing:.18em;color:#2a1f10;display:grid;place-content:center}
+.drawer .nm{color:#f6eeda;font-family:Archivo,sans-serif;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drawer .ct{color:#e8d3b4;font-size:10px}
+.drawer.on{background:var(--ink);border-color:#000;box-shadow:inset 0 0 0 1px #4a4036}
+.drawer.on .h{background:var(--red);color:#fff}
+.drawer.on .ct{color:#d8c9b4}
+main{flex:1;display:flex;flex-direction:column;background:
+repeating-linear-gradient(90deg,transparent 0 39px,rgba(122,82,48,.08) 39px 40px),#ede4d0}
+.bar{height:54px;display:flex;align-items:center;gap:8px;padding:0 26px;border-bottom:2px solid var(--ink);background:var(--card)}
+.bar .q{font-size:10px;letter-spacing:.2em;color:#7a6a52}
+.bar .tools{margin-left:auto;display:flex;gap:6px}
+button{font:inherit;font-size:10px;letter-spacing:.08em;padding:6px 10px;border:1.5px solid var(--ink);background:transparent;color:var(--ink)}
+.primary{background:var(--ink);color:var(--card)}
+.open{flex:1;padding:22px 30px 0;overflow:hidden;display:flex;flex-direction:column}
+.slip{display:grid;grid-template-columns:74px 1fr auto;align-items:end;gap:16px;border-bottom:2px solid var(--ink);padding-bottom:12px}
+.slip .no{font-size:40px;line-height:.9;color:var(--red)}
+h1{font-family:Archivo,sans-serif;font-size:31px;line-height:1;letter-spacing:-.01em}
+.slip .meta{font-size:10px;line-height:1.9;text-align:right;color:#6d5c44}
+.slip .meta b{color:var(--ink)}
+.tabs{display:flex;align-items:flex-end;gap:0;margin-top:18px;border-bottom:1.5px solid var(--ink)}
+.tab{font-family:Archivo,sans-serif;font-size:11px;letter-spacing:.06em;padding:8px 16px 7px;border:1.5px solid var(--ink);border-bottom:none;background:#e3d5b8;margin-right:-1px;color:#5d4b35}
+.tab.on{background:var(--card);padding-bottom:9px;margin-bottom:-1.5px;color:var(--ink);font-weight:600}
+.tab .n{font-family:"Courier Prime",monospace;font-size:9px;color:#8a7458;margin-left:8px}
+.cards{padding:14px 0 0;display:flex;flex-direction:column;gap:0;overflow:hidden}
+.rule{display:grid;grid-template-columns:34px 1fr 250px 74px 54px;gap:10px;align-items:center;padding:8px 4px;border-bottom:1px solid #cdbb9a;background:var(--card);box-shadow:0 1px 0 #fff9ec inset}
+.rule .k{font-size:10px;color:#9a8362}
+.rule .t{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rule .u{font-size:9px;color:#8a7458;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl}
+.rule .s{font-size:9px;letter-spacing:.08em;text-align:right;color:#8a7458}
+.stamp{justify-self:end;border:1.5px solid var(--red);color:var(--red);font-family:Archivo,sans-serif;font-size:8px;letter-spacing:.12em;padding:2px 5px;transform:rotate(-2deg)}
+.legend{margin-top:auto;border-top:2px solid var(--ink);background:var(--card);padding:10px 26px;display:flex;gap:26px;font-size:9px;letter-spacing:.1em;color:#7a6a52}
+.legend b{color:var(--ink)}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span><b>TABULK</b></div>
+  <div class="drawer on"><div class="h">A-03 · OPEN</div><span class="nm">Q4 pricing research</span><span class="ct">64</span></div>
+  <div class="drawer"><div class="h">A-01</div><span class="nm">DSP evaluation</span><span class="ct">38</span></div>
+  <div class="drawer"><div class="h">A-04</div><span class="nm">Onboarding rewrite</span><span class="ct">27</span></div>
+  <div class="drawer"><div class="h">A-05</div><span class="nm">Vietnam travel</span><span class="ct">41</span></div>
+  <div class="drawer"><div class="h">A-06</div><span class="nm">Reading list</span><span class="ct">19</span></div>
+  <div class="drawer"><div class="h">A-07</div><span class="nm">Backend rewrite</span><span class="ct">25</span></div>
+</aside>
+<main>
+  <div class="bar">
+    <div class="q">CATALOGUE / A-03 · WINDOW 1 · CAPTURED 09:41</div>
+    <div class="tools"><button>Sort</button><button>Group</button><button>Split</button><button class="primary">Sync now</button></div>
+  </div>
+  <div class="open">
+    <div class="slip">
+      <div class="no">A-03</div>
+      <h1>Q4 pricing research</h1>
+      <div class="meta">LOADED 12 MIN AGO<br><b>64</b> TABS &nbsp; <b>3</b> GROUPS &nbsp; <b>12</b> SUSPENDED</div>
+    </div>
+    <div class="tabs">
+      <div class="tab on">PRICING DOCS<span class="n">22</span></div>
+      <div class="tab">COMPETITORS<span class="n">18</span></div>
+      <div class="tab">DATA<span class="n">14</span></div>
+      <div class="tab">UNFILED<span class="n">10</span></div>
+    </div>
+    <div class="cards">
+      <div class="rule"><span class="k">01</span><span class="t">Pricing experiments in B2B SaaS</span><span class="u">posthog.com/blog/pricing-experiments</span><span class="s">KEPT</span><span class="stamp">KEEP</span></div>
+      <div class="rule"><span class="k">02</span><span class="t">Stripe pricing - usage based billing</span><span class="u">stripe.com/pricing</span><span class="s">CHANGED</span><span class="stamp">EDIT</span></div>
+      <div class="rule"><span class="k">03</span><span class="t">Linear changelog: plan changes</span><span class="u">linear.app/changelog</span><span class="s">SUSPENDED</span><span class="stamp">SLEEP</span></div>
+      <div class="rule"><span class="k">04</span><span class="t">SaaS pricing teardown, 2026</span><span class="u">priceintelligently.com/teardown</span><span class="s">OPEN</span><span class="stamp">LIVE</span></div>
+      <div class="rule"><span class="k">05</span><span class="t">Usage-based pricing calculator</span><span class="u">metronome.com/calculator</span><span class="s">SUSPENDED</span><span class="stamp">SLEEP</span></div>
+      <div class="rule"><span class="k">06</span><span class="t">Annual vs monthly discount norms</span><span class="u">openviewpartners.com/benchmarks</span><span class="s">OPEN</span><span class="stamp">LIVE</span></div>
+    </div>
+  </div>
+  <div class="legend"><span><b>64</b> CARDS FILED</span><span><b>3</b> DIVIDERS</span><span><b>12</b> SLEEPING</span><span><b>1.4 GB</b> RELEASED</span><span style="margin-left:auto">LAST FILED 09:41</span></div>
+</main>
+</body>
+</html>

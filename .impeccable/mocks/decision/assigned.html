@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tabulk - Drawing Set</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+--vellum:#f4f3ec;--ink:#1b2a41;--red:#b33a2b;--sage:#6d7f6a;--field:#d9dcd2;--line:#b9bdb4;--muted:#6c7369;
+}
+html,body{width:1440px;height:900px;overflow:hidden}
+body{background:var(--vellum);color:var(--ink);font-family:Archivo,system-ui,sans-serif;display:flex}
+.mono{font-family:"Roboto Mono",monospace;font-variant-numeric:tabular-nums}
+aside{width:296px;border-right:1px solid var(--ink);display:flex;flex-direction:column;background:
+repeating-linear-gradient(0deg,transparent 0 23px,rgba(27,42,65,.045) 23px 24px)}
+.brand{display:flex;align-items:center;gap:10px;padding:20px 20px 16px;border-bottom:1px solid var(--ink)}
+.mark{width:22px;height:22px;border:1.5px solid var(--ink);display:grid;place-content:center;gap:2px}
+.mark i{display:block;height:2px;background:var(--ink)}
+.mark i:nth-child(1){width:12px}.mark i:nth-child(2){width:8px}.mark i:nth-child(3){width:4px}
+.brand b{font-size:17px;letter-spacing:.22em}
+.rev{margin-left:auto;font-size:10px;letter-spacing:.18em;color:var(--muted)}
+.search{margin:14px 16px;padding:8px 10px;border:1px solid var(--line);background:#fff;font-size:12px;color:var(--muted);display:flex}
+.search span{margin-left:auto;font-size:10px;border:1px solid var(--line);padding:0 4px}
+.idx-head,.sheet{display:grid;grid-template-columns:54px 1fr 36px;align-items:center}
+.idx-head{padding:0 16px 6px;font-size:9px;letter-spacing:.18em;color:var(--muted)}
+.sheets{list-style:none}
+.sheet{padding:9px 16px;border-top:1px solid rgba(27,42,65,.12);font-size:13px;cursor:pointer}
+.sheet .no{font-size:10px;color:var(--muted)}
+.sheet .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .c{text-align:right;font-size:11px;color:var(--muted)}
+.sheet.active{background:var(--ink);color:var(--vellum);border-color:var(--ink)}
+.sheet.active .no,.sheet.active .c{color:#a9b4c6}
+.idx-foot{margin-top:auto;padding:12px 16px;border-top:1px solid var(--ink);font-size:10px;letter-spacing:.12em;color:var(--muted)}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+.bar{height:52px;border-bottom:1px solid var(--ink);display:flex;align-items:center;gap:8px;padding:0 22px}
+.crumbs{font-size:10px;letter-spacing:.2em;color:var(--muted)}
+.crumbs b{color:var(--ink)}
+.tools{margin-left:auto;display:flex;gap:6px}
+button{font:inherit;font-size:11px;letter-spacing:.04em;padding:6px 11px;border:1px solid var(--line);background:transparent;color:var(--ink)}
+.primary{background:var(--red);border-color:var(--red);color:#fdf9f2}
+.sheet-head{padding:26px 28px 18px;display:grid;grid-template-columns:86px 1fr auto;grid-template-rows:auto auto;column-gap:16px;border-bottom:1px solid var(--ink)}
+.num{grid-row:1 / span 2;font-size:44px;line-height:1;letter-spacing:-.02em;font-family:"Roboto Mono",monospace}
+h1{font-size:34px;line-height:1.05;letter-spacing:-.02em;font-weight:600}
+.meta{grid-column:2;margin-top:8px;font-size:9px;letter-spacing:.16em;color:var(--muted)}
+.stats{grid-column:3;grid-row:1 / span 2;text-align:right;font-size:11px;line-height:1.9;color:var(--muted)}
+.stats b{color:var(--ink);font-size:15px}
+.groups{flex:1;overflow:hidden;padding:0 28px}
+.grp{display:grid;grid-template-columns:64px 1fr;border-bottom:1px solid var(--line);padding:12px 0 8px}
+.gnum{font-size:30px;line-height:.9;color:var(--line)}
+.gsel .gnum{color:var(--red)}
+.ghead{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
+.ghead h2{font-size:13px;letter-spacing:.1em;font-weight:600}
+.ghead .c{font-size:10px;color:var(--muted);letter-spacing:.08em}
+.row{display:grid;grid-template-columns:14px 1fr 300px 96px;align-items:center;gap:10px;padding:6px 0;border-top:1px solid rgba(27,42,65,.09)}
+.lamp{width:6px;height:6px;background:transparent;border:1px solid transparent;justify-self:center}
+.changed .lamp{background:#c9862b;border-color:#c9862b}
+.t{font-size:13px}
+.u{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;direction:rtl}
+.s{font-size:9px;letter-spacing:.14em;text-align:right;color:var(--muted)}
+.s.keep{color:var(--sage)}
+.titleblock{height:88px;border-top:1.5px solid var(--ink);display:grid;grid-template-columns:1.4fr 2.2fr 1fr 1fr 1fr 1.4fr;background:#efeee5}
+.cell{padding:10px 14px;border-right:1px solid var(--line);display:flex;flex-direction:column;justify-content:space-between}
+.cell span{font-size:8px;letter-spacing:.2em;color:var(--muted)}
+.cell b{font-size:13px;font-weight:500}
+.cell .mono{font-size:16px}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span><b>TABULK</b><span class="rev">SET 01</span></div>
+  <div class="search">Search sheets<span>Ctrl K</span></div>
+  <div class="idx-head"><span>SHEET</span><span>SESSION</span><span>TABS</span></div>
+  <ul class="sheets">
+    <li class="sheet"><span class="no mono">A-01</span><span class="n">DSP evaluation</span><span class="c mono">38</span></li>
+    <li class="sheet active"><span class="no mono">A-03</span><span class="n">Q4 pricing research</span><span class="c mono">64</span></li>
+    <li class="sheet"><span class="no mono">A-04</span><span class="n">Onboarding rewrite</span><span class="c mono">27</span></li>
+    <li class="sheet"><span class="no mono">A-05</span><span class="n">Vietnam travel</span><span class="c mono">41</span></li>
+    <li class="sheet"><span class="no mono">A-06</span><span class="n">Reading list</span><span class="c mono">19</span></li>
+    <li class="sheet"><span class="no mono">A-07</span><span class="n">Backend rewrite</span><span class="c mono">25</span></li>
+  </ul>
+  <div class="idx-foot">6 SHEETS · 214 TABS · 1 BOUND</div>
+</aside>
+<main>
+  <div class="bar">
+    <div class="crumbs">SET 01&nbsp; / &nbsp;<b>A-03</b></div>
+    <div class="tools"><button>Sort</button><button>Group</button><button>Ungroup</button><button class="primary">Sync now</button></div>
+  </div>
+  <section class="sheet-head">
+    <div class="num">A-03</div>
+    <h1>Q4 pricing research</h1>
+    <div class="meta">LOADED 12 MIN AGO · WINDOW 1 · LAST CAPTURE 09:41</div>
+    <div class="stats"><div><b>64</b> TABS</div><div><b>3</b> GROUPS · <b>12</b> SUSPENDED</div></div>
+  </section>
+  <section class="groups">
+    <div class="grp gsel">
+      <div class="gnum">01</div>
+      <div>
+        <div class="ghead"><h2>PRICING DOCS</h2><span class="c">22 TABS</span></div>
+        <div class="row"><span class="lamp"></span><span class="t">Pricing experiments in B2B SaaS</span><span class="u mono">https://posthog.com/blog/pricing-experiments</span><span class="s keep">KEPT</span></div>
+        <div class="row changed"><span class="lamp"></span><span class="t">Stripe pricing - usage based billing</span><span class="u mono">https://stripe.com/pricing</span><span class="s">CHANGED</span></div>
+        <div class="row"><span class="lamp"></span><span class="t">Linear changelog: plan changes</span><span class="u mono">https://linear.app/changelog</span><span class="s">SUSPENDED</span></div>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="gnum">02</div>
+      <div>
+        <div class="ghead"><h2>COMPETITORS</h2><span class="c">18 TABS</span></div>
+        <div class="row"><span class="lamp"></span><span class="t">Arc browser pricing page</span><span class="u mono">https://arc.net/pricing</span><span class="s">SUSPENDED</span></div>
+        <div class="row"><span class="lamp"></span><span class="t">Tab manager comparison 2026</span><span class="u mono">https://tabs.spacecompare.io</span><span class="s">SUSPENDED</span></div>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="gnum">03</div>
+      <div>
+        <div class="ghead"><h2>DATA</h2><span class="c">14 TABS</span></div>
+        <div class="row"><span class="lamp"></span><span class="t">Churn cohort Q3 - warehouse</span><span class="u mono">https://metabase.internal/q3-churn</span><span class="s">SUSPENDED</span></div>
+      </div>
+    </div>
+  </section>
+  <footer class="titleblock">
+    <div class="cell"><span>PROJECT</span><b>Tabulk session workspace</b></div>
+    <div class="cell"><span>SESSION / SHEET</span><b>Q4 pricing research &nbsp;·&nbsp; A-03</b></div>
+    <div class="cell"><span>GROUPS</span><b class="mono">03</b></div>
+    <div class="cell"><span>TABS</span><b class="mono">064</b></div>
+    <div class="cell"><span>SUSPENDED</span><b class="mono">012</b></div>
+    <div class="cell"><span>REVISED</span><b class="mono">09:41 · SYNCED</b></div>
+  </footer>
+</main>
+</body>
+</html>
