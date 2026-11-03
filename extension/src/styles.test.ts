@@ -49,11 +49,16 @@ test('every hardcoded hex border has a dark-mode override', () => {
 });
 
 test('the dark overrides that exist are real, not empty rules', () => {
-  // A dark rule that matched the selector but set no border would pass the guard above while
-  // changing nothing, which is the same bug wearing a hat.
+  // A dark rule that matched the selector but painted nothing would pass the guard above while
+  // changing nothing, which is the same bug wearing a hat. Tokens are legitimate values here -
+  // the point is that the declaration has a border to set, not that the value is a literal.
   const darkBorderRules = all.filter((r) => isDark(r.selector) && setsBorder(r.body));
   expect(darkBorderRules.length).toBeGreaterThan(0);
-  expect(darkBorderRules.filter((r) => !hardcodesHexBorder(r.body)).map((r) => r.selector)).toEqual([]);
+  expect(
+    darkBorderRules
+      .filter((r) => /border[a-z-]*\s*:\s*(none|0|transparent|initial|unset)\b/.test(r.body))
+      .map((r) => r.selector),
+  ).toEqual([]);
 });
 
 test('the highlighted palette row carries a shape cue, not only a tint', () => {
@@ -165,16 +170,23 @@ test('the light and dark swatch palettes declare the same nine names in the same
 
 test('the group hover surfaces the swatch has to survive are readable from the sheet', () => {
   // If this stopped finding .group-title:hover, the contrast guard below would quietly check --bg
-  // twice and never look at the hover surface at all, while still passing.
-  expect(declaration(HOVER_LIGHT, 'background')).toBe('#f0efec');
-  expect(declaration(HOVER_DARK, 'background')).toBe('#2b2826');
+  // twice and never look at the hover surface at all, while still passing. Both themes now name
+  // the same token; the guard below resolves it, so a token swap cannot turn into a NaN pass.
+  expect(declaration(HOVER_LIGHT, 'background')).toBe('var(--bg-2)');
+  expect(declaration(HOVER_DARK, 'background')).toBe('var(--bg-2)');
 });
+
+/** Resolves `var(--x)` against the theme's token block, so a guard never measures a variable name. */
+function surfaceValue(selector: string, value: string | undefined, bg: string): string {
+  if (value?.startsWith('var(--')) return customProps(selector)[value.slice(4, -1)] ?? bg;
+  return value ?? bg;
+}
 
 test('every group swatch clears 3:1 on both its resting and hover surfaces', () => {
   const tooLow = THEMES.flatMap((theme) => {
     const declared = customProps(theme.tokens);
     const bg = declared['--bg'];
-    const hover = declaration(theme.hover, 'background') ?? bg;
+    const hover = surfaceValue(theme.tokens, declaration(theme.hover, 'background'), bg);
     return SWATCH_NAMES.flatMap((n) => {
       const value = declared[`--swatch-${n}`];
       // Reported rather than skipped: a missing token would otherwise leave nothing to measure and
@@ -229,7 +241,7 @@ test('the toast text and its Undo action clear 4.5:1 in both themes', () => {
   expect(declaration('.toast', 'color')).toBe('var(--bg)');
   // Without this the light branch below would measure --accent against itself rather than the
   // rule that actually paints the label, which is the no-op-guard trap this file warns about.
-  expect(declaration('.toast-action', 'color')).toBe('var(--accent)');
+  expect(declaration('.toast-action', 'color')).toBe('var(--accent-on-inverse)');
 
   const problems = THEMES.flatMap((theme) => {
     const tokens = customProps(theme.tokens);
@@ -242,13 +254,9 @@ test('the toast text and its Undo action clear 4.5:1 in both themes', () => {
     const body = contrast(surface, text);
     if (body < 4.5) out.push(`toast text is ${body.toFixed(2)}:1 in the ${theme.name} theme`);
 
-    // Light keeps --accent on the near-black surface; dark overrides it because --accent there
-    // is a light orange. Reading the override by selector is what keeps a deleted rule from
-    // silently falling back to the light value.
-    const action =
-      theme.name === 'light'
-        ? tokens['--accent']
-        : declaration('html[data-theme="dark"] .toast-action', 'color');
+    // Both themes read the same token; it carries a different value because the surface flips
+    // from near-black to near-white.
+    const action = tokens['--accent-on-inverse'];
     if (!action) out.push(`the toast action has no colour in the ${theme.name} theme`);
     else {
       const r = contrast(action, surface);
@@ -285,4 +293,120 @@ test('the boolean settings rows put the checkbox beside the text, not under it',
   expect(toggle).toBeDefined();
   expect(toggle?.body).toMatch(/flex-direction:\s*row/);
   expect(toggle?.body).toMatch(/align-items:\s*center/);
+});
+
+// ---- the direction contract, checked numerically ----
+
+/** Parses a token block. Comments are already stripped in `declarations`. */
+const tokenBlock = (selector: string) => all.find((r) => r.selector === selector)?.body ?? '';
+const token = (selector: string, name: string) => {
+  const value = new RegExp(`--${name}:\\s*([^;]+);`).exec(tokenBlock(selector))?.[1]?.trim();
+  if (!value) throw new Error(`missing --${name} in ${selector}`);
+  return value;
+};
+const hexLum = (hex: string) => {
+  const clean = hex.replace('#', '');
+  const [r, g, b] = [0, 2, 4]
+    .map((i) => parseInt(clean.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const ratio = (a: string, b: string) => {
+  const [hi, lo] = [hexLum(a), hexLum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+const TEXT_PAIRS: [string, string][] = [
+  ['ink', 'bg'],
+  ['ink', 'panel'],
+  ['ink', 'bg-2'],
+  ['muted', 'bg'],
+  ['muted', 'panel'],
+  ['muted', 'bg-2'],
+  ['accent-ink', 'bg'],
+  ['accent-ink', 'panel'],
+  ['accent-ink', 'accent-soft'],
+  ['kraft-ink', 'kraft'],
+  ['on-accent', 'accent'],
+  ['on-oxide', 'oxide'],
+  ['rail-ink', 'rail'],
+  ['rail-ink', 'rail-2'],
+  ['rail-muted', 'rail'],
+  ['sleep', 'bg'],
+  ['keep', 'bg'],
+  ['oxide', 'bg'],
+];
+const GRAPHIC_PAIRS: [string, string][] = [
+  ['accent', 'rail'],
+  ['keep', 'panel'],
+  ['oxide', 'panel'],
+  ['focus', 'bg'],
+];
+
+test.each([
+  ['light', ':root'],
+  ['dark', 'html[data-theme="dark"]'],
+])('every text pair clears 4.5:1 in the %s theme', (theme, selector) => {
+  const failures = TEXT_PAIRS.map(([fg, bg]) => {
+    const value = ratio(token(selector, fg), token(selector, bg));
+    return value < 4.5 ? `${theme}: --${fg} on --${bg} = ${value.toFixed(2)}` : null;
+  }).filter(Boolean);
+  expect(failures).toEqual([]);
+});
+
+test.each([
+  ['light', ':root'],
+  ['dark', 'html[data-theme="dark"]'],
+])('every graphical pair clears 3:1 in the %s theme', (theme, selector) => {
+  const failures = GRAPHIC_PAIRS.map(([fg, bg]) => {
+    const value = ratio(token(selector, fg), token(selector, bg));
+    return value < 3 ? `${theme}: --${fg} on --${bg} = ${value.toFixed(2)}` : null;
+  }).filter(Boolean);
+  expect(failures).toEqual([]);
+});
+
+test('the world is square: the control radius is zero and nothing else is rounded', () => {
+  expect(token(':root', 'radius-ctl')).toBe('0px');
+  const rounded = all
+    .flatMap((r) => [...r.body.matchAll(/border-radius:\s*([^;]+);/g)].map((m) => [r.selector, m[1].trim()]))
+    .filter(([, value]) => !['0', '0px', '50%', 'var(--radius-ctl)'].includes(value));
+  expect(rounded).toEqual([]);
+});
+
+test('the three type roles resolve to the bundled families', () => {
+  expect(token(':root', 'font-ui')).toContain('Archivo');
+  expect(token(':root', 'font-display')).toContain('Barlow Condensed');
+  expect(token(':root', 'font-mono')).toContain('Roboto Mono');
+});
+
+test('the shelf header speaks in the display face and the tab url in the mono face', () => {
+  expect(declaration('.group-title .name', 'font-family')).toBe('var(--font-display)');
+  expect(declaration('.group-title .name', 'text-transform')).toBe('uppercase');
+  // `.tab-row .url` appears twice: the narrow-window `display: none` rule comes first, so reading
+  // the first body would miss the declaration this pin is about.
+  const urlRules = all.filter((r) => r.selector === '.tab-row .url').map((r) => r.body).join(';');
+  expect(urlRules).toMatch(/font-family:\s*var\(--font-mono\)/);
+  expect(urlRules).toMatch(/text-align:\s*right/);
+});
+
+test('the shelf scrolls to a long group instead of clipping it', () => {
+  // A group taller than the window was a shrinking flex child, so its own overflow:hidden cut
+  // the last rows off and the shelf had nothing to scroll. Rows must keep their height.
+  expect(declaration('.session-detail > *', 'flex')).toBe('none');
+  expect(declaration('.session-detail', 'overflow')).toBe('auto');
+  // Unselected rail rows drew their actions in --muted, a grey chosen for paper: on the kraft
+  // board it measured as barely-there. Same ink as the row labels now.
+  expect(declaration('.session-rail .rail-row-actions .icon-btn', 'color')).toBe('var(--kraft-ink)');
+});
+
+test('the panels are square worksheets with an ink rule, not floating cards', () => {
+  expect(declaration('.modal', 'border')).toBe('2px solid var(--ink)');
+  expect(declaration('.modal-title', 'font-family')).toBe('var(--font-display)');
+  expect(declaration('.modal-overlay', 'padding')).toBe('calc(var(--grid) * 2)');
+});
+
+test('the popup is a crib ticket: display name and mono footline', () => {
+  expect(declaration('.popup', 'width')).toBe('320px');
+  expect(declaration('.popup .binding .bound .name', 'font-family')).toBe('var(--font-display)');
+  expect(declaration('.popup-foot', 'font-family')).toBe('var(--font-mono)');
 });

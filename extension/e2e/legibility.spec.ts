@@ -308,8 +308,8 @@ test('the popup fits 320px, and every text colour clears WCAG AA', async () => {
       };
     });
     expect(dots.keptClass, `the kept dot must carry its own state, not the live/plain one`).toContain('keep');
-    expect(dots.kept, `a kept-closed dot must be --keep blue, not the live orange`).toBe('rgb(47, 107, 176)');
-    expect(dots.plain, `a plain closed dot must stay muted`).toBe('rgb(114, 107, 103)');
+    expect(dots.kept, `a kept-closed dot must carry the --keep token, not the live accent`).toBe('rgb(63, 107, 70)');
+    expect(dots.plain, `a plain closed dot must stay muted`).toBe('rgb(102, 108, 102)');
 
     // --- 3. hit targets ------------------------------------------------------------------
     const tiny = await manager.evaluate(() =>
@@ -336,7 +336,7 @@ test('the popup fits 320px, and every text colour clears WCAG AA', async () => {
       )!;
       return getComputedStyle(row.querySelector('.dot')!).backgroundColor;
     });
-    expect(keptDark, `the kept dot must take the dark --keep, not reuse the light one`).toBe('rgb(124, 176, 234)');
+    expect(keptDark, `the kept dot must take the dark --keep, not reuse the light one`).toBe('rgb(158, 206, 106)');
     // The popup is a second document with its own copy of the tokens.
     await popup.reload();
     await popup.waitForSelector('.popup .quick-actions', { timeout: 10_000 });

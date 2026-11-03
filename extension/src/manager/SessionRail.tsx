@@ -59,14 +59,21 @@ export function SessionRail({
       </div>
       <div className="rail-rows">
         <ul>
-          {sessions.map((s) => (
-            <li key={s.id} className={s.id === activeId ? 'current' : ''}>
+          {sessions.map((s, i) => (
+            <li
+              key={s.id}
+              className={[s.id === activeId ? 'current' : '', s.id === liveSessionId ? 'is-loaded' : '']
+                .filter(Boolean)
+                .join(' ')}
+              data-loaded={s.id === liveSessionId ? 'true' : undefined}
+            >
               <button
                 type="button"
                 className="rail-select"
                 aria-current={s.id === activeId}
                 onClick={() => onSelect(s.id)}
               >
+                <span className="bin-no">{String(i + 1).padStart(2, '0')}</span>
                 <span className={`live-stack${s.id === liveSessionId ? ' status' : ''}`}>
                   <span
                     className={`dot${s.id === liveSessionId ? ' live' : ''}`}

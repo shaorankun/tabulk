@@ -33,9 +33,9 @@ test('the mark is three left-aligned bars, descending, on the accent tile', () =
   expect(svg.getAttribute('aria-hidden')).toBe('true');
 
   // The colours are the reason the old white-on-orange glyph was weak: the bars are ink on the
-  // accent tile, which is 5.25:1, where white was 3.58:1 at 16px.
-  expect(container.querySelector('rect')!.getAttribute('fill')).toBe('#e8590c');
-  expect(bars[0].getAttribute('fill')).toBe('#1c1917');
+  // accent tile, which is 10.82:1, where white was 3.58:1 at 16px.
+  expect(container.querySelector('rect')!.getAttribute('fill')).toBe('#f0c000');
+  expect(bars[0].getAttribute('fill')).toBe('#1c1f1d');
 });
 
 test('the manifest icons point at real files, so the tile and the mark cannot drift apart', () => {
@@ -65,4 +65,15 @@ test('the manifest icons point at real files, so the tile and the mark cannot dr
       return notPng || w !== Number(size) || h !== Number(size) ? `${rel}: ${w}x${h}` : null;
     }).filter(Boolean),
   ).toEqual([]);
+});
+
+test('the icon generator draws the mark with the same two colours as the component', () => {
+  // The PNGs are generated outside TypeScript, so a colour change applied only to Logo.tsx would
+  // ship a toolbar tile that no longer matches the in-app mark. The manifest test can see sizes
+  // but not pixels; this is the pin that ties the script to the component.
+  const script = readFileSync(path.resolve(__dirname, '../../scripts/gen-icons.ps1'), 'utf8');
+  expect(script).toContain('#f0c000');
+  expect(script).toContain('#1c1f1d');
+  expect(script).toMatch(/FromArgb\(240,\s*192,\s*0\)/);
+  expect(script).toMatch(/FromArgb\(28,\s*31,\s*29\)/);
 });

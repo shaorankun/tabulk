@@ -108,8 +108,39 @@ test('a narrow window has no sideways scroll, and the rail becomes a drawer', as
 
     // --- wide: the drawer must not have touched the normal two-column layout -------------
     expect(await overflow(manager)).toMatchObject({ scroll: 1280 });
-    expect(await railBox(manager)).toMatchObject({ x: 0, width: 236, visibility: 'visible' });
+    expect(await railBox(manager)).toMatchObject({ x: 0, width: 264, visibility: 'visible' });
     await expect(manager.locator('.rail-toggle')).toBeHidden();
+
+    // --- the crib shell, measured rather than read off the sheet ------------------------
+    // jsdom resolves no fonts and no colours, so the design tokens are pinned in styles.test.ts
+    // and the bundled families are pinned here: a woff2 that 404s falls back silently to a
+    // system face, which would leave every unit test green.
+    // Under six parallel workers the fonts are still decoding when the rail first paints, so the
+    // measurement waits for the session name and for the font set instead of sampling the gap.
+    await manager.waitForSelector('.pick-strip h1', { timeout: 20_000 });
+    await manager.evaluate(() => document.fonts.ready);
+    await manager
+      .waitForFunction(() => document.fonts.check('16px "Barlow Condensed"'), null, { timeout: 10_000 })
+      .catch(() => undefined);
+    const shell = await manager.evaluate(() => {
+      const rail = getComputedStyle(document.querySelector('.session-rail')!);
+      const title = document.querySelector('.pick-strip h1');
+      const icon = getComputedStyle(document.querySelector('.icon-btn')!);
+      return {
+        rail: rail.backgroundColor,
+        titleFont: title ? getComputedStyle(title).fontFamily : '',
+        iconRadius: icon.borderRadius,
+        // `check` is the question that matters: is the family actually available, not merely
+        // declared. A 404 on the woff2 still leaves the @font-face rule in the sheet.
+        hasDisplayFont: document.fonts.check('16px "Barlow Condensed"'),
+        hasUiFont: document.fonts.check('16px "Archivo"'),
+      };
+    });
+    expect(shell.rail, 'the rail must be the kraft board').toBe('rgb(201, 169, 122)');
+    expect(shell.titleFont).toContain('Barlow Condensed');
+    expect(shell.iconRadius, 'the world is square').toBe('0px');
+    expect(shell.hasDisplayFont, 'the bundled display face did not load').toBe(true);
+    expect(shell.hasUiFont, 'the bundled ui face did not load').toBe(true);
 
     // --- 520px: the old layout overflowed by ~100px here too ----------------------------
     await manager.setViewportSize({ width: 520, height: 800 });
@@ -131,7 +162,7 @@ test('a narrow window has no sideways scroll, and the rail becomes a drawer', as
     // The toggle brings the list in over the content, at full rail width and on screen.
     await manager.locator('.rail-toggle').click();
     await expect(manager.locator('.session-rail')).toBeVisible();
-    expect(await railBox(manager)).toMatchObject({ x: 0, width: 236, visibility: 'visible' });
+    expect(await railBox(manager)).toMatchObject({ x: 0, width: 264, visibility: 'visible' });
     await expect(manager.locator('.rail-scrim')).toBeVisible();
 
     // Escape puts it away again.
@@ -149,7 +180,7 @@ test('a narrow window has no sideways scroll, and the rail becomes a drawer', as
 
     // Back to wide: the rail is a column again and the toggle is gone.
     await manager.setViewportSize({ width: 1280, height: 800 });
-    expect(await railBox(manager)).toMatchObject({ x: 0, width: 236, visibility: 'visible' });
+    expect(await railBox(manager)).toMatchObject({ x: 0, width: 264, visibility: 'visible' });
     await expect(manager.locator('.rail-toggle')).toBeHidden();
     await expect(manager.locator('.rail-scrim')).toHaveCount(0);
 

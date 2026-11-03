@@ -186,7 +186,7 @@ test('clicking Sync now → dispatches CAPTURE_NOW (not SYNC_FLUSH), and the dis
 test('the meta line never shows "undefined" when the session lacks tabCount/groupCount', async () => {
   render(<App />);
   await screen.findByText('Backend');
-  const meta = document.querySelector('.meta') as HTMLElement;
+  const meta = document.querySelector('.pick-strip') as HTMLElement;
   expect(meta.textContent).not.toMatch(/undefined/i);
 });
 
@@ -1230,4 +1230,21 @@ describe('the savings view', () => {
     await waitFor(() => expect(document.querySelector('.palette-input')).toBeNull());
     expect(await screen.findByText('1.5')).toBeInTheDocument();
   });
+});
+
+test('the pick strip carries the active session and the topbar carries no destructive control', async () => {
+  (gChrome.runtime.sendMessage as jest.Mock).mockImplementation((msg: any, cb?: (r: any) => void) => {
+    if (msg.type === 'GET_STATE') cb?.({ ok: true, data: twoSessionsState() });
+    else if (msg.type === 'GET_SESSION') cb?.({ ok: true, data: session });
+    else cb?.({ ok: true });
+    return true;
+  });
+  render(<App />);
+  await screen.findByRole('heading', { name: 'Dev Task' });
+  const strip = document.querySelector('.pick-strip') as HTMLElement;
+  expect(strip.querySelector('h1')).toHaveTextContent('Dev Task');
+  expect(strip.textContent).toMatch(/18/);
+  expect(strip.textContent).toMatch(/2/);
+  const topbar = document.querySelector('.topbar') as HTMLElement;
+  expect(within(topbar).queryByRole('button', { name: /delete session/i })).toBeNull();
 });

@@ -169,3 +169,23 @@ test('a refused new session shows its own sentence', async () => {
     ),
   );
 });
+test('the loaded bin is marked by state, not by colour alone', () => {
+  render(
+    <SessionRail
+      sessions={sessions}
+      activeId="s1"
+      liveSessionId="s2"
+      dirty={false}
+      onSelect={jest.fn()}
+      onCreated={jest.fn()}
+      onDelete={jest.fn()}
+      onLoad={jest.fn()}
+      onExport={jest.fn()}
+    />,
+  );
+  const loaded = screen.getByText('Research').closest('li') as HTMLElement;
+  const dormant = screen.getByText('Dev Task').closest('li') as HTMLElement;
+  expect(loaded).toHaveAttribute('data-loaded', 'true');
+  expect(dormant).not.toHaveAttribute('data-loaded', 'true');
+  expect(loaded.querySelector('.bin-no')).toHaveTextContent('02');
+});

@@ -1,5 +1,5 @@
 # Generates the real PNG icons 16/48/128 from the Tabulk mark: a group of tab rows, three
-# left-aligned bars in ink #1c1917 on the accent tile #e8590c. System.Drawing (Windows only), so
+# left-aligned bars in ink #1c1f1d on the safety-yellow tile #f0c000. System.Drawing (Windows only), so
 # no node_modules is needed.
 #
 # No font is used, on purpose. The previous version drew the letter "T" in Segoe UI Bold, which
@@ -12,8 +12,8 @@ Add-Type -AssemblyName System.Drawing
 $outDir = Join-Path $PSScriptRoot '..\public\icons'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
-$accent = [System.Drawing.Color]::FromArgb(232, 89, 12)   # #e8590c
-$ink    = [System.Drawing.Color]::FromArgb(28, 25, 23)    # #1c1917
+$accent = [System.Drawing.Color]::FromArgb(240, 192, 0)    # #f0c000
+$ink    = [System.Drawing.Color]::FromArgb(28, 31, 29)     # #1c1f1d
 
 # The 24x24 viewBox from Logo.tsx: tile radius 5, bars at x=5 with height 4.2, radius 2.1,
 # widths 14/11/7 and y 4.5/9.9/15.3 (4.5 of space above the first bar and below the last).

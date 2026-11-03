@@ -576,14 +576,6 @@ export function App() {
             {modifierKeyLabel()} K
           </span>
           <div className="meta">
-            <span className="count">
-              {activeMeta?.tabCount != null && activeMeta.groupCount != null
-                ? t('manager.tabsGroupsCount', {
-                    tabs: activeMeta.tabCount,
-                    groups: activeMeta.groupCount,
-                  })
-                : ''}
-            </span>
             <button
               type="button"
               className="primary"
@@ -724,6 +716,22 @@ export function App() {
             </button>
           </div>
         </div>
+        {view === 'sessions' && session && activeMeta && (
+          <div className="pick-strip">
+            <span className="overline pick-eyebrow">{t('manager.railToggleAria')}</span>
+            <div className="pick-main">
+              <h1>{session.name}</h1>
+              <span className="pick-count">
+                {activeMeta.tabCount != null && activeMeta.groupCount != null
+                  ? t('manager.tabsGroupsCount', {
+                      tabs: activeMeta.tabCount,
+                      groups: activeMeta.groupCount,
+                    })
+                  : ''}
+              </span>
+            </div>
+          </div>
+        )}
         {settingsOpen && (
           <Modal title={t('settings.title')} onClose={() => setSettingsOpen(false)}>
             <SettingsPanel settings={state.settings} />

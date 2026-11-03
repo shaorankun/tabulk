@@ -34,7 +34,6 @@ export function SessionDetail({
 
   return (
     <section className="session-detail">
-      <h1>{session.name}</h1>
       {session.groups.map((g) => (
         <GroupRow
           key={g.id}
