@@ -23,9 +23,12 @@ const VI_RE = /[ăâđêôơưĂÂĐÊÔƠƯạảấầẩẫậắằẳẵặ
 // Vendored upstream skill packages are not ours to translate.
 const SKIP_PREFIX = ['.agents/', 'backend/.agents/', 'node_modules/', 'dist/'];
 
-// The catalog is the one source file that must contain Vietnamese: it is the
-// definition of the vi locale, not prose we forgot to translate.
-const SKIP_EXACT = new Set(['extension/src/shared/i18n/messages.ts']);
+// The catalogs are the only source files that must contain Vietnamese: they are the
+// definitions of the vi locale, not prose we forgot to translate.
+const SKIP_EXACT = new Set([
+  'extension/src/shared/i18n/messages.ts',
+  'website/src/i18n/messages.ts',
+]);
 
 // The guard's own two files are exempt: VI_RE is a character class built from
 // Vietnamese letters, and the self-test's negative fixtures are Vietnamese on
