@@ -1,0 +1,77 @@
+name: Release Chrome extension
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and attach (e.g. v0.3.0)'
+        required: true
+        default: 'v0.3.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "zip=tabulk-${TAG}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Install extension dependencies
+        working-directory: extension
+        run: npm ci
+
+      - name: Build extension
+        working-directory: extension
+        run: npm run build
+
+      - name: Verify manifest and package zip
+        run: |
+          test -f extension/dist/manifest.json
+          (cd extension/dist && zip -r "../../${{ steps.meta.outputs.zip }}" .)
+          ls -lh "${{ steps.meta.outputs.zip }}"
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          ZIP="${{ steps.meta.outputs.zip }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --clobber
+          else
+            NOTES="$(cat <<'EOF'
+          ### Manual Install (Chrome / Edge)
+          1. Download and extract the `.zip` asset below into a permanent folder (containing `manifest.json`).
+          2. Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode**.
+          3. Drag and drop the extracted folder onto the page (or click **Load unpacked**).
+          4. Click the puzzle icon in Chrome's toolbar, pin **Tabulk**, and click it to open the popup.
+
+          For full backend setup instructions, see the [README](https://github.com/shaorankun/tabulk#getting-started) and [website](https://shaorankun.github.io/tabulk/).
+          EOF
+          )"
+            gh release create "$TAG" "$ZIP" \
+              --title "Tabulk $TAG" \
+              --notes "$NOTES" \
+              --generate-notes
+          fi

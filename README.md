@@ -1,43 +1,60 @@
 # Tabulk
 
-Tabulk is a Chrome extension for intelligent tab and group management, powered by AI.
+Tabulk is a Chrome and Edge extension for window-scoped tab workspace management, powered by self-hosted AI embeddings.
+
+**[Website](https://shaorankun.github.io/tabulk/)** · **[Download Latest Release (.zip)](https://github.com/shaorankun/tabulk/releases)** · **[Changelog](./CHANGELOG.md)** · **[MIT License](./LICENSE)**
 
 ## Features
 
-- **Snapshot & restore** — capture every open tab in a window into the bound session; restore all tabs, or only the missing ones, back into place.
-- **Sessions & groups** — multiple named sessions per account, tabs grouped by topic. AI auto-split (`POST /groups/:id/split`) clusters one large group into named subgroups, with a keyword fallback when the AI service is unavailable.
+- **Exclusive window workspaces** — one session loads into one window. Switching captures the outgoing window before closing anything, keeping per-session `keep` flags and grace-period cleanup isolated.
+- **Snapshot, restore & suspend** — capture every open tab in a window into the bound session; restore all tabs or only the missing ones, and optionally discard background tabs after commit so URLs and titles survive.
+- **RAM savings dashboard** — estimate memory saved per domain across closed and suspended tabs with daily net charts and top-domain breakdown.
+- **Sessions, groups & ordering** — multiple named sessions per account, drag-and-drop tab reordering inside groups, per-group domain sort, window sort/group/ungroup controls, and JSON session import/export.
+- **AI auto-split** — `POST /groups/:id/split` clusters one large group into topic-named subgroups, with a keyword fallback when the AI service is unavailable.
 - **Chrome tab-group integration** — a tab's Chrome group is recorded on capture, and the same groups (name + colour) are recreated on restore; the manager previews the same colour rule.
 - **Command palette** (`Ctrl/Cmd+P`) — run any action or jump to a session from the keyboard.
-- **Cross-session search** — search tabs across the current session or **all** sessions, with an optional time filter.
-- **Tab-age tools** — duplicate detection (for open and already-stored tabs) and stale-tab archiving on a sweep, with an optional auto-archive into a Chrome group titled `Archived`.
-- **Undo / redo history** — a manager History panel for the backend-logged actions (`tab-delete`, `split`, `group-delete`, `session-delete`) and the client-side Chrome-only actions (restore, close-to-save, duplicate close, stale archive).
+- **Cross-session search** — hybrid semantic + keyword search across the current session or **all** sessions, with optional time filters (`24h` / `7d` / `30d`).
+- **Tab-age maintenance** — duplicate detection (for open and already-stored tabs) and stale-tab archiving on a sweep, with optional auto-archive into a Chrome group titled `Archived`.
+- **Undo / redo history** — a manager History panel for backend-logged actions (`tab-delete`, `split`, `group-delete`, `session-delete`) and durable client-side Chrome actions (`restore`, `close-to-save`, `dedupe-close`, `stale-archive`).
 - **Keep & grace period** — a closed tab stays restorable for 120 s, and "Keep" pins one permanently.
 - **Bilingual UI** — Vietnamese (default) and English, switchable at runtime in Settings → Language.
 
 ## Architecture
 
-The project follows a polyglot microservices architecture with three distinct components:
+The project follows a polyglot architecture with three runtime services plus a static product website:
 
-- **Extension (TypeScript)**: A Chrome Extension using **Vite** + **CRXjs** for build and hot-reload during development. It handles user interaction via a **Popup** and a comprehensive **Manager UI** (React).
-- **Backend (NestJS)**: A **NestJS** application serving as the central hub. It manages user authentication, sessions, and groups. It communicates with the AI Service to fetch embeddings and clustering suggestions.
-- **AI Service (Python)**: A **FastAPI** application responsible for machine learning tasks. It generates embeddings for tabs and suggests relevant groups using AI models.
+- **Extension (TypeScript)**: A Chrome/Edge Extension using **Vite** + **CRXjs** (Manifest V3). Handles user interaction via a **Popup** and **Manager UI** (React).
+- **Backend (NestJS)**: Serves authentication, sessions, groups, tabs, operations/undo, savings accounting, and search. Communicates with Postgres (`pgvector`), Redis/Bull, and the AI Service.
+- **AI Service (Python)**: A **FastAPI** application + background worker that generates `sentence-transformers` embeddings and suggests cluster labels.
+- **Website (Vite + React)**: Static bilingual product landing page in `website/`, deployed to GitHub Pages with an interactive preview and manual install guide.
 
 ## Project Structure
 
-The monorepo is organized into three main directories:
-
 ```
 .
-├── extension/         # Chrome Extension (TypeScript, Vite + CRXjs, Manifest V3)
-├── backend/           # NestJS Application (Node.js, Prisma, BullMQ)
+├── extension/         # Chrome/Edge Extension (TypeScript, Vite + CRXjs, Manifest V3)
+├── backend/           # NestJS Application (Node.js, Prisma, pgvector, Redis/Bull)
 ├── ai-service/        # FastAPI Application (Python, sentence-transformers)
+├── website/           # Static product landing page (Vite + React, EN/VI)
+├── .github/workflows/ # GitHub Pages deploy + extension .zip release automation
 ├── docker-compose.yml # Orchestration for Postgres, Redis, Backend, AI Service, Worker
+├── CHANGELOG.md       # Version history (Keep a Changelog)
+├── LICENSE            # MIT License
 ├── AGENTS.md          # AI Agent Configuration Guide
-└── docs/             # Documentation
+└── docs/              # Documentation
     ├── architecture.md   # system design + the reasoning behind each choice
     ├── decisions.md      # one row per deliberate ruling, with its reason
     └── benchmarks.md     # measured numbers (queue, pgvector, i18n bundle size)
 ```
+
+## Install Extension (Prebuilt `.zip`, no Chrome Web Store needed)
+
+1. Download the latest `tabulk-v*.zip` from [GitHub Releases](https://github.com/shaorankun/tabulk/releases) and extract it into a permanent folder (containing `manifest.json`).
+2. Open `chrome://extensions` (or `edge://extensions` in Microsoft Edge) and enable **Developer mode** in the top-right corner.
+3. Drag and drop the extracted folder onto the page — or click **Load unpacked** and select that folder.
+4. Click the puzzle icon in Chrome's toolbar, pin **Tabulk**, and click the yellow icon to open the popup.
+
+> Note: Syncing currently requires a self-hosted backend (`http://localhost:3000` by default). See **Getting Started** below or run `docker compose up --build` to start it locally. Chrome Web Store distribution is planned for later.
 
 ## Prerequisites
 
@@ -167,8 +184,23 @@ npm run test          # jest
 npx playwright test    # E2E (needs backend + Redis running)
 npm run build          # build dist
 
+# Website — Vitest + typecheck + build
+cd website
+npm run test
+npm run typecheck
+npm run build
+
 # Repo root — English-only guard (no root package.json, direct node command)
 node scripts/check-english.mjs
+```
+
+## Releasing
+
+Pushing a tag matching `v*` triggers `.github/workflows/release-extension.yml`, which builds `extension/dist/`, packages `tabulk-<tag>.zip` (with `manifest.json` at the archive root), and creates or updates the corresponding GitHub Release:
+
+```bash
+git tag -a v0.3.0 -m "Release v0.3.0"
+git push origin v0.3.0
 ```
 
 ## API Docs
@@ -178,4 +210,4 @@ or `http://localhost:3000/api-json` for the raw document.
 
 ## License
 
-MIT
+[MIT](./LICENSE)
