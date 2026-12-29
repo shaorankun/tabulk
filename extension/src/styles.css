@@ -98,11 +98,11 @@ html[data-theme="dark"] {
    to differ per theme to stay visible on the inverted toast surface. Every other border is a token,
    which is what the styles.test.ts guard enforces. */
 html[data-theme="dark"] .toast--error { border-left-color: #d0574a; }
-html[data-theme="dark"] button:hover { border-color: var(--ink); }
+html[data-theme="dark"] button:not(:disabled):hover { border-color: var(--ink); }
 html[data-theme="dark"] /* Hover has to be visible: keeping the same accent made the most prominent control look dead
    under the pointer, which e2e/legibility.spec.ts measures in the popup. Kraft is a tint of the
    same yellow family and keeps --on-accent legible on it. */
-button.primary:hover { background: var(--kraft); color: var(--on-accent); border-color: var(--ink); }
+button.primary:not(:disabled):hover { background: var(--kraft); color: var(--on-accent); border-color: var(--ink); }
 html[data-theme="dark"] .group-title:hover { background: var(--bg-2); }
 html[data-theme="dark"] .dialog-actions button.danger:hover { background: var(--oxide); border-color: var(--ink); }
 
@@ -177,12 +177,12 @@ button {
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
 }
-button:hover { background: var(--bg-2); border-color: var(--ink); }
+button:not(:disabled):hover { background: var(--bg-2); border-color: var(--ink); }
 
 button.primary {
   background: var(--accent);
   color: var(--on-accent);
-  border-color: var(--accent);
+  border-color: var(--ink);
   padding: calc(var(--grid) * 1.25);
   font-weight: 600;
 }
@@ -191,7 +191,8 @@ button.primary {
 /* Hover has to be visible: keeping the same accent made the most prominent control look dead
    under the pointer, which e2e/legibility.spec.ts measures in the popup. Kraft is a tint of the
    same yellow family and keeps --on-accent legible on it. */
-button.primary:hover { background: var(--kraft); color: var(--on-accent); border-color: var(--ink); }
+button.primary:not(:disabled):hover { background: var(--kraft); color: var(--on-accent); border-color: var(--ink); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 input[type="search"], input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="url"], select {
   font-family: var(--font-ui);
@@ -272,7 +273,7 @@ gap: calc(var(--grid) * 2); min-width: 0; }
   background: transparent; border: none; border-radius: 0;
   color: var(--muted); cursor: pointer; padding: 0;
 }
-.icon-btn:hover { color: var(--ink); background: var(--bg-2); }
+.icon-btn:not(:disabled):hover { color: var(--ink); background: var(--bg-2); }
 
 /* The window-layout popover. It opens under a 24px icon, so it needs to float above the
  * detail column rather than push the topbar's meta cluster sideways. */
@@ -316,10 +317,9 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   padding: 2px 6px;
   background: var(--panel);
 }
-/* Left on --accent, not --accent-ink: the chip renders no text of its own (it holds a .dot, and
-   the dot takes its colour from .dot.live or an inline override), so there is no text here to
-   fail a contrast ratio. The dot itself is a graphical object and clears 3:1 at 5.16 on --panel. */
-.chip--live { color: var(--accent); border-color: var(--kraft); background: var(--accent-soft); }
+/* The popup renders "live" text inside this chip, so text uses --accent-ink to clear 4.5:1
+   in both themes while the nested .dot.live keeps --accent as a graphical marker. */
+.chip--live { color: var(--accent-ink); border-color: var(--kraft); background: var(--accent-soft); }
 
 .kbd {
   font-family: var(--font-mono);
@@ -413,9 +413,13 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 
 /* auth form */
 .auth-form { display: flex; flex-direction: column; gap: var(--grid); padding: calc(var(--grid) * 2); border-bottom: 1px solid var(--hairline); }
-.auth-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+.auth-form label {
+  display: flex; flex-direction: column; gap: 4px; color: var(--muted);
+  font-family: var(--font-display); font-size: 11px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.08em;
+}
 .auth-actions { display: flex; gap: var(--grid); }
-.auth-actions button { flex: 1; }
+.auth-actions button { flex: 1; min-height: 36px; padding: var(--grid); }
 .auth-error { color: var(--oxide); font-size: 12px; }
 
 /* quick actions */
@@ -813,7 +817,7 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
      without making the row any taller - the density of the list is not negotiable. */
   padding: 3px 0; margin: -3px 0;
 }
-.tab-title:hover { text-decoration: underline; text-underline-offset: 2px; }
+.tab-title:not(:disabled):hover { text-decoration: underline; text-underline-offset: 2px; }
 .tab-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 0; }
 .tab-row .actions { display: flex; opacity: 0; transition: opacity 120ms ease; }
 .tab-row:hover .actions { opacity: 1; }
@@ -844,6 +848,19 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 .logged-out h1, .empty-state h1, .error-state h1 {
   font-family: var(--font-display); font-size: 28px; font-weight: 600;
   text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink);
+}
+.logged-out-brand { display: inline-flex; align-items: center; gap: var(--grid); }
+.logged-out a.btn-primary {
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-top: var(--grid); min-height: 40px; padding: 0 calc(var(--grid) * 2.5);
+  background: var(--accent); color: var(--on-accent);
+  border: 1px solid var(--ink); border-radius: 0;
+  font-family: var(--font-ui); font-size: 12px; font-weight: 600;
+  text-decoration: none;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.logged-out a.btn-primary:hover {
+  background: var(--kraft); color: var(--on-accent); border-color: var(--ink);
 }
 .skeleton-row { height: 14px; width: 100%; max-width: 320px; background: var(--bg-2); border-radius: 0; }
 
@@ -960,7 +977,7 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 .load-strays label { display: flex; align-items: center; gap: calc(var(--grid) / 2); }
 
 .tab-row .icon-btn.active {
-  color: var(--accent);
+  color: var(--keep);
 }
 
 /* Maintenance panel: two sections, hairline cards inside. The head wraps at narrow widths
@@ -1018,14 +1035,17 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 .history-undo { border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 .toast { display: flex; align-items: center; gap: 12px; }
 .toast-action { border: 0; background: transparent; color: var(--accent-on-inverse); font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
-/* ---- savings dashboard ---- */
+/* ---- savings dashboard (night console) ---- */
 .savings-view {
-  display: flex; flex-direction: column; gap: calc(var(--grid) * 3); max-width: 960px;
+  flex: 1; min-height: 0; overflow: auto;
+  display: flex; flex-direction: column; gap: calc(var(--grid) * 3);
   padding: calc(var(--grid) * 3) calc(var(--grid) * 4) calc(var(--grid) * 4);
+  background: var(--rail); color: var(--rail-ink);
 }
+.savings-view > * { flex: none; width: 100%; max-width: 960px; }
 .savings-eyebrow {
-  margin: 0; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
-  color: var(--muted); font-weight: 600;
+  margin: 0; font-family: var(--font-display); font-size: 11px; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--rail-muted); font-weight: 600;
 }
 .savings-hero {
   display: flex; align-items: flex-end; justify-content: space-between;
@@ -1033,12 +1053,12 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 }
 .savings-total {
   margin: 0; font-family: var(--font-mono); font-size: clamp(40px, 8vw, 64px);
-  line-height: 1; font-weight: 600;
+  line-height: 1; font-weight: 600; color: var(--accent);
 }
-.savings-unit { font-size: 0.4em; letter-spacing: 0.04em; color: var(--muted); }
-.savings-total-label { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.savings-unit { font-size: 0.4em; letter-spacing: 0.04em; color: var(--rail-muted); }
+.savings-total-label { margin: 4px 0 0; color: var(--rail-muted); font-size: 13px; }
 .savings-since {
-  margin: 2px 0 0; color: var(--muted); font-size: 12px; font-family: var(--font-mono);
+  margin: 2px 0 0; color: var(--rail-muted); font-size: 12px; font-family: var(--font-mono);
 }
 .savings-today {
   display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
@@ -1046,25 +1066,25 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
 }
 .savings-today span {
   font-family: var(--font-ui); font-size: 11px; text-transform: uppercase;
-  letter-spacing: 0.08em; color: var(--muted);
+  letter-spacing: 0.08em; color: var(--rail-muted);
 }
-.savings-today b { font-size: 20px; }
+.savings-today b { font-size: 20px; color: var(--accent); }
 .savings-ranges { display: flex; gap: 4px; }
 .savings-range {
-  border: 1px solid var(--hairline); background: transparent; color: var(--muted);
+  border: 1px solid var(--rail-muted); background: transparent; color: var(--rail-muted);
   font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 0; cursor: pointer;
 }
-.savings-range:hover { color: var(--ink); }
+.savings-range:hover { color: var(--rail-ink); border-color: var(--rail-ink); background: var(--rail-2); }
 .savings-range[aria-pressed="true"] {
-  border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft);
+  border-color: var(--accent); color: var(--on-accent); background: var(--accent);
   font-weight: 600;
 }
 .savings-chart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .savings-bars {
   display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: end;
-  gap: 3px; height: 160px; padding: 0 0 4px; border-bottom: 1px solid var(--hairline);
+  gap: 3px; height: 160px; padding: 0 0 4px; border-bottom: 1px solid var(--rail-muted);
   background-image: repeating-linear-gradient(
-    to top, var(--hairline) 0 1px, transparent 1px 25%
+    to top, color-mix(in srgb, var(--rail-ink) 16%, transparent) 0 1px, transparent 1px 25%
   );
 }
 .savings-bar {
@@ -1072,15 +1092,15 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   gap: 1px; height: 100%; min-width: 0; padding: 0; border: 0; background: transparent;
   cursor: pointer;
 }
-.savings-bar:hover { background: var(--bg-2); }
+.savings-bar:hover { background: var(--rail-2); }
 .savings-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .savings-bar-closed { background: var(--accent); border-radius: 0; }
 .savings-bar-suspended { background: var(--swatch-blue); border-radius: 0; }
 .savings-axis {
   display: flex; justify-content: space-between; font-family: var(--font-mono);
-  font-size: 10px; color: var(--muted);
+  font-size: 10px; color: var(--rail-muted);
 }
-.savings-legend { display: flex; gap: calc(var(--grid) * 2); font-size: 12px; color: var(--muted); }
+.savings-legend { display: flex; gap: calc(var(--grid) * 2); font-size: 12px; color: var(--rail-muted); }
 .savings-legend span { display: flex; align-items: center; gap: 6px; }
 .savings-key { width: 10px; height: 10px; border-radius: 0; display: inline-block; }
 .savings-key-closed { background: var(--accent); }
@@ -1089,11 +1109,12 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   display: grid; grid-template-columns: 1.4fr 1fr; gap: calc(var(--grid) * 2); align-items: start;
 }
 .savings-card {
-  border: 1px solid var(--hairline); border-radius: 0;
-  padding: calc(var(--grid) * 2);
+  background: var(--rail-2); border: 1px solid var(--rail-muted); border-radius: 0;
+  padding: calc(var(--grid) * 2); color: var(--rail-ink);
 }
 .savings-card h2 {
-  margin: 0 0 var(--grid); font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em;
+  margin: 0 0 var(--grid); font-family: var(--font-display); font-size: 13px;
+  text-transform: uppercase; letter-spacing: 0.06em; color: var(--rail-ink);
 }
 .savings-domains { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .savings-domain {
@@ -1101,18 +1122,20 @@ button.ghost:hover { background: var(--bg-2); border-color: transparent; }
   align-items: center; gap: 8px; font-size: 12px;
 }
 .savings-domain-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.savings-domain-bar-wrap { height: 6px; background: var(--bg-2); border-radius: 0; overflow: hidden; }
-.savings-domain-bar { display: block; height: 100%; background: var(--swatch-blue); }
-.savings-domain-value { font-family: var(--font-mono); }
-.savings-domain-tabs { color: var(--muted); }
-.savings-method p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.savings-domain-bar-wrap { height: 6px; background: var(--rail); border-radius: 0; overflow: hidden; }
+.savings-domain-bar { display: block; height: 100%; background: var(--accent); }
+.savings-domain-value { font-family: var(--font-mono); color: var(--rail-ink); font-weight: 600; }
+.savings-domain-tabs { color: var(--rail-ink); }
+.savings-method p { margin: 0; color: var(--rail-ink); font-size: 12px; line-height: 1.5; }
 .savings-empty {
-  border: 1px dashed var(--hairline); border-radius: 0;
+  border: 1px dashed var(--rail-muted); border-radius: 0; background: var(--rail-2); color: var(--rail-ink);
   padding: calc(var(--grid) * 4); display: flex; flex-direction: column;
   align-items: flex-start; gap: var(--grid);
 }
 .savings-empty h2 { margin: 0; font-size: 16px; }
-.savings-empty p { margin: 0; color: var(--muted); font-size: 13px; }
+.savings-empty p { margin: 0; color: var(--rail-ink); font-size: 13px; }
+.savings-view .error-state, .savings-view .error-state h1 { color: var(--rail-ink); }
+.savings-view .skeleton-row { background: var(--rail-2); }
 
 @media (max-width: 720px) {
   .savings-hero { align-items: flex-start; }

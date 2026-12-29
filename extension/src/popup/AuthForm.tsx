@@ -54,7 +54,7 @@ export function AuthForm() {
         />
       </label>
       <div className="auth-actions">
-        <button type="submit">{t('auth.login')}</button>
+        <button type="submit" className="primary">{t('auth.login')}</button>
         <button type="button" onClick={() => void submit('AUTH_REGISTER')}>
           {t('auth.register')}
         </button>

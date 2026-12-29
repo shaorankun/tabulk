@@ -410,3 +410,21 @@ test('the popup is a crib ticket: display name and mono footline', () => {
   expect(declaration('.popup .binding .bound .name', 'font-family')).toBe('var(--font-display)');
   expect(declaration('.popup-foot', 'font-family')).toBe('var(--font-mono)');
 });
+
+test('the live chip uses --accent-ink so its text stays legible in both themes', () => {
+  expect(declaration('.chip--live', 'color')).toBe('var(--accent-ink)');
+});
+
+test('the active keep action uses --keep to match the kept dot', () => {
+  expect(declaration('.tab-row .icon-btn.active', 'color')).toBe('var(--keep)');
+});
+
+test('the logged-out login link is styled as a primary Night Crib button', () => {
+  expect(declaration('.logged-out a.btn-primary', 'background')).toBe('var(--accent)');
+  expect(declaration('.logged-out a.btn-primary', 'color')).toBe('var(--on-accent)');
+});
+
+test('the savings dashboard renders on the night console surface', () => {
+  expect(declaration('.savings-view', 'background')).toBe('var(--rail)');
+  expect(declaration('.savings-view', 'color')).toBe('var(--rail-ink)');
+});
