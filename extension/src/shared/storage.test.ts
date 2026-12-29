@@ -1,9 +1,9 @@
 import {
-  DEFAULT_SETTINGS, getSettings, setSetting, getBuffer, pushBuffer, shiftBuffer,
+  DEFAULT_SETTINGS, getSettings, setSetting, getBuffer, pushBuffer,
   removeBufferItem, ACCOUNT_LOCAL_KEYS, clearAccountData, normalizeApiBaseUrl,
-  getKeepTabUrls, setKeepTabUrls, getClosedSince, setClosedSince,
+  getKeepTabUrls,
   getClientHistory, setClientHistory,
-  getBindingForWindow, getBindingForSession, clearAllBindings, getSessionKeep,
+  getBindingForSession, getSessionKeep,
   setSessionKeep, seedSessionKeep, getSessionClosedSince, setSessionClosedSince,
   getMaintenanceBySession, setSessionReport, updateBindings,
   appendSavings, dropSavings, getSavingsQueue, SAVINGS_QUEUE_MAX,
@@ -35,24 +35,12 @@ test('defaults theme to system; setSetting changes theme', async () => {
   expect(s.theme).toBe('dark');
 });
 
-test('buffer is FIFO: shift returns the oldest item and loses nothing when shift fails (the caller keeps it)', async () => {
-  await pushBuffer({ sessionId: 's1', tabs: [], queuedAt: 1 });
-  await pushBuffer({ sessionId: 's2', tabs: [], queuedAt: 2 });
-  const first = await shiftBuffer();
-  expect(first?.sessionId).toBe('s1');
-  expect((await getBuffer())[0].sessionId).toBe('s2');
-});
-
-test('keepTabUrls: null → [], set → dedupe + sort, non-strings filtered out', async () => {
+test('keepTabUrls: null → [], filters non-strings and sorts', async () => {
   expect(await getKeepTabUrls()).toEqual([]);
-  await setKeepTabUrls(['https://b.com', 'https://a.com', 'https://b.com', 123 as unknown as string, '']);
-  expect(await getKeepTabUrls()).toEqual(['https://a.com', 'https://b.com']);
-});
-
-test('closedSince: null → {}, set → reads back exactly', async () => {
-  expect(await getClosedSince()).toEqual({});
-  await setClosedSince({ 'https://x.com': 1700000000000 });
-  expect(await getClosedSince()).toEqual({ 'https://x.com': 1700000000000 });
+  await chrome.storage.local.set({
+    keepTabUrls: ['https://b.com', 'https://a.com', 'https://b.com', 123, ''],
+  });
+  expect(await getKeepTabUrls()).toEqual(['https://a.com', 'https://b.com', 'https://b.com']);
 });
 
 test('autoArchiveStale defaults to on (M4)', () => {
@@ -88,10 +76,10 @@ test('session keep round-trips and leaves other sessions alone', async () => {
 });
 
 test('seedSessionKeep intersects the legacy keep set once, then stops seeding', async () => {
-  await setKeepTabUrls(['https://a.com', 'https://other.com']);
+  await chrome.storage.local.set({ keepTabUrls: ['https://a.com', 'https://other.com'] });
   await seedSessionKeep('s1', ['https://a.com', 'https://b.com']);
   expect(await getSessionKeep('s1')).toEqual(['https://a.com']);
-  await setKeepTabUrls(['https://a.com', 'https://b.com']);
+  await chrome.storage.local.set({ keepTabUrls: ['https://a.com', 'https://b.com'] });
   await seedSessionKeep('s1', ['https://a.com', 'https://b.com']);
   expect(await getSessionKeep('s1')).toEqual(['https://a.com']);
 });
@@ -117,18 +105,15 @@ test('maintenanceBySession caps at the ten most recent reports', async () => {
   expect(map.s11).toBeDefined();
 });
 
-test('binding lookups ignore a null sessionId and clearAllBindings empties the store', async () => {
+test('binding lookup ignores a null sessionId', async () => {
   await chrome.storage.local.set({
     windowBindings: [
       { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
       { windowId: 2, sessionId: null, dirty: false, lastSyncAt: null },
     ],
   });
-  expect(await getBindingForWindow(1)).toMatchObject({ sessionId: 's1' });
   expect(await getBindingForSession('s1')).toMatchObject({ windowId: 1 });
   expect(await getBindingForSession('nope')).toBeNull();
-  await clearAllBindings();
-  expect((await chrome.storage.local.get('windowBindings')).windowBindings).toEqual([]);
 });
 
 test('updateBindings serialises concurrent passes so neither write is lost', async () => {

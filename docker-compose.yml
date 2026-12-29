@@ -39,6 +39,7 @@ services:
       - redis_data:/data
 
   ai-service:
+    image: tabulk-ai-service:local
     build:
       context: ./ai-service
     restart: unless-stopped
@@ -46,10 +47,14 @@ services:
       - ./ai-service/.env
     environment:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-me-in-production-min-32-chars}
+      HF_HOME: /cache/huggingface
+    volumes:
+      - hf_cache:/cache/huggingface
     expose:
       - "8000"
 
   worker:
+    image: tabulk-ai-service:local
     build:
       context: ./ai-service
     command: ["python", "-m", "worker"]
@@ -58,9 +63,12 @@ services:
       REDIS_URL: redis://redis:6379
       BACKEND_URL: http://backend:3000
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-me-in-production-min-32-chars}
+      HF_HOME: /cache/huggingface
       QUEUE_NAME: embed-jobs
       MODEL_NAME: sentence-transformers/all-MiniLM-L6-v2
       WORKER_RETRY_MAX: 3
+    volumes:
+      - hf_cache:/cache/huggingface
     depends_on:
       - redis
       - backend
@@ -68,6 +76,7 @@ services:
 volumes:
   db_data:
   redis_data:
+  hf_cache:
 
 # NOTE: extension/ is NOT in this file.
 # The extension runs inside Chrome (Load unpacked), it is not a server process,

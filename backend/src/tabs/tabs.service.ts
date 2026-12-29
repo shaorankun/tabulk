@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
-import { Queue } from 'bullmq';
+import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OperationsService } from '../operations/operations.service.js';
 

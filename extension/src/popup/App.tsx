@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { UiToSw, StatePayload, LoadPreview } from '../shared/protocol';
+import type { StatePayload, LoadPreview } from '../shared/protocol';
 import { AuthForm } from './AuthForm';
 import { QuickActions } from './QuickActions';
 import { SessionList } from './SessionList';
@@ -9,16 +9,7 @@ import { LogoMark } from '../shared/Logo';
 import { isStateRefreshChange } from '../shared/storage';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { reportCrash, reportFailure } from '../shared/failures';
-import { toast } from '../shared/toast';
-
-function send<T>(msg: UiToSw): Promise<T> {
-  return new Promise((resolve, reject) => {
-    chrome.runtime.sendMessage(msg, (res: T) => {
-      if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
-      else resolve(res);
-    });
-  });
-}
+import { send } from '../shared/send';
 
 // Shared by App's own loading state and by the i18n gate's fallback, so the first frame is
 // the same shell whether the language or the state is the thing still resolving.
@@ -36,7 +27,7 @@ export function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const res = await send<{ ok: boolean; data?: StatePayload; error?: string }>({ type: 'GET_STATE' });
+      const res = await send<StatePayload>({ type: 'GET_STATE' });
       if (res.ok && res.data) setState(res.data);
     } catch {
       // The SW can restart mid-call, which rejects sendMessage — keep the previous state
@@ -60,7 +51,7 @@ export function App() {
   // SESSION_SAVE_WINDOW / LOAD_SESSION comments in handlers.ts).
   const previewLoad = (sessionId: string) => {
     if (!sessionId) return;
-    send<{ ok: boolean; data?: LoadPreview; error?: string }>({ type: 'LOAD_PREVIEW', sessionId })
+    send<LoadPreview>({ type: 'LOAD_PREVIEW', sessionId })
       .then((res) => {
         if (!res.ok || !res.data) {
           reportFailure(res, 'error.sessionLoadFailed', t);
@@ -75,7 +66,7 @@ export function App() {
 
   const confirmLoad = () => {
     if (!pending) return;
-    send<{ ok: boolean; error?: string }>({
+    send({
       type: 'LOAD_SESSION',
       sessionId: pending.sessionId,
       strays,
@@ -130,7 +121,7 @@ export function App() {
                   <div className="dialog-actions">
                     <button
                       onClick={() =>
-                        void send<{ ok: boolean; error?: string }>({ type: 'FOCUS_WINDOW', windowId: pending.preview.loadedInWindowId! }).then((res) =>
+                        void send({ type: 'FOCUS_WINDOW', windowId: pending.preview.loadedInWindowId! }).then((res) =>
                           reportFailure(res, 'error.windowGone', t),
                         )
                       }

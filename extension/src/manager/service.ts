@@ -1,13 +1,7 @@
 import type { UiToSw, SwResponse } from '../shared/protocol';
+import { send } from '../shared/send';
 
-export function send(msg: UiToSw): Promise<SwResponse> {
-  return new Promise((resolve, reject) => {
-    chrome.runtime.sendMessage(msg, (res: SwResponse) => {
-      if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
-      else resolve(res);
-    });
-  });
-}
+export { send };
 
 /** Creates a session; the caller decides how a refusal is reported. */
 export async function createSession(name: string): Promise<SwResponse> {

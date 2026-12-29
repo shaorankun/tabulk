@@ -60,9 +60,6 @@ export const updateBindings = (
   return next;
 };
 
-export const getBindingForWindow = async (windowId: number): Promise<WindowBinding | null> =>
-  (await getBindings()).find((b) => b.windowId === windowId) ?? null;
-
 export const getBindingForSession = async (sessionId: string): Promise<WindowBinding | null> =>
   (await getBindings()).find((b) => b.sessionId === sessionId) ?? null;
 
@@ -72,8 +69,6 @@ export const removeBindingForWindow = async (windowId: number) => {
     return next.length === list.length ? list : next;
   });
 };
-
-export const clearAllBindings = async () => chrome.storage.local.set({ windowBindings: [] });
 
 export const ACCOUNT_LOCAL_KEYS = [
   'windowBindings',
@@ -134,14 +129,6 @@ export const updateBuffer = (
 export const pushBuffer = (item: SyncBufferItem): Promise<SyncBufferItem[]> =>
   updateBuffer((buf) => [...buf, item]);
 
-export const shiftBuffer = (): Promise<SyncBufferItem | undefined> =>
-  serialBuffer(async () => {
-    const buf = await getBuffer();
-    if (!buf.length) return undefined;
-    await chrome.storage.local.set({ syncBuffer: buf.slice(1) });
-    return buf[0];
-  });
-
 export const replaceBuffer = (items: SyncBufferItem[]): Promise<void> =>
   serialBuffer(async () => {
     await chrome.storage.local.set({ syncBuffer: items });
@@ -171,19 +158,6 @@ export const getKeepTabUrls = async (): Promise<string[]> => {
   return Array.isArray(v)
     ? v.filter((u): u is string => typeof u === 'string' && u.length > 0).sort()
     : [];
-};
-
-export const setKeepTabUrls = async (urls: string[]) => {
-  await chrome.storage.local.set({ keepTabUrls: [...new Set(urls)].sort() });
-};
-
-export const getClosedSince = async (): Promise<Record<string, number>> => {
-  const v = (await chrome.storage.local.get('closedSince')).closedSince;
-  return v && typeof v === 'object' ? (v as Record<string, number>) : {};
-};
-
-export const setClosedSince = async (m: Record<string, number>) => {
-  await chrome.storage.local.set({ closedSince: m });
 };
 
 async function objectRecord<T>(key: string): Promise<Record<string, T>> {

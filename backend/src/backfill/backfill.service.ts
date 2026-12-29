@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
-import { Queue } from 'bullmq';
+import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 interface MissingTab {
@@ -25,8 +25,8 @@ export class BackfillService {
     @InjectQueue('embed-jobs') private readonly embedQueue: Queue,
   ) {}
 
-  // @nestjs/bull injects a bull v4 Queue (not bullmq v6) — the raw redis client is `.client` (ioredis).
-  // Cast through a structural type to avoid depending on the `bull` dep (a peer dep of @nestjs/bull, not declared in package.json).
+  // @nestjs/bull injects a bull v4 Queue — the raw redis client is `.client` (ioredis).
+  // Cast through a structural type so queueClient() stays easy to mock in unit tests.
   async queueClient(): Promise<RedisClient> {
     return (this.embedQueue as unknown as BullV4Queue).client;
   }

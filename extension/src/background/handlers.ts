@@ -6,7 +6,6 @@ import {
   applyWindowSort,
   planUngroup,
   planWindowSort,
-  type WindowSortAdapter,
 } from '../shared/engine/windowSort';
 import { chromeAdapter } from '../shared/chromeAdapter';
 import { apiClientFor } from '../shared/apiClient';
@@ -14,25 +13,17 @@ import type { ApiClient, ApiError } from '../shared/apiClient';
 import { exportFilename, MAX_IMPORT_BYTES } from '../shared/exportFile';
 import { planCleanup } from '../shared/engine/cleanup';
 import { observeWindow, isHttpUrl, planLoad } from '../shared/engine/load';
-import { applyClientAction, ChromeUndoAdapter } from '../shared/engine/clientUndo';
-import { pushClientEntry, newClientEntryId, stepClientHistory, replaceClientEntry, resolveEntryTabs, canStep, needsLiveIds } from '../shared/engine/clientHistory';
+import { applyClientAction } from '../shared/engine/clientUndo';
+import { stepClientHistory, replaceClientEntry, resolveEntryTabs, canStep, needsLiveIds } from '../shared/engine/clientHistory';
 import {
-  runMaintenance,
   toLiveTab,
   pickKeeper,
-  clusterLiveDuplicates,
-  planStaleArchive,
-  ARCHIVED_GROUP_TITLE,
   TAB_GROUP_ID_NONE,
   type LiveTab,
-  type LiveDuplicateCluster,
 } from '../shared/engine/maintenance';
 import type {
-  BackendTab,
   BackendSession,
   CapturedTab,
-  Settings,
-  ClientHistoryEntry,
   RestoreCursor,
   TabIdentity,
   WindowBinding,
@@ -40,6 +31,17 @@ import type {
 import { syncBadge } from './badge';
 import { scheduleFlush } from './alarms';
 import { flushSavings, recordReopened, recordSavings } from './savings';
+import { requireAuthedClient } from './authedClient';
+import {
+  appendClientAction,
+  borrowOperationId,
+  clientUndoAdapter,
+  liveTabsSnapshot,
+  restorationAdapter,
+  tabPlanInput,
+  windowSortAdapter,
+} from './adapters';
+import { executeArchivePlan, sweepAndStoreReport } from './maintenanceSweep';
 import {
   getSettings,
   getToken,
@@ -56,125 +58,16 @@ import {
   removeBufferItem,
   getRestoreCursor,
   setRestoreCursor,
-  getKeepTabUrls,
-  setKeepTabUrls,
   getKeepBySession,
   getSessionKeep,
   setSessionKeep,
   seedSessionKeep,
   getSessionClosedSince,
   setSessionClosedSince,
-  setSessionReport,
   setSetting,
   getClientHistory,
   setClientHistory,
 } from '../shared/storage';
-
-const COMMIT_POLL_MS = 200;
-
-/** True once the tab has a committed url, so discarding it keeps its url and title (LS3). */
-const waitForCommit = async (tabId: number, timeoutMs: number): Promise<boolean> => {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    try {
-      const tab = await chrome.tabs.get(tabId);
-      if (tab.url) return true;
-    } catch {
-      return false;
-    }
-    if (Date.now() >= deadline) return false;
-    await new Promise((resolve) => setTimeout(resolve, COMMIT_POLL_MS));
-  }
-};
-
-const discardTab = async (tabId: number): Promise<void> => {
-  await chrome.tabs.discard(tabId);
-};
-
-const restorationAdapter: RestoreAdapter = {
-  createTab: async ({ windowId, url }) => {
-    const tab = await chrome.tabs.create({ windowId, url, active: false });
-    return tab.id ?? -1;
-  },
-  groupTabs: async (tabIds, chromeGroupId) => {
-    const groupId = await chrome.tabs.group({
-      tabIds,
-      ...(chromeGroupId ? { groupId: Number(chromeGroupId) } : {}),
-    });
-    return String(groupId);
-  },
-  updateGroup: async (chromeGroupId, opts) => {
-    await chrome.tabGroups.update(Number(chromeGroupId), {
-      title: opts.title,
-      color: opts.color as chrome.tabGroups.ColorEnum,
-    });
-  },
-  waitForCommit,
-  discard: discardTab,
-};
-
-const clientUndoAdapter: ChromeUndoAdapter = {
-  remove: async (ids) => {
-    await chrome.tabs.remove(ids);
-  },
-  create: async ({ windowId, url }) => {
-    if (!isHttpUrl(url)) return null;
-    let tab: chrome.tabs.Tab;
-    try {
-      tab = await chrome.tabs.create({ windowId, url });
-    } catch {
-      // The window is gone (a durable entry after a restart): open in the current window.
-      tab = await chrome.tabs.create({ url });
-    }
-    return typeof tab.id === 'number' ? tab.id : null;
-  },
-  ungroup: async (ids) => {
-    await chrome.tabs.ungroup(ids);
-  },
-  group: async (ids, windowId) => {
-    const groupId = await chrome.tabs.group({ tabIds: ids, createProperties: { windowId } });
-    await chrome.tabGroups.update(groupId, { title: ARCHIVED_GROUP_TITLE });
-  },
-};
-
-const windowSortAdapter: WindowSortAdapter = {
-  queryTabs: async (windowId) =>
-    (await chrome.tabs.query({ windowId })).map((t, i) => ({
-      id: t.id ?? -1,
-      url: t.url ?? '',
-      pinned: t.pinned === true,
-      groupId: t.groupId ?? TAB_GROUP_ID_NONE,
-      index: t.index ?? i,
-    })),
-  move: async (windowId, tabIds, index) => {
-    const moved = await chrome.tabs.move(tabIds, { windowId, index });
-    // Starting inside the pinned prefix resolves with fewer tabs and changes nothing (measured
-    // on Edge 156), so a short result is a failed sort, not a successful one.
-    if (moved.length !== tabIds.length) throw new Error('move-incomplete');
-  },
-  group: async (windowId, tabIds) =>
-    chrome.tabs.group({ tabIds, createProperties: { windowId } }),
-  groupInto: async (groupId, tabIds) => {
-    await chrome.tabs.group({ tabIds, groupId });
-  },
-  updateGroup: async (groupId, opts) => {
-    await chrome.tabGroups.update(groupId, {
-      title: opts.title,
-      color: opts.color as chrome.tabGroups.ColorEnum,
-    });
-  },
-  ungroup: async (tabIds) => {
-    await chrome.tabs.ungroup(tabIds);
-  },
-};
-
-/** The live tabs reduced to what resolution needs; a tab without a numeric id is skipped. */
-async function liveTabsSnapshot(): Promise<TabIdentity[]> {
-  const tabs = (await chrome.tabs.query({})) ?? [];
-  return tabs
-    .filter((t) => typeof t.id === 'number')
-    .map((t) => ({ id: t.id as number, url: t.url ?? '', windowId: t.windowId }));
-}
 
 /** The binding only counts as loaded when it still carries the session it was bound to. */
 async function loadedBinding(sessionId: string): Promise<WindowBinding | null> {
@@ -326,205 +219,6 @@ async function syncTabsInto(
   }
 }
 
-/** The live window tabs reduced to what `planLoad` needs. */
-function tabPlanInput(tabs: chrome.tabs.Tab[]): { id: number; url?: string }[] {
-  return tabs
-    .filter((t) => typeof t.id === 'number')
-    .map((t) => ({ id: t.id as number, url: t.url }));
-}
-
-/** Appends one reversible Chrome-only mutation to the session client history (P5d-D1). */
-async function appendClientAction(entry: Omit<ClientHistoryEntry, 'id' | 'createdAt'>): Promise<void> {
-  const history = (await getClientHistory()) ?? { entries: [], cursor: 0 };
-  await setClientHistory(
-    pushClientEntry(history, { ...entry, id: newClientEntryId(), createdAt: Date.now() }),
-  );
-}
-
-/**
- * Group every entry's copies into the per-window `Archived` group: one group per window
- * per run (the run-local Map is the cache), created through tabs.group - chrome.tabGroups
- * has no create method (P2b) - and titled through tabGroups.update. A failed title write
- * ungroups what it just grouped so no half-created untitled group survives, and the row
- * url comes back in failedUrls (M7) instead of vanishing from the panel.
- */
-async function executeArchivePlan(
-  entries: { url: string; tabs: LiveTab[] }[],
-  titles: Map<number, string | undefined>,
-  live: LiveTab[] = [],
-): Promise<{ failedUrls: string[]; archived: { id: number; url: string; windowId: number }[] }> {
-  const failedUrls: string[] = [];
-  const archived: { id: number; url: string; windowId: number }[] = [];
-  const windowArchivedId = new Map<number, number>();
-  for (const tab of live) {
-    if (
-      tab.groupId !== TAB_GROUP_ID_NONE &&
-      titles.get(tab.groupId) === ARCHIVED_GROUP_TITLE &&
-      !windowArchivedId.has(tab.windowId)
-    ) {
-      windowArchivedId.set(tab.windowId, tab.groupId);
-    }
-  }
-  for (const entry of entries) {
-    // Already in the Archived group: grouping it again would create a second group with the
-    // same title, so it is left where it is and never recorded as a new archive (W19).
-    const pending = entry.tabs.filter((t) => titles.get(t.groupId) !== ARCHIVED_GROUP_TITLE);
-    if (!pending.length) continue;
-    const byId = new Map(pending.map((t) => [t.id, t]));
-    const byWindow = new Map<number, number[]>();
-    for (const t of pending) {
-      const ids = byWindow.get(t.windowId);
-      if (ids) ids.push(t.id);
-      else byWindow.set(t.windowId, [t.id]);
-    }
-    let entryFailed = false;
-    for (const [windowId, ids] of byWindow) {
-      const push = () => {
-        for (const id of ids) archived.push({ id, url: byId.get(id)!.url, windowId });
-      };
-      try {
-        const cached = windowArchivedId.get(windowId);
-        if (cached !== undefined) {
-          await chrome.tabs.group({ tabIds: ids, groupId: cached });
-          push();
-          continue;
-        }
-        const groupId = await chrome.tabs.group({ tabIds: ids, createProperties: { windowId } });
-        try {
-          await chrome.tabGroups.update(groupId, { title: ARCHIVED_GROUP_TITLE });
-        } catch (titleError) {
-          try {
-            await chrome.tabs.ungroup(ids);
-          } catch {
-            // best effort: the copies may already be gone
-          }
-          throw titleError;
-        }
-        windowArchivedId.set(windowId, groupId);
-        push();
-      } catch {
-        entryFailed = true;
-      }
-    }
-    if (entryFailed) failedUrls.push(entry.url);
-  }
-  return { failedUrls, archived };
-}
-
-/**
- * Re-fetch the session after cleanup/sync and store the maintenance report.
- * Best-effort on purpose: a failed sweep must never change the handler's
- * response, so the previous report simply stays until the next pass.
- * The live half (open tabs -> liveDuplicates) has its own inner guard: if the
- * live query throws, the row-only report below still gets written.
- */
-async function sweepAndStoreReport(
-  client: ApiClient,
-  token: string,
-  sessionId: string,
-  settings: Settings,
-  windowId: number | null,
-): Promise<void> {
-  try {
-    const fresh = await client.getSession(token, sessionId);
-    const rowReport = runMaintenance(fresh.groups, settings.staleThresholdDays ?? 30);
-    let live: LiveTab[] = [];
-    if (windowId !== null) {
-      try {
-        live = (await chrome.tabs.query({ windowId }))
-          .map(toLiveTab)
-          .filter((t): t is LiveTab => t !== null);
-      } catch {
-        // no live view: the row-only report below still gets written
-      }
-    }
-    const liveDuplicates = clusterLiveDuplicates(live);
-
-    let staleTabs = rowReport.staleTabs;
-    const titles = new Map<number, string | undefined>();
-    if (rowReport.staleTabs.length > 0) {
-      // Read every group title in the window even with auto-archive off: both so the panel knows
-      // which rows are already archived and so executeArchivePlan reuses an existing Archived group.
-      const grouped = new Set(
-        live
-          .map((t) => t.groupId)
-          .filter((id) => id !== TAB_GROUP_ID_NONE),
-      );
-      for (const id of grouped) {
-        try {
-          titles.set(id, (await chrome.tabGroups.get(id)).title);
-        } catch {
-          titles.set(id, undefined); // unknown: the plan lists the row instead of archiving
-        }
-      }
-      const plan = planStaleArchive(
-        rowReport.staleTabs, live, titles, settings.autoArchiveStale,
-      );
-      const archiveEntries = plan.archive.map((entry) => ({
-        url: entry.row.url,
-        tabs: entry.tabs,
-      }));
-      const { failedUrls, archived } = archiveEntries.length
-        ? await executeArchivePlan(archiveEntries, titles, live)
-        : {
-            failedUrls: [] as string[],
-            archived: [] as { id: number; url: string; windowId: number }[],
-          };
-      const failedSet = new Set(failedUrls);
-      staleTabs = [
-        ...plan.listed,
-        ...plan.archive.filter((entry) => failedSet.has(entry.row.url)).map((entry) => entry.row),
-      ];
-      if (archived.length) {
-        await appendClientAction({
-          kind: 'stale-archive',
-          tabIds: archived.map((a) => a.id),
-          tabs: archived.map((a) => ({ url: a.url, windowId: a.windowId })),
-          sessionId,
-        });
-      }
-    }
-
-    // A row with a live copy is archivable unless every copy already sits in the Archived
-    // group - clicking again would only churn it. A ghost has nothing to move. The panel uses
-    // both flags to disable an action that would do nothing.
-    staleTabs = staleTabs.map((row) => {
-      const copies = live.filter((t) => t.url === row.url);
-      return {
-        ...row,
-        live: copies.length > 0,
-        archivable: copies.some((t) => titles.get(t.groupId) !== ARCHIVED_GROUP_TITLE),
-        // Every open copy already sits in Archived: the row is done, not pending (W19).
-        archived:
-          copies.length > 0 &&
-          copies.every((t) => titles.get(t.groupId) === ARCHIVED_GROUP_TITLE),
-      };
-    });
-
-    await setSessionReport(sessionId, { ...rowReport, staleTabs, liveDuplicates });
-  } catch {
-    // keep the previous report
-  }
-}
-
-/**
- * The delete is 204 and the split response carries no operation id, so read the newest log row
- * right after the mutation and only attach it when the kind matches. A mismatch or a failed read
- * degrades to no Undo, never to undoing an unrelated operation (P5b-D4).
- */
-async function borrowOperationId(
-  client: ApiClient,
-  token: string,
-  kind: 'tab-delete' | 'split' | 'group-delete' | 'session-delete',
-): Promise<string | undefined> {
-  try {
-    const rows = await client.getOperations(token, 1);
-    return rows[0]?.kind === kind ? rows[0].id : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export async function handleMessage(
   msg: UiToSw,
   senderWindowId?: number,
@@ -580,16 +274,15 @@ export async function handleMessage(
         return { ok: true, data };
       }
       case 'CAPTURE_NOW': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, settings, client } = auth;
         const windowId =
           msg.windowId ?? senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
         const bindings = await getBindings();
         const binding = bindings.find((b) => b.windowId === windowId) ?? null;
         if (!binding?.sessionId) return { ok: false, error: 'no-session-binding' };
         const sessionId = binding.sessionId;
-        const client = apiClientFor(settings.apiBaseUrl);
         let outcome: CaptureOutcome;
         try {
           outcome = await captureIntoSession(token, client, windowId, sessionId);
@@ -626,10 +319,9 @@ export async function handleMessage(
         return { ok: true, data: { ...result } };
       }
       case 'LOAD_PREVIEW': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, client } = auth;
         const session = await client.getSession(token, msg.sessionId);
         const windowId = senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
         const bindings = await getBindings();
@@ -672,10 +364,9 @@ export async function handleMessage(
         };
       }
       case 'LOAD_SESSION': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, settings, client } = auth;
         const windowId = senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
         const session = await client.getSession(token, msg.sessionId);
         let bindings = await getBindings();
@@ -818,10 +509,9 @@ export async function handleMessage(
         };
       }
       case 'SESSION_SAVE_WINDOW': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, client } = auth;
         // The popup has no sender.tab, so its window is the one that hosts the popup.
         const windowId = senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
         const tabs = await captureWindow(chromeAdapter, windowId);
@@ -842,12 +532,9 @@ export async function handleMessage(
         return { ok: true, data: { sessionId: created.id } };
       }
       case 'SYNC_FLUSH': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const safeApiBaseUrl = normalizeApiBaseUrl(settings.apiBaseUrl);
-        if (!safeApiBaseUrl) return { ok: false, error: 'invalid-api-url' };
-        const client = apiClientFor(safeApiBaseUrl);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, client } = auth;
         let flushed = 0;
         for (;;) {
           const buf = await getBuffer();
@@ -1016,10 +703,9 @@ export async function handleMessage(
         return { ok: true };
       }
       case 'CLOSE_TO_SAVE': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, client } = auth;
         const windowId = senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
         const bindings = await getBindings();
         const mine = bindings.find((b) => b.windowId === windowId) ?? null;
@@ -1150,18 +836,15 @@ export async function handleMessage(
         return { ok: true };
       }
       case 'SESSION_CREATE': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
-        const session = await client.createSession(token, msg.name);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const session = await auth.client.createSession(auth.token, msg.name);
         return { ok: true, data: session };
       }
       case 'SESSION_DELETE': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, client } = auth;
         await client.deleteSession(token, msg.id);
         // A binding to a session that no longer exists would make the window loaded into nothing.
         await updateBindings((list) => {
@@ -1173,37 +856,30 @@ export async function handleMessage(
         return { ok: true, data: operationId ? { operationId } : {} };
       }
       case 'SESSION_RENAME': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
-        const session = await client.renameSession(token, msg.id, msg.name);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const session = await auth.client.renameSession(auth.token, msg.id, msg.name);
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: session };
       }
       case 'GROUP_CREATE': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
-        const group = await client.createGroup(token, msg.sessionId, msg.name);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const group = await auth.client.createGroup(auth.token, msg.sessionId, msg.name);
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: group };
       }
       case 'GROUP_RENAME': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
-        await client.renameGroup(token, msg.id, msg.name);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        await auth.client.renameGroup(auth.token, msg.id, msg.name);
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true };
       }
       case 'GROUP_DELETE': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, client } = auth;
         await client.deleteGroup(token, msg.id);
         const operationId = await borrowOperationId(client, token, 'group-delete');
         const closed = await closeUrlsInSessionWindow(msg.sessionId ?? '', msg.urls ?? []);
@@ -1214,10 +890,9 @@ export async function handleMessage(
         };
       }
       case 'TAB_DELETE': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, client } = auth;
         await client.deleteTab(token, msg.id);
         const operationId = await borrowOperationId(client, token, 'tab-delete');
         const closed = await closeUrlsInSessionWindow(
@@ -1231,23 +906,20 @@ export async function handleMessage(
         };
       }
       case 'TAB_MOVE': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
-        const tab = await client.moveTab(token, msg.id, msg.groupId, msg.position);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const tab = await auth.client.moveTab(auth.token, msg.id, msg.groupId, msg.position);
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: tab };
       }
       case 'SORT_SESSION': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, settings, client } = auth;
         const binding = await getBindingForSession(msg.sessionId);
         if (!binding?.sessionId) return { ok: false, error: 'session-not-loaded' };
         const win = await chrome.windows.get(binding.windowId).catch(() => null);
         if (!win || win.type !== 'normal') return { ok: false, error: 'window-gone' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
         try {
           const session = await client.getSession(token, msg.sessionId);
           const [tabs, groups] = await Promise.all([
@@ -1475,21 +1147,18 @@ export async function handleMessage(
         return { ok: true, data: { archived: archived.length } };
       }
       case 'GROUP_SPLIT': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, client } = auth;
         const split = await client.splitGroup(token, msg.sessionId, msg.groupId);
         const operationId = await borrowOperationId(client, token, 'split');
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: operationId ? { ...split, operationId } : split };
       }
       case 'SEARCH': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
-        const results = await client.search(token, {
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const results = await auth.client.search(auth.token, {
           q: msg.q,
           sessionId: msg.sessionId,
           since: msg.since,
@@ -1498,19 +1167,15 @@ export async function handleMessage(
         return { ok: true, data: results };
       }
       case 'OPERATIONS_LIST': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
-        const operations = await client.getOperations(token, msg.limit);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const operations = await auth.client.getOperations(auth.token, msg.limit);
         return { ok: true, data: operations };
       }
       case 'OPERATION_UNDO': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
-        const result = await client.undoOperation(token, msg.id);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const result = await auth.client.undoOperation(auth.token, msg.id);
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: result };
       }

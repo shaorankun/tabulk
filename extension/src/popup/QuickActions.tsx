@@ -5,6 +5,7 @@ import { toast } from '../shared/toast';
 import { showClientUndoToast } from '../shared/clientUndoToast';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { reportFailure } from '../shared/failures';
+import { send as sendMsg } from '../shared/send';
 
 export function QuickActions({
   state,
@@ -22,16 +23,14 @@ export function QuickActions({
   const binding = state.bindings.find((b) => b.windowId === state.currentWindowId);
   const loadFirst = t('popup.loadFirst');
 
-  function send(msg: UiToSw) {
-    chrome.runtime.sendMessage?.(msg, (r) => undefined);
-  }
-
   const sendP = <T,>(msg: UiToSw) =>
-    new Promise<{ ok: boolean; data?: T } | null>((resolve) => {
-      chrome.runtime.sendMessage?.(msg, (r: { ok: boolean; data?: T } | undefined) =>
-        resolve(r ?? null),
-      );
-    });
+    sendMsg<T>(msg)
+      .then((r) => r ?? null)
+      .catch(() => null);
+
+  function send(msg: UiToSw) {
+    void sendP(msg);
+  }
 
   const handleSyncNow = async () => {
     if (syncing || !bound) return;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Queue } from 'bullmq';
+import type { Queue } from 'bull';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SessionsService } from '../sessions/sessions.service.js';
 import { SyncService } from './sync.service.js';
