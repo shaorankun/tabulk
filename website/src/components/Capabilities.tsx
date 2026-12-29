@@ -1,4 +1,5 @@
 import type { MessageKey } from '../i18n/messages';
+import { Reveal } from './Reveal';
 
 const ITEMS: { index: string; title: MessageKey; body: MessageKey }[] = [
   { index: '01', title: 'cap.01.title', body: 'cap.01.body' },
@@ -11,21 +12,23 @@ const ITEMS: { index: string; title: MessageKey; body: MessageKey }[] = [
 
 export function Capabilities({ t }: { t: (key: MessageKey) => string }) {
   return (
-    <section id="features" className="section">
+    <section className="section">
       <div className="section-label">
         <span>{t('cap.sectionLabel')}</span>
         <span className="mono-hint">01 — 06</span>
       </div>
       <div className="section-inner" style={{ paddingBottom: 20 }}>
-        <h2 className="section-heading">{t('cap.heading')}</h2>
+        <Reveal>
+          <h2 className="section-heading">{t('cap.heading')}</h2>
+        </Reveal>
       </div>
       <div className="cap-grid">
-        {ITEMS.map((item) => (
-          <article key={item.index} className="cap-cell">
+        {ITEMS.map((item, idx) => (
+          <Reveal key={item.index} as="article" className="cap-cell" delayMs={idx * 65}>
             <span className="cap-index">[{item.index}]</span>
             <h3 className="cap-title">{t(item.title)}</h3>
             <p className="cap-body">{t(item.body)}</p>
-          </article>
+          </Reveal>
         ))}
       </div>
     </section>

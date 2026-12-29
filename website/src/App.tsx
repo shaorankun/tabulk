@@ -1,11 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, useCallback, useEffect, useState } from 'react';
 import { translate, type Lang, type MessageKey } from './i18n/messages';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
-import { InteractivePreview } from './components/InteractivePreview';
-import { Capabilities } from './components/Capabilities';
-import { InstallGuide } from './components/InstallGuide';
+import { LazySection } from './components/LazySection';
 import { Footer } from './components/Footer';
+
+const InteractivePreview = lazy(() =>
+  import('./components/InteractivePreview').then((m) => ({ default: m.InteractivePreview })),
+);
+const Capabilities = lazy(() =>
+  import('./components/Capabilities').then((m) => ({ default: m.Capabilities })),
+);
+const InstallGuide = lazy(() =>
+  import('./components/InstallGuide').then((m) => ({ default: m.InstallGuide })),
+);
 
 const LANG_KEY = 'tabulk-site-lang';
 const THEME_KEY = 'tabulk-site-theme';
@@ -65,9 +73,15 @@ export function App() {
       />
       <main className="container">
         <Hero t={t} />
-        <InteractivePreview t={t} />
-        <Capabilities t={t} />
-        <InstallGuide t={t} />
+        <LazySection minHeight={480} rootMargin="260px 0px">
+          <InteractivePreview t={t} />
+        </LazySection>
+        <LazySection id="features" minHeight={440} rootMargin="220px 0px">
+          <Capabilities t={t} />
+        </LazySection>
+        <LazySection id="install" minHeight={620} rootMargin="220px 0px">
+          <InstallGuide t={t} />
+        </LazySection>
       </main>
       <Footer t={t} />
     </div>

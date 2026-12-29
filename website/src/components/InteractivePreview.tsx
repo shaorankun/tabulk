@@ -12,6 +12,7 @@ import {
   type PreviewState,
 } from '../data/previewData';
 import { LogoMark } from './LogoMark';
+import { Reveal } from './Reveal';
 
 type PreviewMode = 'manager' | 'popup' | 'console';
 
@@ -111,7 +112,8 @@ export function InteractivePreview({ t }: InteractivePreviewProps) {
         <span className="mono-hint">{t('preview.hint')}</span>
       </div>
       <div className="preview-wrap">
-        <div className="preview-frame">
+        <Reveal>
+          <div className="preview-frame">
           <div className="preview-chrome">
             <div className="preview-tabs" role="tablist" aria-label={t('preview.sectionLabel')}>
               <button
@@ -437,6 +439,7 @@ export function InteractivePreview({ t }: InteractivePreviewProps) {
             </div>
           )}
         </div>
+        </Reveal>
       </div>
     </section>
   );

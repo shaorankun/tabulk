@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { MessageKey } from '../i18n/messages';
 import { InstallDemo, type InstallStep } from './InstallDemo';
+import { Reveal } from './Reveal';
 
 const RELEASES_URL = 'https://github.com/shaorankun/tabulk/releases';
 const README_URL = 'https://github.com/shaorankun/tabulk#getting-started';
@@ -51,13 +52,15 @@ export function InstallGuide({ t }: { t: (key: MessageKey) => string }) {
   };
 
   return (
-    <section id="install" className="section">
+    <section className="section">
       <div className="section-label">
         <span>{t('install.sectionLabel')}</span>
         <span className="mono-hint">chrome://extensions · edge://extensions</span>
       </div>
       <div className="section-inner">
-        <h2 className="section-heading">{t('install.heading')}</h2>
+        <Reveal>
+          <h2 className="section-heading">{t('install.heading')}</h2>
+        </Reveal>
 
         <div className="install-tabs" role="tablist" aria-label={t('install.sectionLabel')}>
           <button
@@ -82,13 +85,16 @@ export function InstallGuide({ t }: { t: (key: MessageKey) => string }) {
 
         {tab === 'manual' ? (
           <>
-            <InstallDemo
-              activeStep={activeStep}
-              paused={paused}
-              onSelectStep={handleSelectStep}
-              onTogglePause={() => setPaused((prev) => !prev)}
-              t={t}
-            />
+            <Reveal>
+              <InstallDemo
+                activeStep={activeStep}
+                paused={paused}
+                onSelectStep={handleSelectStep}
+                onTogglePause={() => setPaused((prev) => !prev)}
+                t={t}
+              />
+            </Reveal>
+            <Reveal delayMs={90}>
             <div className="step-grid">
               <div
                 role="button"
@@ -164,10 +170,13 @@ export function InstallGuide({ t }: { t: (key: MessageKey) => string }) {
                 <p className="step-body">{t('install.step4Body')}</p>
               </div>
             </div>
+            </Reveal>
+            <Reveal delayMs={150}>
             <div className="note-box">
               <p className="note-title">{t('install.noteTitle')}</p>
               <p className="note-body">{t('install.noteBody')}</p>
             </div>
+            </Reveal>
           </>
         ) : (
           <>

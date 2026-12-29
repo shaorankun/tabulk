@@ -16,7 +16,7 @@ export function Hero({ t }: { t: (key: MessageKey) => string }) {
     <section id="top" className="section">
       <div className="hero">
         <div className="hero-grid">
-          <div className="hero-copy">
+          <div className="hero-copy hero-enter">
             <p className="hero-eyebrow">{t('hero.eyebrow')}</p>
             <h1 className="hero-title">
               <span className="line">{t('hero.titleLine1')}</span>
@@ -52,7 +52,7 @@ export function Hero({ t }: { t: (key: MessageKey) => string }) {
             <div className="hero-meta">{t('hero.meta')}</div>
           </div>
 
-          <aside className="hero-spec" aria-label={t('hero.specTitle')}>
+          <aside className="hero-spec hero-enter hero-enter-delay" aria-label={t('hero.specTitle')}>
             <div className="hero-spec-head">{t('hero.specTitle')}</div>
             <dl className="hero-spec-list">
               {SPEC_ROWS.map((row) => (
