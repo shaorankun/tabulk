@@ -319,14 +319,14 @@ describe('SET_SETTING apiBaseUrl', () => {
     const { getSettings } = jest.requireMock('../shared/storage');
     const res = await handleMessage({ type: 'SET_SETTING', key: 'apiBaseUrl', value: 'http://evil.example.com' });
     expect(res).toEqual({ ok: false, error: 'invalid-api-url' });
-    expect((await getSettings()).apiBaseUrl).toBe('http://localhost:3000');
+    expect((await getSettings()).apiBaseUrl).toBe('https://tabulk-api.onrender.com');
   });
 
   test('normalizes trailing slash on same origin without clearing token', async () => {
     const { getSettings, clearToken } = jest.requireMock('../shared/storage');
-    const res = await handleMessage({ type: 'SET_SETTING', key: 'apiBaseUrl', value: 'http://localhost:3000/' });
+    const res = await handleMessage({ type: 'SET_SETTING', key: 'apiBaseUrl', value: 'https://tabulk-api.onrender.com/' });
     expect(res.ok).toBe(true);
-    expect((await getSettings()).apiBaseUrl).toBe('http://localhost:3000');
+    expect((await getSettings()).apiBaseUrl).toBe('https://tabulk-api.onrender.com');
     expect(clearToken).not.toHaveBeenCalled();
   });
 

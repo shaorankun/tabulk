@@ -12,7 +12,7 @@ export const DEFAULT_SETTINGS: Settings = {
   captureMode: 'auto',
   restoreStyle: 'native',
   snapshotIntervalSec: 60,
-  apiBaseUrl: 'http://localhost:3000',
+  apiBaseUrl: 'https://tabulk-api.onrender.com',
   storageMode: 'remote',
   onboardingDone: false,
   theme: 'system',

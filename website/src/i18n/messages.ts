@@ -19,7 +19,7 @@ export const en = {
   'hero.ctaDownload': 'Download .zip (GitHub)',
   'hero.ctaStore': 'Chrome Web Store · Soon',
   'hero.ctaSource': 'View source on GitHub',
-  'hero.meta': 'MIT License · Self-hosted backend · Bilingual EN / VI · No third-party tracking',
+  'hero.meta': 'MIT License · Cloud, Local-only, or Self-hosted · Bilingual EN / VI · No tracking',
   'hero.specTitle': 'System profile',
   'hero.specPlatformLabel': 'Platform',
   'hero.specPlatformValue': 'Chrome & Edge · MV3',
@@ -28,9 +28,9 @@ export const en = {
   'hero.specSearchLabel': 'Search',
   'hero.specSearchValue': 'pgvector + keyword',
   'hero.specHostingLabel': 'Hosting',
-  'hero.specHostingValue': 'Self-hosted (Docker)',
+  'hero.specHostingValue': 'Cloud · Local · Docker',
   'hero.specVersionLabel': 'Release',
-  'hero.specVersionValue': 'v0.3.1 · MIT',
+  'hero.specVersionValue': 'v0.4.0 · MIT',
 
   // Interactive Preview
   'preview.sectionLabel': 'Interactive preview',
@@ -57,7 +57,7 @@ export const en = {
   'preview.actionSyncNow': 'Sync now',
   'preview.actionSynced': 'Synced',
   'preview.popupBound': 'Loaded workspace',
-  'preview.popupFoot': 'v0.3.1 · sample preview',
+  'preview.popupFoot': 'v0.4.0 · sample preview',
   'preview.popupNote': 'Every action here updates the Manager and RAM Console live.',
   'preview.consoleTitle': 'RAM Savings Console',
   'preview.consoleSubtitle': 'Estimated memory removed across closed and suspended tabs.',
@@ -97,7 +97,7 @@ export const en = {
     'Group names and colour rules are recorded on capture and recreated on restore, with a flat restore option, window sort, and stale-tab archiving into an Archived group.',
   'cap.06.title': 'Bilingual & Self-Hosted',
   'cap.06.body':
-    'Vietnamese and English switch live without reloading. Your saved titles and URLs go only to your own NestJS + Postgres backend — never to a third-party cloud.',
+    'Vietnamese and English switch live without reloading. Sign in to the free hosted backend for multi-device sync, use local-only offline storage with JSON export/import, or self-host your own NestJS + Postgres instance.',
 
   // Install Guide
   'install.sectionLabel': 'Install',
@@ -120,7 +120,7 @@ export const en = {
   'install.demoLabel': 'Visual walkthrough',
   'install.demoPause': 'Pause',
   'install.demoPlay': 'Play',
-  'install.demoStep1Caption': 'Download tabulk-v0.3.1.zip from Releases, then extract it into a normal folder',
+  'install.demoStep1Caption': 'Download tabulk-v0.4.0.zip from Releases, then extract it into a normal folder',
   'install.demoStep2Caption': 'Type chrome://extensions in the address bar and click Developer mode (top-right)',
   'install.demoStep3Caption': 'Drag the extracted folder onto Chrome (or click Load unpacked) — Tabulk installs immediately',
   'install.demoStep4Caption': 'Click the puzzle icon, pin Tabulk to Chrome’s toolbar, then click it to open the popup',
@@ -133,10 +133,10 @@ export const en = {
   'install.demoExplorerTitle': 'Downloads',
   'install.demoDevMode': 'Developer mode',
   'install.demoLoadUnpacked': 'Load unpacked',
-  'install.demoInstalled': 'Enabled · v0.3.1',
+  'install.demoInstalled': 'Enabled · v0.4.0',
   'install.noteTitle': 'Transparency note',
   'install.noteBody':
-    'Chrome may occasionally show a "Disable developer mode extensions" reminder for unpacked installs; dismiss it to keep using Tabulk. Syncing currently requires running your own backend — switch to the Self-Host Backend tab to start it with Docker Compose.',
+    'Chrome may occasionally show a "Disable developer mode extensions" reminder for unpacked installs; dismiss it to keep using Tabulk. Out of the box, Tabulk connects to the free hosted backend (first request after idle wakes it in ~30–60s) — or click "Use locally" in the popup to stay 100% offline.',
   'install.selfHostIntro':
     'Run Postgres (pgvector), Redis, the NestJS API, and the FastAPI embedding service locally with one Compose command. Point the extension Settings to http://localhost:3000.',
   'install.copy': 'Copy',
@@ -174,7 +174,7 @@ export const vi: Record<MessageKey, string> = {
   'hero.ctaDownload': 'Tải .zip (GitHub)',
   'hero.ctaStore': 'Chrome Web Store · Sắp ra mắt',
   'hero.ctaSource': 'Xem mã nguồn trên GitHub',
-  'hero.meta': 'Giấy phép MIT · Backend tự host · Song ngữ EN / VI · Không theo dõi bên thứ ba',
+  'hero.meta': 'Giấy phép MIT · Cloud, Cục bộ hoặc Tự host · Song ngữ EN / VI · Không theo dõi',
   'hero.specTitle': 'Thông số hệ thống',
   'hero.specPlatformLabel': 'Nền tảng',
   'hero.specPlatformValue': 'Chrome & Edge · MV3',
@@ -183,9 +183,9 @@ export const vi: Record<MessageKey, string> = {
   'hero.specSearchLabel': 'Tìm kiếm',
   'hero.specSearchValue': 'pgvector + từ khóa',
   'hero.specHostingLabel': 'Vận hành',
-  'hero.specHostingValue': 'Tự host (Docker)',
+  'hero.specHostingValue': 'Cloud · Cục bộ · Docker',
   'hero.specVersionLabel': 'Phiên bản',
-  'hero.specVersionValue': 'v0.3.1 · MIT',
+  'hero.specVersionValue': 'v0.4.0 · MIT',
 
   // Interactive Preview
   'preview.sectionLabel': 'Bản xem trước tương tác',
@@ -212,7 +212,7 @@ export const vi: Record<MessageKey, string> = {
   'preview.actionSyncNow': 'Đồng bộ ngay',
   'preview.actionSynced': 'Đã đồng bộ',
   'preview.popupBound': 'Phiên đang gắn',
-  'preview.popupFoot': 'v0.3.1 · bản xem trước mẫu',
+  'preview.popupFoot': 'v0.4.0 · bản xem trước mẫu',
   'preview.popupNote': 'Mọi thao tác ở đây cập nhật trực tiếp Manager và RAM Console.',
   'preview.consoleTitle': 'Bảng theo dõi RAM',
   'preview.consoleSubtitle': 'Ước tính bộ nhớ giải phóng từ các tab đã đóng và tạm ngủ.',
@@ -252,7 +252,7 @@ export const vi: Record<MessageKey, string> = {
     'Ghi lại tên và màu nhóm tab khi chụp và dựng lại đúng khi khôi phục, kèm chế độ mở phẳng, sắp xếp cửa sổ và gom tab cũ vào nhóm Archived.',
   'cap.06.title': 'Song ngữ & Tự lưu trữ',
   'cap.06.body':
-    'Chuyển trực tiếp giữa tiếng Việt và tiếng Anh không cần tải lại. Dữ liệu tiêu đề và URL chỉ gửi về backend NestJS + Postgres của riêng bạn.',
+    'Chuyển trực tiếp giữa tiếng Việt và tiếng Anh không cần tải lại. Đăng nhập máy chủ Cloud miễn phí để đồng bộ nhiều máy, chọn chế độ cục bộ offline kèm Xuất/Nhập JSON, hoặc tự host backend NestJS + Postgres riêng.',
 
   // Install Guide
   'install.sectionLabel': 'Cài đặt',
@@ -275,7 +275,7 @@ export const vi: Record<MessageKey, string> = {
   'install.demoLabel': 'Minh họa từng bước',
   'install.demoPause': 'Tạm dừng',
   'install.demoPlay': 'Chạy lại',
-  'install.demoStep1Caption': 'Tải tabulk-v0.3.1.zip từ Releases, sau đó giải nén thành thư mục thường',
+  'install.demoStep1Caption': 'Tải tabulk-v0.4.0.zip từ Releases, sau đó giải nén thành thư mục thường',
   'install.demoStep2Caption': 'Gõ chrome://extensions vào thanh địa chỉ rồi bật Developer mode ở góc trên phải',
   'install.demoStep3Caption': 'Kéo thư mục vừa giải nén thả vào Chrome (hoặc bấm Load unpacked) — Tabulk được cài ngay lập tức',
   'install.demoStep4Caption': 'Bấm nút mảnh ghép, ghim Tabulk lên thanh công cụ Chrome rồi bấm vào icon để mở popup',
@@ -288,10 +288,10 @@ export const vi: Record<MessageKey, string> = {
   'install.demoExplorerTitle': 'Tải xuống',
   'install.demoDevMode': 'Developer mode',
   'install.demoLoadUnpacked': 'Load unpacked',
-  'install.demoInstalled': 'Đang bật · v0.3.1',
+  'install.demoInstalled': 'Đang bật · v0.4.0',
   'install.noteTitle': 'Lưu ý minh bạch',
   'install.noteBody':
-    'Chrome có thể thỉnh thoảng hiện thông báo nhắc về extension cài ở Developer mode; bạn chỉ cần bỏ qua để tiếp tục dùng. Hiện tại tính năng đồng bộ cần backend tự chạy — chuyển sang tab Tự chạy Backend để bật bằng Docker Compose.',
+    'Chrome có thể thỉnh thoảng hiện thông báo nhắc về extension cài ở Developer mode; bạn chỉ cần bỏ qua để tiếp tục dùng. Mặc định Tabulk kết nối sẵn máy chủ miễn phí (lần mở đầu sau khi ngủ sẽ tự thức trong ~30–60s) — hoặc bấm "Dùng cục bộ" để chạy offline 100%.',
   'install.selfHostIntro':
     'Khởi chạy Postgres (pgvector), Redis, API NestJS và dịch vụ AI FastAPI bằng Docker Compose. Sau đó trỏ cài đặt extension về http://localhost:3000.',
   'install.copy': 'Sao chép',

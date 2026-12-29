@@ -3,6 +3,20 @@
 All notable changes to Tabulk are documented in this file.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-29
+
+### Added
+- **Hosted Cloud backend default** — extension now defaults to `https://tabulk-api.onrender.com` (Render Free + Neon Postgres) for zero-setup multi-device sync.
+- **Local-only offline mode** — `LocalApiClient` backed by `chrome.storage.local` (`unlimitedStorage`) lets users work immediately without signing in or running a server; use JSON Export/Import to move sessions across devices.
+- **AI-optional & Redis-optional backend** — setting `AI_ENABLED=false` (or omitting `REDIS_URL` / `AI_SERVICE_URL`) swaps Bull for a no-op queue and routes search and group-split straight to fast SQL/keyword fallbacks.
+- **Public health endpoint & optional no-auth self-host mode** — `GET /health` reports `{ ok, authRequired, aiEnabled }`; `AUTH_DISABLED=true` skips login on private single-user self-hosts (blocked in production unless `ALLOW_INSECURE_NO_AUTH=true`).
+- **Server Status & Cold-Start Wake UX** — Popup and Manager display `Local` / `Online` / `Waking…` / `Offline` status, show waking skeleton banners with an elapsed timer after 2.5s while a free-tier server wakes, and offer one-click switching to local-only mode.
+- **Render Blueprint & auto-migrations** — added `render.yaml`, moved `prisma` to runtime dependencies, and updated `backend/Dockerfile` to Node 24 (`openssl` + `npx prisma migrate deploy` on boot).
+
+### Changed
+- Added **Storage mode** switcher (`Cloud / Self-hosted` vs `Local only`) and **Sign out** action in Manager Settings; switching modes preserves local sessions (`tabulkLocalDb`).
+- Aligned `.github/workflows/ci.yml` backend job to Node 24 to match the lockfile.
+
 ## [0.3.1] - 2026-12-29
 
 ### Added

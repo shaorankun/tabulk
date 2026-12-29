@@ -219,7 +219,7 @@ export function App() {
                     : 'server.statusChecking',
           )}
         </span>
-        <span>v0.3.1</span>
+        <span>v0.4.0</span>
       </footer>
     </div>
   );

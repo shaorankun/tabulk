@@ -188,7 +188,7 @@ export function SessionRail({
             )}
           </span>
         )}
-        <span className="rail-version">v0.3.1</span>
+        <span className="rail-version">v0.4.0</span>
       </div>
     </aside>
   );

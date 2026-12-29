@@ -54,7 +54,10 @@ The project follows a polyglot architecture with three runtime services plus a s
 3. Drag and drop the extracted folder onto the page — or click **Load unpacked** and select that folder.
 4. Click the puzzle icon in Chrome's toolbar, pin **Tabulk**, and click the yellow icon to open the popup.
 
-> Note: Syncing currently requires a self-hosted backend (`http://localhost:3000` by default). See **Getting Started** below or run `docker compose up --build` to start it locally. Chrome Web Store distribution is planned for later.
+> **Three ways to run Tabulk:**
+> 1. **Hosted Cloud (default)** — sign in directly against `https://tabulk-api.onrender.com` (free Render + Neon backend with multi-device sync; AI embeddings disabled on the free tier so search/split use fast keyword matching). First request after 15 minutes of idle time wakes the server automatically (~30–60 s) with a live waking banner.
+> 2. **Local-only (no sign-in)** — click **Use locally (no sign-in)** in the Popup or Manager (or switch **Settings → Storage mode**) to store everything in `chrome.storage.local` offline. Use **Export / Import JSON** to move sessions between devices.
+> 3. **Self-hosted** — run your own backend with Docker Compose (full AI embeddings optional) or deploy your own free instance via [`render.yaml`](./render.yaml). Set `AUTH_DISABLED=true` for private single-user installs without login.
 
 ## Prerequisites
 
@@ -205,8 +208,8 @@ node scripts/check-english.mjs
 Pushing a tag matching `v*` triggers `.github/workflows/release-extension.yml`, which builds `extension/dist/`, packages `tabulk-<tag>.zip` (with `manifest.json` at the archive root), and creates or updates the corresponding GitHub Release:
 
 ```bash
-git tag -a v0.3.1 -m "Release v0.3.1"
-git push origin v0.3.1
+git tag -a v0.4.0 -m "Release v0.4.0"
+git push origin v0.4.0
 ```
 
 ## API Docs
