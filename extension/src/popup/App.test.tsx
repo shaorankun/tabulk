@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { App } from './App';
 import { translate } from '../shared/i18n/translate';
+import { emitChange } from '../test/mockStorage';
 import { chrome } from 'jest-chrome';
 
 // The mocked state carries no `lang`, so these assertions describe the **default locale, vi** —
@@ -314,5 +315,25 @@ test('a refused Show window names the cause', async () => {
   fireEvent.click(await screen.findByRole('button', { name: translate('vi', 'load.showWindow') }));
   await waitFor(() =>
     expect(document.querySelector('.toast')?.textContent).toBe(translate('vi', 'error.windowGone')),
+  );
+});
+
+test('refreshes state only for UI-relevant storage keys', async () => {
+  render(<App />);
+  await screen.findByLabelText('Địa chỉ email');
+  (chrome.runtime.sendMessage as jest.Mock).mockClear();
+
+  await act(async () => {
+    emitChange('session', { restoreCursor: { newValue: {} } });
+    emitChange('local', { savingsQueue: { newValue: [] } });
+  });
+  expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+
+  await act(async () => {
+    emitChange('local', { windowBindings: { newValue: [] } });
+  });
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'GET_STATE' },
+    expect.any(Function),
   );
 });

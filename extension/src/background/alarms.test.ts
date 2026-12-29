@@ -1,4 +1,4 @@
-import { flushIfDirty } from './alarms';
+import { ensureFlushScheduled, flushIfDirty } from './alarms';
 
 const dispatch = jest.fn().mockResolvedValue({ ok: true, data: {} });
 jest.mock('./savings', () => ({ flushSavings: jest.fn().mockResolvedValue(0) }));
@@ -75,4 +75,27 @@ test('the alarm also flushes the savings queue', async () => {
   getBuffer.mockResolvedValue([]);
   await flushIfDirty(dispatch);
   expect(flushSavings).toHaveBeenCalled();
+});
+
+describe('ensureFlushScheduled', () => {
+  beforeEach(() => {
+    (chrome.alarms.get as jest.Mock) = jest.fn();
+    (chrome.alarms.create as jest.Mock).mockClear();
+  });
+
+  test('does not recreate the alarm when the same interval is already scheduled', async () => {
+    (chrome.alarms.get as jest.Mock).mockResolvedValueOnce({ name: 'capture-flush', periodInMinutes: 1 });
+    await ensureFlushScheduled(60);
+    expect(chrome.alarms.create).not.toHaveBeenCalled();
+  });
+
+  test('creates the alarm when missing or when periodInMinutes changed', async () => {
+    (chrome.alarms.get as jest.Mock).mockResolvedValueOnce(undefined);
+    await ensureFlushScheduled(60);
+    expect(chrome.alarms.create).toHaveBeenCalledWith('capture-flush', { periodInMinutes: 1 });
+
+    (chrome.alarms.get as jest.Mock).mockResolvedValueOnce({ name: 'capture-flush', periodInMinutes: 1 });
+    await ensureFlushScheduled(120);
+    expect(chrome.alarms.create).toHaveBeenCalledWith('capture-flush', { periodInMinutes: 2 });
+  });
 });

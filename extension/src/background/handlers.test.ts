@@ -196,8 +196,7 @@ test('GET_STATE groupCount = the groupCount of the session bound to the current 
 });
 
 test('SESSION_SAVE_WINDOW creates a session and binds the window to it', async () => {
-  const { getBindings } = jest.requireMock('../shared/storage');
-  (getBindings as jest.Mock).mockResolvedValueOnce([]);
+  await chrome.storage.local.remove('windowBindings');
   const res = await handleMessage({ type: 'SESSION_SAVE_WINDOW' }, 1);
   expect((res as any).data.sessionId).toBe('new1');
   const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
@@ -210,10 +209,9 @@ test('SESSION_SAVE_WINDOW creates a session and binds the window to it', async (
 });
 
 test('SESSION_SAVE_WINDOW replaces the binding the window already had', async () => {
-  const { getBindings } = jest.requireMock('../shared/storage');
-  (getBindings as jest.Mock).mockResolvedValueOnce([
-    { windowId: 1, sessionId: 'old', dirty: true, lastSyncAt: 42 },
-  ]);
+  await chrome.storage.local.set({
+    windowBindings: [{ windowId: 1, sessionId: 'old', dirty: true, lastSyncAt: 42 }],
+  });
   const res = await handleMessage({ type: 'SESSION_SAVE_WINDOW' });
   expect(res.ok).toBe(true);
   const stored = (await chrome.storage.local.get('windowBindings')).windowBindings;
@@ -226,8 +224,6 @@ test('SESSION_SAVE_WINDOW refuses a window with no tabs and binds nothing', asyn
   await chrome.storage.local.clear();
   const { chromeAdapter } = jest.requireMock('../shared/chromeAdapter');
   (chromeAdapter.queryWindowTabs as jest.Mock).mockResolvedValueOnce([]);
-  const { getBindings } = jest.requireMock('../shared/storage');
-  (getBindings as jest.Mock).mockResolvedValueOnce([]);
   const res = await handleMessage({ type: 'SESSION_SAVE_WINDOW' });
   expect(res).toEqual({ ok: false, error: 'no-tabs' });
   const stored = (await chrome.storage.local.get('windowBindings')).windowBindings;
@@ -2390,6 +2386,9 @@ describe('CLOSE_TO_SAVE is window-scoped', () => {
     getBindings.mockResolvedValue([
       { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
     ]);
+    await chrome.storage.local.set({
+      windowBindings: [{ windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: ['https://a.com'] }],
+    });
     (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, url: 'https://a.com' }]);
     (chrome.tabs.remove as jest.Mock).mockClear();
     const res = await handleMessage({ type: 'CLOSE_TO_SAVE', groupId: 'g1' }, 1);
@@ -2614,6 +2613,32 @@ test('RESTORE_TABS skips non-http(s) URLs and deduplicates valid ones', async ()
     windowId: 1,
     url: 'https://safe.example.com',
   });
+});
+
+test('ARCHIVE_STALE reuses an existing Archived tab group in the same window', async () => {
+  const { getBindingForSession } = jest.requireMock('../shared/storage');
+  (getBindingForSession as jest.Mock).mockResolvedValueOnce({
+    windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: [],
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
+    { id: 10, url: 'https://already-archived.com', windowId: 1, groupId: 99 },
+    { id: 11, url: 'https://newly-stale.com', windowId: 1, groupId: -1 },
+  ]);
+  (chrome as any).tabGroups = {
+    get: jest.fn(async (id: number) => ({ id, title: id === 99 ? 'Archived' : 'Other' })),
+    update: jest.fn().mockResolvedValue({}),
+  };
+  (chrome.tabs.group as jest.Mock).mockClear().mockResolvedValue(99);
+
+  const res = await handleMessage({
+    type: 'ARCHIVE_STALE',
+    sessionId: 's1',
+    urls: ['https://newly-stale.com'],
+  });
+
+  expect(res).toEqual({ ok: true, data: { archived: 1 } });
+  expect(chrome.tabs.group).toHaveBeenCalledWith({ tabIds: [11], groupId: 99 });
+  expect(chrome.tabGroups.update).not.toHaveBeenCalled();
 });
 
 test('RESTORE creates tabs in the background', async () => {

@@ -1,10 +1,10 @@
 import { handleMessage } from './handlers';
-import { flushIfDirty, scheduleFlush } from './alarms';
+import { ensureFlushScheduled, flushIfDirty } from './alarms';
 import { markDirty, cleanupWindow } from './badge';
 import { resetOnStartup, validateBindings, forgetWindow } from './bindings';
 import { getSettings } from '../shared/storage';
 
-void getSettings().then((s) => scheduleFlush(s.snapshotIntervalSec));
+void getSettings().then((s) => ensureFlushScheduled(s.snapshotIntervalSec));
 
 chrome.runtime.onStartup.addListener(() => void resetOnStartup());
 // A worker that wakes to an old binding must not trust the window ids it slept with.

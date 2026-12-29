@@ -9,6 +9,13 @@ export function scheduleFlush(sec: number) {
   });
 }
 
+export async function ensureFlushScheduled(sec: number): Promise<void> {
+  const periodInMinutes = Math.max(0.5, sec / 60);
+  const existing = await chrome.alarms.get('capture-flush');
+  if (existing && existing.periodInMinutes === periodInMinutes) return;
+  scheduleFlush(sec);
+}
+
 /**
  * The dispatcher is injected rather than imported.
  *

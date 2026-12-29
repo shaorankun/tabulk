@@ -25,6 +25,7 @@ import { ErrorState } from './states/ErrorState';
 import { LoggedOut } from './states/LoggedOut';
 import { toast } from '../shared/toast';
 import { showClientUndoToast } from '../shared/clientUndoToast';
+import { isStateRefreshChange } from '../shared/storage';
 import { showUndoToast } from './undoToast';
 import { errorMessage } from '../shared/i18n/errors';
 import { reportCrash, reportFailure } from '../shared/failures';
@@ -129,8 +130,8 @@ export function App() {
   }, [refreshState]);
 
   useEffect(() => {
-    const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
-      void refreshState();
+    const listener = (changes: Record<string, chrome.storage.StorageChange>, areaName?: string) => {
+      if (isStateRefreshChange(changes, areaName)) void refreshState();
       // The binding describes which session is live here; a change re-selects it (above) and
       // re-fetches the detail, because the same session id now means a different workspace.
       if (changes.windowBindings) setSessionTick((n) => n + 1);

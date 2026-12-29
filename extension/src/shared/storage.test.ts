@@ -8,6 +8,7 @@ import {
   getMaintenanceBySession, setSessionReport, updateBindings,
   appendSavings, dropSavings, getSavingsQueue, SAVINGS_QUEUE_MAX,
   setRestoreCursor, getRestoreCursor,
+  removeBindingForWindow, isStateRefreshChange,
 } from './storage';
 import type { SavingsEvent, WindowBinding } from './types';
 beforeEach(async () => {
@@ -272,4 +273,32 @@ test('clearAccountData wipes all account-scoped local keys and session cursor, p
   expect(local).toEqual({});
   expect(await getRestoreCursor()).toBeNull();
   expect((await getSettings()).lang).toBe('en');
+});
+
+test('removeBindingForWindow drops only the targeted window binding', async () => {
+  await chrome.storage.local.set({
+    windowBindings: [
+      { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+      { windowId: 2, sessionId: 's2', dirty: false, lastSyncAt: null },
+    ],
+  });
+  await removeBindingForWindow(1);
+  expect((await chrome.storage.local.get('windowBindings')).windowBindings).toEqual([
+    { windowId: 2, sessionId: 's2', dirty: false, lastSyncAt: null },
+  ]);
+});
+
+test('isStateRefreshChange filters to UI-relevant keys and ignores session area', () => {
+  expect(isStateRefreshChange({ settings: {} }, 'sync')).toBe(true);
+  expect(isStateRefreshChange({ windowBindings: {} }, 'local')).toBe(true);
+  expect(isStateRefreshChange({ token: {} }, 'local')).toBe(true);
+  expect(isStateRefreshChange({ sessionTouchedAt: {} }, 'local')).toBe(true);
+  expect(isStateRefreshChange({ keepBySession: {} }, 'local')).toBe(true);
+  expect(isStateRefreshChange({ windowBindings: {} })).toBe(true);
+  expect(isStateRefreshChange({ windowBindings: {} }, 'session')).toBe(false);
+  expect(isStateRefreshChange({ restoreCursor: {} }, 'session')).toBe(false);
+  expect(isStateRefreshChange({ savingsQueue: {} }, 'local')).toBe(false);
+  expect(isStateRefreshChange({ syncBuffer: {} }, 'local')).toBe(false);
+  expect(isStateRefreshChange({ maintenanceBySession: {} }, 'local')).toBe(false);
+  expect(isStateRefreshChange({ clientHistory: {} }, 'local')).toBe(false);
 });

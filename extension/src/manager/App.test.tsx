@@ -292,6 +292,21 @@ test('a non-sessionTouchedAt change is not a GET_SESSION trigger (e.g. a setting
   expect(getSessionCalls.length).toBe(0);
 });
 
+test('ignores unrelated storage changes such as restoreCursor and savingsQueue', async () => {
+  render(<App />);
+  await screen.findByText('Backend');
+  (gChrome.runtime.sendMessage as jest.Mock).mockClear();
+  const listener = (gChrome.storage.onChanged as any).addListener.mock.calls[0][0];
+  await act(async () => {
+    listener({ restoreCursor: { newValue: {} } }, 'session');
+    listener({ savingsQueue: { newValue: [] } }, 'local');
+  });
+  const getStateCalls = (gChrome.runtime.sendMessage as jest.Mock).mock.calls.filter(
+    (c) => (c[0] as { type?: string }).type === 'GET_STATE',
+  );
+  expect(getStateCalls).toHaveLength(0);
+});
+
 test('unmount → removeListener is called (no listener leak)', async () => {
   const { unmount } = render(<App />);
   await screen.findByText('Backend');

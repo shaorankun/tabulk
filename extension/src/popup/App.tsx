@@ -6,6 +6,7 @@ import { SessionList } from './SessionList';
 import { RestoreProgress } from './RestoreProgress';
 import { useTheme } from '../shared/useTheme';
 import { LogoMark } from '../shared/Logo';
+import { isStateRefreshChange } from '../shared/storage';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { reportCrash, reportFailure } from '../shared/failures';
 import { toast } from '../shared/toast';
@@ -44,8 +45,11 @@ export function App() {
 
   useEffect(() => {
     void refresh();
-    chrome.storage.onChanged.addListener(refresh);
-    return () => chrome.storage.onChanged.removeListener(refresh);
+    const listener = (changes: Record<string, chrome.storage.StorageChange>, areaName?: string) => {
+      if (isStateRefreshChange(changes, areaName)) void refresh();
+    };
+    chrome.storage.onChanged.addListener(listener);
+    return () => chrome.storage.onChanged.removeListener(listener);
   }, [refresh]);
 
   if (!state) return <PopupLoading />;

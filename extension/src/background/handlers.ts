@@ -48,7 +48,6 @@ import {
   clearAccountData,
   normalizeApiBaseUrl,
   getBindings,
-  setBindings,
   updateBindings,
   getBindingForSession,
   removeBindingForWindow,
@@ -352,10 +351,20 @@ async function appendClientAction(entry: Omit<ClientHistoryEntry, 'id' | 'create
 async function executeArchivePlan(
   entries: { url: string; tabs: LiveTab[] }[],
   titles: Map<number, string | undefined>,
+  live: LiveTab[] = [],
 ): Promise<{ failedUrls: string[]; archived: { id: number; url: string; windowId: number }[] }> {
   const failedUrls: string[] = [];
   const archived: { id: number; url: string; windowId: number }[] = [];
   const windowArchivedId = new Map<number, number>();
+  for (const tab of live) {
+    if (
+      tab.groupId !== TAB_GROUP_ID_NONE &&
+      titles.get(tab.groupId) === ARCHIVED_GROUP_TITLE &&
+      !windowArchivedId.has(tab.windowId)
+    ) {
+      windowArchivedId.set(tab.windowId, tab.groupId);
+    }
+  }
   for (const entry of entries) {
     // Already in the Archived group: grouping it again would create a second group with the
     // same title, so it is left where it is and never recorded as a new archive (W19).
@@ -434,14 +443,12 @@ async function sweepAndStoreReport(
     let staleTabs = rowReport.staleTabs;
     const titles = new Map<number, string | undefined>();
     if (rowReport.staleTabs.length > 0) {
-      const staleUrls = new Set(rowReport.staleTabs.map((t) => t.url));
-      // Read every stale copy's group title even with auto-archive off: the panel needs to
-      // know whether a row is already archived, and a row the user grouped is not archivable
-      // by a single click until it is ungrouped.
+      // Read every group title in the window even with auto-archive off: both so the panel knows
+      // which rows are already archived and so executeArchivePlan reuses an existing Archived group.
       const grouped = new Set(
         live
-          .filter((t) => staleUrls.has(t.url) && t.groupId !== TAB_GROUP_ID_NONE)
-          .map((t) => t.groupId),
+          .map((t) => t.groupId)
+          .filter((id) => id !== TAB_GROUP_ID_NONE),
       );
       for (const id of grouped) {
         try {
@@ -458,7 +465,7 @@ async function sweepAndStoreReport(
         tabs: entry.tabs,
       }));
       const { failedUrls, archived } = archiveEntries.length
-        ? await executeArchivePlan(archiveEntries, titles)
+        ? await executeArchivePlan(archiveEntries, titles, live)
         : {
             failedUrls: [] as string[],
             archived: [] as { id: number; url: string; windowId: number }[],
@@ -680,8 +687,9 @@ export async function handleMessage(
             await chrome.windows.update(other.windowId, { focused: true });
             return { ok: true, data: { closed: 0, opened: 0, reused: 0, focused: true } };
           }
-          await setBindings(bindings.filter((b) => b.windowId !== other.windowId));
-          bindings = await getBindings();
+          bindings = await updateBindings((list) =>
+            list.filter((b) => b.windowId !== other.windowId),
+          );
         }
         const mine = bindings.find((b) => b.windowId === windowId) ?? null;
         if (mine?.sessionId === msg.sessionId) {
@@ -761,9 +769,8 @@ export async function handleMessage(
         };
         // Rebind before opening: if the worker dies mid-open, the outgoing session is already safe
         // and the target's unopened urls are not observed, so cleanup can never delete them (W5).
-        const fresh = await getBindings();
-        await setBindings([
-          ...fresh.filter((b) => b.windowId !== windowId && b.sessionId !== msg.sessionId),
+        await updateBindings((list) => [
+          ...list.filter((b) => b.windowId !== windowId && b.sessionId !== msg.sessionId),
           binding,
         ]);
         await setSessionClosedSince(msg.sessionId, {});
@@ -801,8 +808,8 @@ export async function handleMessage(
           windowUrls: after.map((t) => t.url ?? '').filter(isHttpUrl),
           closedSince: {},
         }).observed;
-        await setBindings([
-          ...(await getBindings()).filter((b) => b.windowId !== windowId),
+        await updateBindings((list) => [
+          ...list.filter((b) => b.windowId !== windowId),
           { ...binding, observedUrls: observed },
         ]);
         return {
@@ -827,9 +834,8 @@ export async function handleMessage(
           windowUrls: tabs.map((t) => t.url),
           closedSince: {},
         }).observed;
-        const bindings = await getBindings();
-        await setBindings([
-          ...bindings.filter((b) => b.windowId !== windowId && b.sessionId !== created.id),
+        await updateBindings((list) => [
+          ...list.filter((b) => b.windowId !== windowId && b.sessionId !== created.id),
           { windowId, sessionId: created.id, dirty: false, lastSyncAt: Date.now(), observedUrls: observed },
         ]);
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
@@ -1051,16 +1057,18 @@ export async function handleMessage(
           await recordSavings('close', closing.map((t) => ({ url: t.url, discarded: t.discarded })));
         }
         const closedUrls = new Set(closing.map((t) => t.url as string));
-        await setBindings((await getBindings()).map((b) =>
-          b.windowId === windowId
-            ? {
-                ...b,
-                dirty: false,
-                lastSyncAt: Date.now(),
-                observedUrls: (b.observedUrls ?? []).filter((u) => !closedUrls.has(u)),
-              }
-            : b,
-        ));
+        await updateBindings((list) =>
+          list.map((b) =>
+            b.windowId === windowId
+              ? {
+                  ...b,
+                  dirty: false,
+                  lastSyncAt: Date.now(),
+                  observedUrls: (b.observedUrls ?? []).filter((u) => !closedUrls.has(u)),
+                }
+              : b,
+          ),
+        );
         if (closing.length) {
           await appendClientAction({
             kind: 'close-to-save',
@@ -1454,7 +1462,7 @@ export async function handleMessage(
         }
         // The same grouping the sweep uses (one Archived group per window, titled through
         // tabGroups.update); the rows stay in the session - archive never deletes (W19).
-        const { archived } = await executeArchivePlan(entries, titles);
+        const { archived } = await executeArchivePlan(entries, titles, live);
         if (archived.length) {
           await appendClientAction({
             kind: 'stale-archive',

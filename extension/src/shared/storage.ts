@@ -67,7 +67,10 @@ export const getBindingForSession = async (sessionId: string): Promise<WindowBin
   (await getBindings()).find((b) => b.sessionId === sessionId) ?? null;
 
 export const removeBindingForWindow = async (windowId: number) => {
-  await setBindings((await getBindings()).filter((b) => b.windowId !== windowId));
+  await updateBindings((list) => {
+    const next = list.filter((b) => b.windowId !== windowId);
+    return next.length === list.length ? list : next;
+  });
 };
 
 export const clearAllBindings = async () => chrome.storage.local.set({ windowBindings: [] });
@@ -250,6 +253,23 @@ export const setClientHistory = async (history: ClientHistory | null) => {
   if (history === null) await chrome.storage.local.remove('clientHistory');
   else await chrome.storage.local.set({ clientHistory: history });
 };
+
+export const STATE_REFRESH_KEYS = new Set([
+  'settings',
+  'token',
+  'windowBindings',
+  'sessionTouchedAt',
+  'keepBySession',
+  'keepTabUrls',
+]);
+
+export function isStateRefreshChange(
+  changes: Record<string, unknown>,
+  areaName?: string,
+): boolean {
+  if (areaName === 'session') return false;
+  return Object.keys(changes).some((k) => STATE_REFRESH_KEYS.has(k));
+}
 
 export function onSettingsChanged(listener: () => void): () => void {
   const handler = (
