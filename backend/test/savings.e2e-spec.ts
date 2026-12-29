@@ -73,6 +73,27 @@ describe('Savings (e2e)', () => {
     expect(rows).toBe(1);
   });
 
+  test('a mixed batch with a duplicate and a new event accepts the new row without aborting', async () => {
+    const existing = event('close', url('mixed-dup'), 90, Date.now() - 1000);
+    await post({ events: [existing] });
+    const fresh = event('close', url('mixed-new'), 140, Date.now());
+    const res = await post({ events: [existing, fresh] });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ accepted: 1, duplicates: 1, reversed: 0 });
+    expect(await prisma.savingsEvent.count({ where: { id: fresh.id } })).toBe(1);
+  });
+
+  test('two users may submit the same event UUID without colliding', async () => {
+    const shared = event('close', url('shared-id'), 90, Date.now());
+    const r1 = await post({ events: [shared] }, token);
+    const r2 = await post({ events: [shared] }, otherToken);
+    expect(r1.status).toBe(201);
+    expect(r1.body).toEqual({ accepted: 1, duplicates: 0, reversed: 0 });
+    expect(r2.status).toBe(201);
+    expect(r2.body).toEqual({ accepted: 1, duplicates: 0, reversed: 0 });
+    expect(await prisma.savingsEvent.count({ where: { id: shared.id } })).toBe(2);
+  });
+
   test('a reopen reverses the newest unreversed close for the same url', async () => {
     const t = Date.now();
     const older = event('close', url('rev'), 90, t - 2000);
@@ -118,7 +139,7 @@ describe('Savings (e2e)', () => {
     const mine = event('close', url('iso'), 90, Date.now() - 1000);
     await post({ events: [mine] });
     await post({ events: [event('reopen', url('iso'), 0, Date.now())] }, otherToken);
-    const row = await prisma.savingsEvent.findUnique({ where: { id: mine.id } });
+    const row = await prisma.savingsEvent.findFirst({ where: { id: mine.id } });
     expect(row?.reversed).toBe(false);
   });
 

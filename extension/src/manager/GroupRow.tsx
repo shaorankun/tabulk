@@ -307,7 +307,7 @@ export function GroupRow({
             disabled={!live}
             onClick={(e) => {
               e.stopPropagation();
-              void send({ type: 'RESTORE', sessionId, mode: 'missing' })
+              void send({ type: 'RESTORE', sessionId, mode: 'missing', groupId: group.id })
       .then((res) => reportFailure(res, 'popup.restoreFailed', t))
       .catch(() => reportCrash(t));
             }}

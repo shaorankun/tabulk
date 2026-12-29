@@ -45,7 +45,14 @@ describe('GroupsService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: SessionsService, useValue: sessionsSvc },
         { provide: HttpService, useValue: { post: vi.fn() } },
-        { provide: ConfigService, useValue: { get: vi.fn().mockReturnValue('http://localhost:8000') } },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: vi.fn((key: string) =>
+              key === 'INTERNAL_API_KEY' ? 'test-key' : 'http://localhost:8000',
+            ),
+          },
+        },
         { provide: OperationsService, useValue: { log: vi.fn().mockResolvedValue(null) } },
       ],
     }).compile();
@@ -80,6 +87,7 @@ describe('GroupsService', () => {
     expect(http.post).toHaveBeenCalledWith(
       'http://localhost:8000/cluster',
       expect.objectContaining({ vectors: expect.any(Array), titles: expect.any(Array) }),
+      { headers: { 'x-internal-key': 'test-key' } },
     );
     expect(result.mode).toBe('ai');
     expect(result.session.id).toBe('s1');

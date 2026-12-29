@@ -24,10 +24,28 @@ export function parseArgs(argv: string[]): { limit?: number; batchSize?: number;
 import type { RedisClient } from './backfill.service.js';
 
 export async function cleanupFailed(client: RedisClient): Promise<number> {
-  const failedKey = 'bull:embed-jobs:failed';
-  const len = await client.llen(failedKey);
-  await client.del(failedKey);
-  return len;
+  const queuePrefix = 'bull:embed-jobs:';
+  const retryPrefix = 'ai-service:retry:embed-jobs:';
+  const failedKey = `${queuePrefix}failed`;
+  const keyType = await client.type(failedKey);
+  let jobIds: string[];
+  if (keyType === 'zset') {
+    jobIds = await client.zrange(failedKey, 0, -1);
+  } else if (keyType === 'list') {
+    jobIds = await client.lrange(failedKey, 0, -1);
+  } else {
+    return 0;
+  }
+
+  const keysToDelete = [
+    failedKey,
+    ...jobIds.flatMap((id) => [`${queuePrefix}${id}`, `${retryPrefix}${id}`]),
+  ];
+  const CHUNK = 500;
+  for (let i = 0; i < keysToDelete.length; i += CHUNK) {
+    await client.del(...keysToDelete.slice(i, i + CHUNK));
+  }
+  return jobIds.length;
 }
 
 async function main() {

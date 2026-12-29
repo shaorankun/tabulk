@@ -72,7 +72,7 @@ model OperationLog {
 /// One RAM estimate emitted by the extension. `reopen` rows carry mb 0 and act as markers:
 /// they set `reversed` on the newest unreversed close/suspend for the same url.
 model SavingsEvent {
-  id         String   @id
+  id         String
   userId     String
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   kind       String
@@ -83,6 +83,7 @@ model SavingsEvent {
   reversed   Boolean  @default(false)
   createdAt  DateTime @default(now())
 
+  @@id([userId, id])
   @@index([userId, occurredAt])
   @@index([userId, domain])
   @@index([userId, url, reversed])

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   InvalidExportError,
   ExportTooLargeError,
+  MAX_IMPORT_GROUPS,
   MAX_IMPORT_TABS,
   parseSessionExport,
 } from './session-export.js';
@@ -30,7 +31,7 @@ describe('parseSessionExport', () => {
       groups: [
         {
           name: '  Alpha  ',
-          tabs: [{ url: 'https://a.com/1' }, { url: 'chrome://extensions', title: '  ' }],
+          tabs: [{ url: 'https://a.com/1' }, { url: 'http://localhost:3000/page', title: '  ' }],
         },
       ],
     });
@@ -39,7 +40,11 @@ describe('parseSessionExport', () => {
         name: 'Alpha',
         tabs: [
           { url: 'https://a.com/1', title: 'https://a.com/1', favIconUrl: null },
-          { url: 'chrome://extensions', title: 'chrome://extensions', favIconUrl: null },
+          {
+            url: 'http://localhost:3000/page',
+            title: 'http://localhost:3000/page',
+            favIconUrl: null,
+          },
         ],
       },
     ]);
@@ -59,6 +64,51 @@ describe('parseSessionExport', () => {
     expect(pathOf({ ...base(), groups: [{ name: 'g', tabs: [{}] }] })).toBe(
       'groups[0].tabs[0].url',
     );
+  });
+
+  it('rejects non-http(s) URL schemes', () => {
+    for (const url of [
+      'javascript:alert(1)',
+      'data:text/html,<script>',
+      'file:///etc/passwd',
+      'chrome://extensions',
+    ]) {
+      expect(pathOf({ ...base(), groups: [{ name: 'g', tabs: [{ url }] }] })).toBe(
+        'groups[0].tabs[0].url',
+      );
+    }
+  });
+
+  it('sanitises unsafe or oversized favIconUrl values while keeping valid ones', () => {
+    const validDataIcon = 'data:image/png;base64,iVBORw0KGgo=';
+    const doc = parseSessionExport({
+      ...base(),
+      groups: [
+        {
+          name: 'g',
+          tabs: [
+            { url: 'https://a.com/1', favIconUrl: 'https://a.com/fav.ico' },
+            { url: 'https://a.com/2', favIconUrl: validDataIcon },
+            { url: 'https://a.com/3', favIconUrl: 'javascript:alert(1)' },
+            { url: 'https://a.com/4', favIconUrl: 'https://a.com/' + 'x'.repeat(2050) },
+          ],
+        },
+      ],
+    });
+    expect(doc.groups[0].tabs.map((t) => t.favIconUrl)).toEqual([
+      'https://a.com/fav.ico',
+      validDataIcon,
+      null,
+      null,
+    ]);
+  });
+
+  it('rejects more groups than the cap', () => {
+    const groups = Array.from({ length: MAX_IMPORT_GROUPS + 1 }, (_, i) => ({
+      name: `g-${i}`,
+      tabs: [],
+    }));
+    expect(() => parseSessionExport({ ...base(), groups })).toThrow(ExportTooLargeError);
   });
 
   it('rejects more tabs than the cap', () => {

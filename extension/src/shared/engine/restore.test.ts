@@ -61,6 +61,30 @@ test('a group with no missing tabs at all does not appear in the plan', () => {
   expect(plan[0].urls).toEqual(['https://a.com']);
 });
 
+test('planRestore skips non-http(s) URL schemes', () => {
+  const unsafeSession: BackendSession = {
+    id: 's',
+    name: 'Unsafe',
+    updatedAt: 0,
+    groups: [
+      {
+        id: 'g1',
+        name: 'G',
+        tabs: [
+          { id: '1', title: 'JS', url: 'javascript:alert(1)', groupId: 'g1' },
+          { id: '2', title: 'Data', url: 'data:text/html,hi', groupId: 'g1' },
+          { id: '3', title: 'File', url: 'file:///etc/passwd', groupId: 'g1' },
+          { id: '4', title: 'Chrome', url: 'chrome://extensions', groupId: 'g1' },
+          { id: '5', title: 'HTTPS', url: 'https://ok.com', groupId: 'g1' },
+          { id: '6', title: 'HTTP', url: 'http://localhost:3000', groupId: 'g1' },
+        ],
+      },
+    ],
+  };
+  const plan = planRestore(unsafeSession, [], 'all');
+  expect(plan.flatMap((g) => g.urls)).toEqual(['https://ok.com', 'http://localhost:3000']);
+});
+
 const mkAdapter = (opts: { neverCommit?: number[]; discardThrows?: number[] } = {}) => {
   const created: number[] = [];
   const groupCalls: { tabIds: number[]; title: string; color: string }[] = [];

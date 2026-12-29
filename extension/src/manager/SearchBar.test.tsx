@@ -244,3 +244,12 @@ test('clearing the query while a response is in flight drops the late response',
   expect(screen.queryByText('Stale')).not.toBeInTheDocument();
   expect(document.querySelector('.search-status')).toBeNull();
 });
+
+test('does not render an anchor link for non-http(s) URLs', async () => {
+  mockSend(() => [{ id: 'bad', title: 'Bad Link', url: 'javascript:alert(1)' }]);
+  render(<SearchBar sessionId="s1" />);
+  const input = screen.getByRole('searchbox', { name: 'Tìm tab' });
+  fireEvent.change(input, { target: { value: 'bad' } });
+  expect(await screen.findByText('Bad Link')).toBeInTheDocument();
+  expect(document.querySelector('a.search-link')).toBeNull();
+});

@@ -20,14 +20,51 @@ describe('backfill CLI args', () => {
 });
 
 describe('backfill cleanupFailed', () => {
-  it('llen then del the failed list, returns the old count', async () => {
+  it('cleans up ZSET failed keys along with job hashes and retry counters', async () => {
     const client = {
-      llen: vi.fn().mockResolvedValue(5),
-      del: vi.fn().mockResolvedValue(1),
+      type: vi.fn().mockResolvedValue('zset'),
+      zrange: vi.fn().mockResolvedValue(['embed-t1', 'embed-t2']),
+      lrange: vi.fn(),
+      del: vi.fn().mockResolvedValue(5),
     };
     const n = await cleanupFailed(client);
-    expect(client.llen).toHaveBeenCalledWith('bull:embed-jobs:failed');
-    expect(client.del).toHaveBeenCalledWith('bull:embed-jobs:failed');
-    expect(n).toBe(5);
+    expect(client.type).toHaveBeenCalledWith('bull:embed-jobs:failed');
+    expect(client.zrange).toHaveBeenCalledWith('bull:embed-jobs:failed', 0, -1);
+    expect(client.del).toHaveBeenCalledWith(
+      'bull:embed-jobs:failed',
+      'bull:embed-jobs:embed-t1',
+      'ai-service:retry:embed-jobs:embed-t1',
+      'bull:embed-jobs:embed-t2',
+      'ai-service:retry:embed-jobs:embed-t2',
+    );
+    expect(n).toBe(2);
+  });
+
+  it('cleans up legacy LIST failed keys and their job hashes', async () => {
+    const client = {
+      type: vi.fn().mockResolvedValue('list'),
+      zrange: vi.fn(),
+      lrange: vi.fn().mockResolvedValue(['embed-t1']),
+      del: vi.fn().mockResolvedValue(3),
+    };
+    const n = await cleanupFailed(client);
+    expect(client.lrange).toHaveBeenCalledWith('bull:embed-jobs:failed', 0, -1);
+    expect(client.del).toHaveBeenCalledWith(
+      'bull:embed-jobs:failed',
+      'bull:embed-jobs:embed-t1',
+      'ai-service:retry:embed-jobs:embed-t1',
+    );
+    expect(n).toBe(1);
+  });
+
+  it('returns 0 when the failed key does not exist', async () => {
+    const client = {
+      type: vi.fn().mockResolvedValue('none'),
+      zrange: vi.fn(),
+      lrange: vi.fn(),
+      del: vi.fn(),
+    };
+    expect(await cleanupFailed(client)).toBe(0);
+    expect(client.del).not.toHaveBeenCalled();
   });
 });

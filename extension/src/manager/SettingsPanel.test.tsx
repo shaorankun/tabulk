@@ -20,6 +20,7 @@ const settings = {
 
 beforeEach(() => {
   jest.mocked(managerService.send).mockClear();
+  document.querySelector('.toast-root')?.remove();
 });
 
 test('changing captureMode → dispatches SET_SETTING with manual', async () => {
@@ -148,4 +149,45 @@ test('a refused setting names the cause instead of a generic sentence', async ()
       translate('vi', 'error.notAuthenticated'),
     ),
   );
+});
+
+describe('apiBaseUrl commit behavior', () => {
+  test('typing does not dispatch SET_SETTING; blur commits normalized URL', () => {
+    render(<SettingsPanel settings={settings} />);
+    const input = screen.getByLabelText(/API base URL|API/i);
+    fireEvent.change(input, { target: { value: 'https://api.example.com/' } });
+    expect(managerService.send).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(managerService.send).toHaveBeenCalledWith({
+      type: 'SET_SETTING',
+      key: 'apiBaseUrl',
+      value: 'https://api.example.com',
+    });
+  });
+
+  test('pressing Enter commits normalized URL', () => {
+    render(<SettingsPanel settings={settings} />);
+    const input = screen.getByLabelText(/API base URL|API/i);
+    fireEvent.change(input, { target: { value: 'https://api.example.com/v1///' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(managerService.send).toHaveBeenCalledWith({
+      type: 'SET_SETTING',
+      key: 'apiBaseUrl',
+      value: 'https://api.example.com/v1',
+    });
+  });
+
+  test('invalid URL on blur shows toast, resets input, and does not dispatch', async () => {
+    render(<SettingsPanel settings={settings} />);
+    const input = screen.getByLabelText(/API base URL|API/i) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'http://example.com' } });
+    fireEvent.blur(input);
+    expect(managerService.send).not.toHaveBeenCalled();
+    expect(input.value).toBe('http://localhost:3000');
+    await waitFor(() =>
+      expect(document.querySelector('.toast')?.textContent).toBe(
+        translate('vi', 'error.invalidApiUrl'),
+      ),
+    );
+  });
 });

@@ -1,5 +1,6 @@
 import { BackendSession, RestoreCursor, RestoreGroupPlan } from '../types';
 import { CHROME_GROUP_COLORS, groupColorIndex } from '../tabGroupColor';
+import { isHttpUrl } from './load';
 
 export function planRestore(
   session: BackendSession,
@@ -13,6 +14,7 @@ export function planRestore(
     const urls: string[] = [];
     const titles: string[] = [];
     for (const t of g.tabs) {
+      if (!isHttpUrl(t.url)) continue;
       if (seen.has(t.url)) continue;
       if (mode === 'missing' && open.has(t.url)) {
         seen.add(t.url);

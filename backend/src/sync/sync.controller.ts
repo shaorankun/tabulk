@@ -12,7 +12,7 @@ class TabInputDto {
   title: string;
 
   @ApiProperty({ example: 'https://youtube.com' })
-  @IsUrl()
+  @IsUrl({ require_tld: false, require_protocol: true, protocols: ['http', 'https'] })
   url: string;
 
   // Chrome returns favIconUrl as http(s), data:image/… (base64) or chrome://… — so a plain string is enough, it need not be a valid URL

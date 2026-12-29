@@ -44,8 +44,10 @@ services:
     restart: unless-stopped
     env_file:
       - ./ai-service/.env
-    ports:
-      - "8000:8000"
+    environment:
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-me-in-production-min-32-chars}
+    expose:
+      - "8000"
 
   worker:
     build:

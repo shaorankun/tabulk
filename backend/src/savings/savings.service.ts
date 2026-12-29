@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateSavingsDto } from './dto/create-savings.dto.js';
 
@@ -40,9 +39,11 @@ export class SavingsService {
     let reversed = 0;
     await this.prisma.$transaction(async (tx) => {
       for (const e of events) {
-        try {
-          await tx.savingsEvent.create({
-            data: {
+        // Use INSERT ... ON CONFLICT DO NOTHING so duplicate UUIDs never raise
+        // 23505/P2002 and abort the PostgreSQL transaction (25P02).
+        const { count } = await tx.savingsEvent.createMany({
+          data: [
+            {
               id: e.id,
               userId,
               kind: e.kind,
@@ -51,25 +52,24 @@ export class SavingsService {
               mb: e.mb,
               occurredAt: new Date(e.occurredAt),
             },
-          });
-          accepted += 1;
-        } catch (err) {
-          if (
-            err instanceof Prisma.PrismaClientKnownRequestError &&
-            err.code === 'P2002'
-          ) {
-            duplicates += 1;
-            continue;
-          }
-          throw err;
+          ],
+          skipDuplicates: true,
+        });
+        if (count === 0) {
+          duplicates += 1;
+          continue;
         }
+        accepted += 1;
         if (e.kind !== 'reopen') continue;
         const target = await tx.savingsEvent.findFirst({
           where: { userId, url: e.url, reversed: false, kind: { in: ['close', 'suspend'] } },
           orderBy: { occurredAt: 'desc' },
         });
         if (target) {
-          await tx.savingsEvent.update({ where: { id: target.id }, data: { reversed: true } });
+          await tx.savingsEvent.update({
+            where: { userId_id: { userId, id: target.id } },
+            data: { reversed: true },
+          });
           reversed += 1;
         }
       }

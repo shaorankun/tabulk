@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     model_name: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_dim: int = 384
     worker_retry_max: int = 3
+    worker_retry_backoff_sec: float = 1.0
 
 
 settings = Settings()

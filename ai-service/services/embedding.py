@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import logging
+import threading
 
 import numpy as np
 
@@ -18,6 +21,7 @@ class EmbeddingService:
         self.model_name = model_name or settings.model_name
         self.embedding_dim = embedding_dim or settings.embedding_dim
         self._model = None
+        self._load_lock = threading.Lock()
 
     @property
     def model_loaded(self) -> bool:
@@ -32,17 +36,19 @@ class EmbeddingService:
 
     def encode(self, text: str) -> list[float]:
         if not text.strip():
-            raise ValueError("text không được rỗng")
+            raise ValueError("text must not be empty")
 
         if self._model is None:
-            self._load()
+            with self._load_lock:
+                if self._model is None:
+                    self._load()
 
         vec = self._model.encode([text], convert_to_numpy=True)[0]
         dim = int(vec.shape[0])
         if dim != self.embedding_dim:
             raise ValueError(
                 f"Model output {dim}D != {self.embedding_dim}D (backend vector(384)) — "
-                "đổi EMBEDDING_DIM hoặc model phù hợp"
+                "change EMBEDDING_DIM or pick a matching model"
             )
         return vec.astype(float).tolist()
 

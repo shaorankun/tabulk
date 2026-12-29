@@ -72,18 +72,90 @@ export const removeBindingForWindow = async (windowId: number) => {
 
 export const clearAllBindings = async () => chrome.storage.local.set({ windowBindings: [] });
 
+export const ACCOUNT_LOCAL_KEYS = [
+  'windowBindings',
+  'syncBuffer',
+  'savingsQueue',
+  'clientHistory',
+  'keepBySession',
+  'closedSinceBySession',
+  'maintenanceBySession',
+  'keepTabUrls',
+  'closedSince',
+  'sessionTouchedAt',
+] as const;
+
+export function normalizeApiBaseUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+  const isLocalHost =
+    parsed.hostname === 'localhost' ||
+    parsed.hostname === '127.0.0.1' ||
+    parsed.hostname === '[::1]';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocalHost)) {
+    return null;
+  }
+  const cleanPath = parsed.pathname.replace(/\/+$/, '');
+  return `${parsed.origin}${cleanPath}`;
+}
+
 export const getBuffer = async (): Promise<SyncBufferItem[]> =>
   ((await chrome.storage.local.get('syncBuffer')).syncBuffer as SyncBufferItem[]) ?? [];
-export const pushBuffer = async (item: SyncBufferItem) =>
-  chrome.storage.local.set({ syncBuffer: [...(await getBuffer()), item] });
-export const shiftBuffer = async (): Promise<SyncBufferItem | undefined> => {
-  const buf = await getBuffer();
-  if (!buf.length) return undefined;
-  await chrome.storage.local.set({ syncBuffer: buf.slice(1) });
-  return buf[0];
-};
-export const replaceBuffer = async (items: SyncBufferItem[]) =>
-  chrome.storage.local.set({ syncBuffer: items });
+
+let bufferUpdates: Promise<unknown> = Promise.resolve();
+
+function serialBuffer<T>(op: () => Promise<T>): Promise<T> {
+  const next = bufferUpdates.then(op);
+  bufferUpdates = next.catch(() => undefined);
+  return next;
+}
+
+export const updateBuffer = (
+  change: (current: SyncBufferItem[]) => SyncBufferItem[],
+): Promise<SyncBufferItem[]> =>
+  serialBuffer(async () => {
+    const list = await getBuffer();
+    const changed = change(list);
+    if (changed !== list) await chrome.storage.local.set({ syncBuffer: changed });
+    return changed;
+  });
+
+export const pushBuffer = (item: SyncBufferItem): Promise<SyncBufferItem[]> =>
+  updateBuffer((buf) => [...buf, item]);
+
+export const shiftBuffer = (): Promise<SyncBufferItem | undefined> =>
+  serialBuffer(async () => {
+    const buf = await getBuffer();
+    if (!buf.length) return undefined;
+    await chrome.storage.local.set({ syncBuffer: buf.slice(1) });
+    return buf[0];
+  });
+
+export const replaceBuffer = (items: SyncBufferItem[]): Promise<void> =>
+  serialBuffer(async () => {
+    await chrome.storage.local.set({ syncBuffer: items });
+  });
+
+export const removeBufferItem = (target: SyncBufferItem): Promise<SyncBufferItem[]> =>
+  updateBuffer((buf) => {
+    const targetTabs = JSON.stringify(target.tabs);
+    const idx = buf.findIndex(
+      (item) =>
+        item.sessionId === target.sessionId &&
+        item.queuedAt === target.queuedAt &&
+        JSON.stringify(item.tabs) === targetTabs,
+    );
+    if (idx === -1) return buf;
+    return [...buf.slice(0, idx), ...buf.slice(idx + 1)];
+  });
 
 export const getRestoreCursor = async (): Promise<RestoreCursor | null> =>
   ((await chrome.storage.session.get('restoreCursor')).restoreCursor as RestoreCursor | undefined) ??
@@ -222,4 +294,16 @@ export function dropSavings(ids: string[]): Promise<void> {
       savingsQueue: list.filter((e) => !drop.has(e.id)),
     });
   });
+}
+
+export async function clearAccountData(): Promise<void> {
+  await Promise.all([
+    updateBindings(() => []),
+    updateBuffer(() => []),
+    serialSavings(async () => {
+      await chrome.storage.local.remove('savingsQueue');
+    }),
+  ]);
+  await chrome.storage.local.remove([...ACCOUNT_LOCAL_KEYS]);
+  await chrome.storage.session.remove('restoreCursor');
 }

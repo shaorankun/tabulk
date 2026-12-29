@@ -49,8 +49,13 @@ export class SearchService {
     let vectorHits: SearchRow[] = [];
     try {
       const aiUrl = this.config.get<string>('AI_SERVICE_URL') ?? 'http://localhost:8000';
+      const internalKey = this.config.get<string>('INTERNAL_API_KEY') ?? '';
       const { data } = await firstValueFrom(
-        this.http.post<{ vector: number[] }>(`${aiUrl}/embed`, { text: q }),
+        this.http.post<{ vector: number[] }>(
+          `${aiUrl}/embed`,
+          { text: q },
+          { headers: { 'x-internal-key': internalKey } },
+        ),
       );
       const vectorStr = `[${data.vector.join(',')}]`;
 

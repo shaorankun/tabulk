@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import type { Settings } from '../shared/types';
+import { normalizeApiBaseUrl } from '../shared/storage';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { reportCrash, reportFailure } from '../shared/failures';
 import { send } from './service';
@@ -6,13 +8,20 @@ import { send } from './service';
 /**
  * The form only - the panel, title and close button belong to Modal.
  *
- * Every control dispatches on change and there is no Save button on purpose: these are
+ * Most controls dispatch on change and there is no Save button on purpose: these are
  * the same values the background reads on every alarm, so a staged edit would only add a
- * way to forget one. The trade-off is that a failed write shows up as a control that snaps
- * back, so the rejection is surfaced as a toast instead of being swallowed.
+ * way to forget one. The API base URL is committed on blur/submit to avoid sending tokens
+ * to half-typed URLs or exceeding storage.sync write limits. The trade-off is that a failed
+ * write shows up as a control that snaps back, so the rejection is surfaced as a toast
+ * instead of being swallowed.
  */
 export function SettingsPanel({ settings }: { settings: Settings }) {
   const { t } = useI18n();
+  const [apiUrlDraft, setApiUrlDraft] = useState(settings.apiBaseUrl);
+
+  useEffect(() => {
+    setApiUrlDraft(settings.apiBaseUrl);
+  }, [settings.apiBaseUrl]);
 
   function dispatch<K extends keyof Settings>(key: K, value: Settings[K]) {
     void send({ type: 'SET_SETTING', key, value })
@@ -22,8 +31,31 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
       .catch(() => reportCrash(t));
   }
 
+  function commitApiUrl() {
+    const trimmed = apiUrlDraft.trim();
+    if (trimmed === settings.apiBaseUrl) {
+      setApiUrlDraft(settings.apiBaseUrl);
+      return;
+    }
+    const normalized = normalizeApiBaseUrl(trimmed);
+    if (!normalized) {
+      setApiUrlDraft(settings.apiBaseUrl);
+      reportFailure({ ok: false, error: 'invalid-api-url' }, 'settings.saveFailed', t);
+      return;
+    }
+    setApiUrlDraft(normalized);
+    if (normalized === settings.apiBaseUrl) return;
+    dispatch('apiBaseUrl', normalized);
+  }
+
   return (
-    <form className="settings-panel" onSubmit={(e) => e.preventDefault()}>
+    <form
+      className="settings-panel"
+      onSubmit={(e) => {
+        e.preventDefault();
+        commitApiUrl();
+      }}
+    >
       <label>
         {t('settings.captureMode')}
         <select
@@ -85,8 +117,17 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
         <input
           type="url"
           aria-label={t('settings.apiBaseUrl')}
-          value={settings.apiBaseUrl}
-          onChange={(e) => dispatch('apiBaseUrl', e.target.value)}
+          value={apiUrlDraft}
+          onChange={(e) => setApiUrlDraft(e.target.value)}
+          onBlur={commitApiUrl}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commitApiUrl();
+            } else if (e.key === 'Escape') {
+              setApiUrlDraft(settings.apiBaseUrl);
+            }
+          }}
         />
       </label>
       <label>

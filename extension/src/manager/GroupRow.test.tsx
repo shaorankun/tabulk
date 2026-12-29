@@ -41,6 +41,15 @@ test('Close → Cancel → does NOT dispatch', () => {
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });
 
+test('Restore button dispatches RESTORE scoped to this groupId', () => {
+  render(<GroupRow group={g1} sessionId="s1" groups={[g1, g2]} openUrls={[]} live />);
+  fireEvent.click(screen.getByRole('button', { name: translate('vi', 'group.restoreAria') }));
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    { type: 'RESTORE', sessionId: 's1', mode: 'missing', groupId: 'g1' },
+    expect.any(Function),
+  );
+});
+
 test('a dormant session disables Close and Restore but leaves Split and Delete usable', () => {
   render(<GroupRow group={g1} sessionId="s1" groups={[g1]} openUrls={[]} live={false} />);
   const windowActions = screen.getAllByRole('button', {

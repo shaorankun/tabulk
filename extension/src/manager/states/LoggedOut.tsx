@@ -6,7 +6,7 @@ export function LoggedOut() {
     <div className="logged-out">
       <h1>Tabulk</h1>
       <p>{t('state.loggedOutBody')}</p>
-      <a href="./popup.html" target="_blank" rel="noreferrer">
+      <a href="../popup/index.html" target="_blank" rel="noreferrer">
         {t('auth.login')}
       </a>
     </div>

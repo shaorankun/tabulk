@@ -14,6 +14,7 @@ describe('errorMessage', () => {
     ['undo-failed', 'Could not undo that operation'],
     ['search-failed', 'Search failed'],
     ['split-failed', 'Split failed'],
+    ['invalid-api-url', 'API URL must use HTTPS (or http://localhost for local dev)'],
     ['unknown message', 'Something went wrong'],
     ['background-unavailable', 'The extension background did not answer - reload the page and try again.'],
   ])('maps %s to a sentence', (code, expected) => {

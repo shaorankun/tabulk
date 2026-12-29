@@ -266,15 +266,83 @@ test('unknown type → {ok:false,error}', async () => {
   expect(res).toEqual({ ok: false, error: 'unknown message' });
 });
 
-test('AUTH_LOGOUT deletes the token and leaves the buffer intact', async () => {
-  const { pushBuffer, getBuffer, clearToken } = jest.requireMock('../shared/storage');
+test('AUTH_LOGOUT deletes the token, clears all account-scoped data, and clears the badge', async () => {
+  const {
+    pushBuffer,
+    getBuffer,
+    clearToken,
+    setSetting,
+    getSettings,
+    setRestoreCursor,
+    getRestoreCursor,
+    ACCOUNT_LOCAL_KEYS,
+  } = jest.requireMock('../shared/storage');
+  await setSetting('theme', 'dark');
   await pushBuffer({ sessionId: 's1', tabs: [{ title: 'queued', url: 'https://q.com' }], queuedAt: 1 });
+  await appendSavings([{ id: 'ev-logout', kind: 'close', url: 'https://q.com', domain: 'q.com', mb: 50, occurredAt: 1 }]);
+  await setClientHistory({ entries: [], cursor: 0 });
+  await chrome.storage.local.set({
+    windowBindings: [{ windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: null }],
+    keepBySession: { s1: ['https://q.com'] },
+    closedSinceBySession: { s1: { 'https://q.com': 1 } },
+    maintenanceBySession: { s1: { duplicates: [], staleTabs: [], staleThresholdDays: 30, generatedAt: 1, liveDuplicates: [] } },
+    keepTabUrls: ['https://q.com'],
+    closedSince: { 'https://q.com': 1 },
+    sessionTouchedAt: 99,
+  });
+  await setRestoreCursor({
+    sessionId: 's1',
+    style: 'native',
+    windowId: 1,
+    groups: [],
+    tabCursor: 1,
+    total: 2,
+    status: 'running',
+  });
+
   const res = await handleMessage({ type: 'AUTH_LOGOUT' });
   expect(res.ok).toBe(true);
   expect(clearToken).toHaveBeenCalled();
-  const buf = await getBuffer();
-  expect(buf).toHaveLength(1);
-  expect(buf[0].sessionId).toBe('s1');
+  expect(chrome.action.setBadgeText).toHaveBeenCalledWith({ text: '' });
+  expect(await getBuffer()).toEqual([]);
+  expect(await getSavingsQueue()).toEqual([]);
+  expect(await getClientHistory()).toBeNull();
+  expect(await getRestoreCursor()).toBeNull();
+  expect(await chrome.storage.local.get([...ACCOUNT_LOCAL_KEYS])).toEqual({});
+  expect((await getSettings()).theme).toBe('dark');
+  await chrome.storage.sync.clear();
+});
+
+describe('SET_SETTING apiBaseUrl', () => {
+  afterEach(async () => {
+    await chrome.storage.sync.clear();
+    await chrome.storage.local.clear();
+  });
+
+  test('rejects insecure non-localhost URL without saving', async () => {
+    const { getSettings } = jest.requireMock('../shared/storage');
+    const res = await handleMessage({ type: 'SET_SETTING', key: 'apiBaseUrl', value: 'http://evil.example.com' });
+    expect(res).toEqual({ ok: false, error: 'invalid-api-url' });
+    expect((await getSettings()).apiBaseUrl).toBe('http://localhost:3000');
+  });
+
+  test('normalizes trailing slash on same origin without clearing token', async () => {
+    const { getSettings, clearToken } = jest.requireMock('../shared/storage');
+    const res = await handleMessage({ type: 'SET_SETTING', key: 'apiBaseUrl', value: 'http://localhost:3000/' });
+    expect(res.ok).toBe(true);
+    expect((await getSettings()).apiBaseUrl).toBe('http://localhost:3000');
+    expect(clearToken).not.toHaveBeenCalled();
+  });
+
+  test('changing origin normalizes URL and clears token and account data', async () => {
+    const { getSettings, clearToken, pushBuffer, getBuffer } = jest.requireMock('../shared/storage');
+    await pushBuffer({ sessionId: 's1', tabs: [{ title: 'A', url: 'https://a.com' }], queuedAt: 1 });
+    const res = await handleMessage({ type: 'SET_SETTING', key: 'apiBaseUrl', value: 'https://api.tabulk.dev/' });
+    expect(res.ok).toBe(true);
+    expect((await getSettings()).apiBaseUrl).toBe('https://api.tabulk.dev');
+    expect(clearToken).toHaveBeenCalled();
+    expect(await getBuffer()).toEqual([]);
+  });
 });
 
 test('SET_SETTING snapshotIntervalSec → scheduleFlush creates a new alarm', async () => {
@@ -990,9 +1058,8 @@ describe('offline buffer', () => {
     jest.requireMock('../shared/apiClient').apiClientFor('http://localhost:3000');
 
   beforeEach(async () => {
-    // The mock storage area is module state shared by the whole file, and the
-    // AUTH_LOGOUT test above deliberately leaves a buffered item behind, so a test
-    // that reads the buffer has to start from an empty one.
+    // The mock storage area is module state shared by the whole file, so each test
+    // that reads the buffer starts from an empty one.
     await jest.requireMock('../shared/storage').replaceBuffer([]);
   });
 
@@ -1120,6 +1187,71 @@ describe('offline buffer', () => {
     const calls = (c.syncMerge as jest.Mock).mock.calls;
     expect(calls).toHaveLength(1);
     expect(calls[0][2]).toEqual([]);
+  });
+
+  test('SYNC_FLUSH preserves a concurrent pushBuffer arriving during syncMerge', async () => {
+    const { pushBuffer, getBuffer } = jest.requireMock('../shared/storage');
+    await pushBuffer({ sessionId: 's1', tabs: [{ title: 'First', url: 'https://first.com' }], queuedAt: 1 });
+    const concurrentItem = { sessionId: 's2', tabs: [{ title: 'Second', url: 'https://second.com' }], queuedAt: 2 };
+    const c = client();
+    (c.getSession as jest.Mock).mockResolvedValue({
+      id: 's1',
+      name: 'S1',
+      updatedAt: 0,
+      groups: [{ id: 'g', name: 'G', tabs: [] }],
+    });
+    let pushOnce = false;
+    (c.syncMerge as jest.Mock).mockImplementationOnce(async () => {
+      if (!pushOnce) {
+        pushOnce = true;
+        await pushBuffer(concurrentItem);
+      }
+      return { added: 1, duplicates: 0, total: 1 };
+    });
+    (c.getSession as jest.Mock).mockResolvedValueOnce({
+      id: 's1',
+      name: 'S1',
+      updatedAt: 0,
+      groups: [{ id: 'g', name: 'G', tabs: [] }],
+    });
+    (c.getSession as jest.Mock).mockResolvedValueOnce({
+      id: 's2',
+      name: 'S2',
+      updatedAt: 0,
+      groups: [{ id: 'g2', name: 'G', tabs: [] }],
+    });
+    (c.syncMerge as jest.Mock).mockResolvedValueOnce({ added: 1, duplicates: 0, total: 1 });
+
+    const res = await handleMessage({ type: 'SYNC_FLUSH' });
+    expect(res).toEqual({ ok: true, data: { flushed: 2 } });
+    expect(await getBuffer()).toEqual([]);
+    expect((c.syncMerge as jest.Mock).mock.calls.map((call: any[]) => call[1])).toEqual(['s1', 's2']);
+  });
+
+  test('SYNC_FLUSH drops a permanent 404 item and continues flushing newer items', async () => {
+    const { pushBuffer, getBuffer } = jest.requireMock('../shared/storage');
+    await pushBuffer({ sessionId: 'deleted', tabs: [{ title: 'Gone', url: 'https://gone.com' }], queuedAt: 1 });
+    await pushBuffer({ sessionId: 's2', tabs: [{ title: 'Valid', url: 'https://valid.com' }], queuedAt: 2 });
+    const c = client();
+    (c.getSession as jest.Mock)
+      .mockRejectedValueOnce({ kind: 'server', status: 404 })
+      .mockResolvedValueOnce({ id: 's2', name: 'S2', updatedAt: 0, groups: [{ id: 'g', name: 'G', tabs: [] }] });
+    (c.syncMerge as jest.Mock).mockResolvedValueOnce({ added: 1, duplicates: 0, total: 1 });
+
+    const res = await handleMessage({ type: 'SYNC_FLUSH' });
+    expect(res).toEqual({ ok: true, data: { flushed: 1 } });
+    expect(await getBuffer()).toEqual([]);
+  });
+
+  test.each([503, 429])('SYNC_FLUSH retains item for retry on HTTP %i', async (status) => {
+    const { pushBuffer, getBuffer } = jest.requireMock('../shared/storage');
+    await pushBuffer({ sessionId: 's1', tabs: [{ title: 'Retry', url: 'https://retry.com' }], queuedAt: 1 });
+    const c = client();
+    (c.getSession as jest.Mock).mockRejectedValueOnce({ kind: 'server', status });
+
+    const res = await handleMessage({ type: 'SYNC_FLUSH' });
+    expect(res).toEqual({ ok: true, data: { flushed: 0 } });
+    expect(await getBuffer()).toHaveLength(1);
   });
 });
 
@@ -2222,6 +2354,29 @@ describe('LOAD_SESSION', () => {
     expect(res).toMatchObject({ ok: true, data: { closed: 0, opened: 0, reused: 0 } });
     expect(chrome.tabs.remove).not.toHaveBeenCalled();
   });
+
+  test('opens a keep-alive tab before closing all tabs, then removes it once target tabs open', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    (client.getSession as jest.Mock).mockResolvedValue(target);
+    const { getBindings } = jest.requireMock('../shared/storage');
+    getBindings.mockResolvedValue([
+      { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+    ]);
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 1, url: 'https://old.com' }]);
+    (chrome.tabs.create as jest.Mock)
+      .mockClear()
+      .mockResolvedValueOnce({ id: 999 })
+      .mockResolvedValueOnce({ id: 100 });
+    (chrome.tabs.remove as jest.Mock).mockClear();
+
+    const res = await handleMessage({ type: 'LOAD_SESSION', sessionId: 's2', strays: 'discard' }, 1);
+    expect(res).toMatchObject({ ok: true, data: { closed: 1, opened: 1 } });
+    const createOrder = (chrome.tabs.create as jest.Mock).mock.invocationCallOrder[0];
+    const removeOrder = (chrome.tabs.remove as jest.Mock).mock.invocationCallOrder[0];
+    expect(createOrder).toBeLessThan(removeOrder);
+    expect(chrome.tabs.remove).toHaveBeenNthCalledWith(1, [1]);
+    expect(chrome.tabs.remove).toHaveBeenNthCalledWith(2, 999);
+  });
 });
 
 describe('CLOSE_TO_SAVE is window-scoped', () => {
@@ -2254,6 +2409,51 @@ describe('CLOSE_TO_SAVE is window-scoped', () => {
     getBindings.mockResolvedValueOnce([]);
     expect(await handleMessage({ type: 'CLOSE_TO_SAVE', groupId: 'g1' }, 1))
       .toEqual({ ok: false, error: 'session-not-loaded' });
+  });
+
+  test('closes newly captured tabs and opens a blank tab when closing every tab in the window', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    const { chromeAdapter } = jest.requireMock('../shared/chromeAdapter');
+    // Pre-sync session is empty; the open tab was captured for the first time during CLOSE_TO_SAVE.
+    (client.getSession as jest.Mock).mockResolvedValue({
+      id: 's1', name: 'S', updatedAt: 0, groups: [],
+    });
+    (chromeAdapter.queryWindowTabs as jest.Mock).mockResolvedValueOnce([
+      { title: 'Brand new', url: 'https://brand-new.com' },
+    ]);
+    const { getBindings } = jest.requireMock('../shared/storage');
+    getBindings.mockResolvedValue([
+      { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+    ]);
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([{ id: 42, url: 'https://brand-new.com' }]);
+    (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValueOnce({ id: 900 });
+    (chrome.tabs.remove as jest.Mock).mockClear();
+
+    const res = await handleMessage({ type: 'CLOSE_TO_SAVE' }, 1);
+    expect(res).toMatchObject({ ok: true, data: { closed: 1 } });
+    const createOrder = (chrome.tabs.create as jest.Mock).mock.invocationCallOrder[0];
+    const removeOrder = (chrome.tabs.remove as jest.Mock).mock.invocationCallOrder[0];
+    expect(createOrder).toBeLessThan(removeOrder);
+    expect(chrome.tabs.remove).toHaveBeenCalledWith([42]);
+  });
+
+  test('does not push an empty clientHistory entry when no tabs close', async () => {
+    const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+    (client.getSession as jest.Mock).mockResolvedValue({
+      id: 's1', name: 'S', updatedAt: 0,
+      groups: [{ id: 'g1', name: 'G', tabs: [{ id: 'a', title: 'A', url: 'https://a.com' }] }],
+    });
+    const { getBindings } = jest.requireMock('../shared/storage');
+    getBindings.mockResolvedValue([
+      { windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null },
+    ]);
+    await chrome.storage.local.remove('clientHistory');
+    (chrome.tabs.query as jest.Mock).mockResolvedValue([]);
+    (chrome.tabs.remove as jest.Mock).mockClear();
+
+    const res = await handleMessage({ type: 'CLOSE_TO_SAVE' }, 1);
+    expect(res).toMatchObject({ ok: true, data: { closed: 0 } });
+    expect((await chrome.storage.local.get('clientHistory')).clientHistory).toBeUndefined();
   });
 });
 
@@ -2320,6 +2520,100 @@ test('IMPORT_SESSION refuses an oversized text before sending it', async () => {
   });
   expect(res).toEqual({ ok: false, error: 'export-too-large' });
   expect(client.importSession).not.toHaveBeenCalled();
+});
+
+test('IMPORT_SESSION filters invalid closedSince entries and non-http keep URLs', async () => {
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.importSession as jest.Mock).mockResolvedValueOnce({
+    id: 'clean1', name: 'Clean', groupCount: 0, tabCount: 0,
+  });
+  const text = JSON.stringify({
+    format: 'tabulk-session',
+    version: 1,
+    session: { name: 'Clean' },
+    groups: [],
+    keep: ['https://valid.com', 'javascript:alert(1)', 42],
+    closedSince: {
+      'https://valid.com': 1000,
+      'javascript:alert(1)': 1000,
+      'https://neg.com': -5,
+      'https://str.com': 'bad',
+    },
+  });
+
+  const res = await handleMessage({ type: 'IMPORT_SESSION', text });
+  expect(res.ok).toBe(true);
+  const { getSessionKeep, getSessionClosedSince } = jest.requireMock('../shared/storage');
+  expect(await getSessionKeep('clean1')).toEqual(['https://valid.com']);
+  expect(await getSessionClosedSince('clean1')).toEqual({ 'https://valid.com': 1000 });
+});
+
+test('IMPORT_SESSION ignores array closedSince values', async () => {
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.importSession as jest.Mock).mockResolvedValueOnce({
+    id: 'arr1', name: 'Arr', groupCount: 0, tabCount: 0,
+  });
+  const text = JSON.stringify({
+    format: 'tabulk-session',
+    version: 1,
+    session: { name: 'Arr' },
+    groups: [],
+    closedSince: [1, 2, 3],
+  });
+
+  const res = await handleMessage({ type: 'IMPORT_SESSION', text });
+  expect(res.ok).toBe(true);
+  const { getSessionClosedSince } = jest.requireMock('../shared/storage');
+  expect(await getSessionClosedSince('arr1')).toEqual({});
+});
+
+test('RESTORE with groupId restores only the matching group and rejects missing groupId', async () => {
+  const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
+  (client.getSession as jest.Mock).mockResolvedValue({
+    id: 's1',
+    name: 'S1',
+    updatedAt: 0,
+    groups: [
+      { id: 'g1', name: 'G1', tabs: [{ id: 't1', title: 'A', url: 'https://only-g1.com', groupId: 'g1' }] },
+      { id: 'g2', name: 'G2', tabs: [{ id: 't2', title: 'B', url: 'https://other-g2.com', groupId: 'g2' }] },
+    ],
+  });
+  (chrome.windows as any).get = jest.fn().mockResolvedValue({ id: 1 });
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 101 });
+
+  const missing = await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'missing', groupId: 'nope' });
+  expect(missing).toEqual({ ok: false, error: 'group-not-found' });
+  expect(chrome.tabs.create).not.toHaveBeenCalled();
+
+  const res = await handleMessage({ type: 'RESTORE', sessionId: 's1', mode: 'missing', groupId: 'g1' });
+  expect(res.ok).toBe(true);
+  expect(chrome.tabs.create).toHaveBeenCalledTimes(1);
+  expect(chrome.tabs.create).toHaveBeenCalledWith({
+    windowId: 1,
+    url: 'https://only-g1.com',
+    active: false,
+  });
+});
+
+test('RESTORE_TABS skips non-http(s) URLs and deduplicates valid ones', async () => {
+  (chrome.tabs.create as jest.Mock).mockClear().mockResolvedValue({ id: 202 });
+  const res = await handleMessage({
+    type: 'RESTORE_TABS',
+    sessionId: 's1',
+    urls: [
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+      'chrome://extensions',
+      'https://safe.example.com',
+      'https://safe.example.com',
+    ],
+  });
+  expect(res).toEqual({ ok: true, data: { opened: 1 } });
+  expect(chrome.tabs.create).toHaveBeenCalledTimes(1);
+  expect(chrome.tabs.create).toHaveBeenCalledWith({
+    windowId: 1,
+    url: 'https://safe.example.com',
+  });
 });
 
 test('RESTORE creates tabs in the background', async () => {

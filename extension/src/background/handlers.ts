@@ -45,6 +45,8 @@ import {
   getToken,
   setToken,
   clearToken,
+  clearAccountData,
+  normalizeApiBaseUrl,
   getBindings,
   setBindings,
   updateBindings,
@@ -52,7 +54,7 @@ import {
   removeBindingForWindow,
   getBuffer,
   pushBuffer,
-  replaceBuffer,
+  removeBufferItem,
   getRestoreCursor,
   setRestoreCursor,
   getKeepTabUrls,
@@ -117,6 +119,7 @@ const clientUndoAdapter: ChromeUndoAdapter = {
     await chrome.tabs.remove(ids);
   },
   create: async ({ windowId, url }) => {
+    if (!isHttpUrl(url)) return null;
     let tab: chrome.tabs.Tab;
     try {
       tab = await chrome.tabs.create({ windowId, url });
@@ -525,10 +528,11 @@ export async function handleMessage(
         const settings = await getSettings();
         const bindings = await getBindings();
         const token = await getToken();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const safeApiBaseUrl = normalizeApiBaseUrl(settings.apiBaseUrl);
         let sessions: StatePayload['sessions'] = [];
         let tokenPresent = Boolean(token);
-        if (token) {
+        if (token && safeApiBaseUrl) {
+          const client = apiClientFor(safeApiBaseUrl);
           try {
             sessions = await client.getSessions(token);
           } catch (e) {
@@ -728,7 +732,13 @@ export async function handleMessage(
           });
         }
 
+        let keepAliveId: number | null = null;
         if (plan.close.length) {
+          // Closing the last tab destroys the Chrome window before target tabs can open.
+          if (plan.close.length >= tabs.length) {
+            const keepAlive = await chrome.tabs.create({ windowId, active: false }).catch(() => null);
+            keepAliveId = typeof keepAlive?.id === 'number' ? keepAlive.id : null;
+          }
           const closing = tabs.filter((t) => t.id != null && plan.close.includes(t.id));
           try {
             await chrome.tabs.remove(plan.close);
@@ -781,6 +791,9 @@ export async function handleMessage(
           opened = final.tabCursor;
           await recordReopened(groups.flatMap((g) => g.urls).map((url) => ({ url })));
         }
+        if (keepAliveId !== null && opened > 0) {
+          await chrome.tabs.remove(keepAliveId).catch(() => {});
+        }
 
         const after = await chrome.tabs.query({ windowId }).catch(() => []);
         const observed = observeWindow({
@@ -826,7 +839,9 @@ export async function handleMessage(
         const token = await getToken();
         if (!token) return { ok: false, error: 'not-authenticated' };
         const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const safeApiBaseUrl = normalizeApiBaseUrl(settings.apiBaseUrl);
+        if (!safeApiBaseUrl) return { ok: false, error: 'invalid-api-url' };
+        const client = apiClientFor(safeApiBaseUrl);
         let flushed = 0;
         for (;;) {
           const buf = await getBuffer();
@@ -842,10 +857,25 @@ export async function handleMessage(
             );
             const { toAdd, toRefresh, toMove } = mergeTabs(existing, head.tabs);
             await client.syncMerge(token, head.sessionId, [...toAdd, ...toRefresh, ...toMove]);
-            await replaceBuffer(buf.slice(1));
+            await removeBufferItem(head);
             flushed++;
-          } catch (e: any) {
-            if (e?.kind === 'auth') await clearToken();
+          } catch (e: unknown) {
+            const err = e as Partial<ApiError> | undefined;
+            if (err?.kind === 'auth') {
+              await clearToken();
+              break;
+            }
+            if (
+              err?.kind === 'server' &&
+              typeof err.status === 'number' &&
+              err.status >= 400 &&
+              err.status < 500 &&
+              err.status !== 408 &&
+              err.status !== 429
+            ) {
+              await removeBufferItem(head);
+              continue;
+            }
             break;
           }
         }
@@ -902,6 +932,7 @@ export async function handleMessage(
         // A cursor from another window (or a window that has since closed) is stale: resuming
         // it would finish the previous restore into the wrong place.
         const prev =
+          !msg.groupId &&
           existing?.status === 'running' &&
           existing.sessionId === msg.sessionId &&
           existing.windowId === binding.windowId &&
@@ -936,9 +967,15 @@ export async function handleMessage(
         }
         const client = apiClientFor(settings.apiBaseUrl);
         const session = await client.getSession(token, msg.sessionId);
+        const targetSession = msg.groupId
+          ? { ...session, groups: session.groups.filter((g) => g.id === msg.groupId) }
+          : session;
+        if (msg.groupId && !targetSession.groups.length) {
+          return { ok: false, error: 'group-not-found' };
+        }
         const openTabs = await chrome.tabs.query({ windowId: binding.windowId }).catch(() => []);
         const openUrls = [...new Set(openTabs.map((t) => t.url ?? '').filter(isHttpUrl))];
-        const groups = planRestore(session, openUrls, msg.mode);
+        const groups = planRestore(targetSession, openUrls, msg.mode);
         if (!groups.length) return { ok: true, data: { created: 0 } };
         const groupsTotal = groups.reduce((n, g) => n + g.urls.length, 0);
         const cursor = {
@@ -988,22 +1025,32 @@ export async function handleMessage(
           ? outcome.session.groups.find((g) => g.id === msg.groupId)
           : null;
         if (msg.groupId && !group) return { ok: false, error: 'group-not-found' };
-        const targets = new Set(
-          (group ? group.tabs : outcome.session.groups.flatMap((g) => g.tabs)).map((t) => t.url),
-        );
+        // Include freshly captured tabs because outcome.session is the pre-sync snapshot.
+        const freshUrls = (group
+          ? outcome.tabs.filter((t) => (t.groupTitle || 'Synced') === group.name)
+          : outcome.tabs
+        ).map((t) => t.url);
+        const targets = new Set([
+          ...(group ? group.tabs : outcome.session.groups.flatMap((g) => g.tabs)).map((t) => t.url),
+          ...freshUrls,
+        ]);
         const tabs = await chrome.tabs.query({ windowId }).catch(() => []);
         const closing = tabs.filter(
           (t) => typeof t.id === 'number' && !!t.url && targets.has(t.url),
         );
         if (closing.length) {
+          // Keep an empty window alive when closing all tabs from the popup (W13).
+          if (closing.length >= tabs.length) {
+            await chrome.tabs.create({ windowId, active: true }).catch(() => null);
+          }
           try {
             await chrome.tabs.remove(closing.map((t) => t.id as number));
           } catch {
             // one unclosable tab should not abort the rest
           }
+          await recordSavings('close', closing.map((t) => ({ url: t.url, discarded: t.discarded })));
         }
         const closedUrls = new Set(closing.map((t) => t.url as string));
-        await recordSavings('close', closing.map((t) => ({ url: t.url, discarded: t.discarded })));
         await setBindings((await getBindings()).map((b) =>
           b.windowId === windowId
             ? {
@@ -1014,12 +1061,14 @@ export async function handleMessage(
               }
             : b,
         ));
-        await appendClientAction({
-          kind: 'close-to-save',
-          tabIds: closing.map((t) => t.id as number),
-          tabs: closing.map((t) => ({ url: t.url as string, windowId })),
-          sessionId,
-        });
+        if (closing.length) {
+          await appendClientAction({
+            kind: 'close-to-save',
+            tabIds: closing.map((t) => t.id as number),
+            tabs: closing.map((t) => ({ url: t.url as string, windowId })),
+            sessionId,
+          });
+        }
         await chrome.storage.local.set({ sessionTouchedAt: Date.now() });
         return { ok: true, data: { closed: closing.length } };
       }
@@ -1050,7 +1099,7 @@ export async function handleMessage(
         if (!binding) return { ok: false, error: 'session-not-loaded' };
         const open = await chrome.tabs.query({ windowId: binding.windowId });
         const openUrls = new Set(open.map((t) => t.url ?? ''));
-        const targets = msg.urls.filter((u) => !openUrls.has(u));
+        const targets = [...new Set(msg.urls.filter((u) => isHttpUrl(u) && !openUrls.has(u)))];
         const created: { id: number; url: string; windowId: number }[] = [];
         for (const url of targets) {
           const createdTab = await chrome.tabs.create({ windowId: binding.windowId, url });
@@ -1297,13 +1346,21 @@ export async function handleMessage(
         }
 
         const keep = Array.isArray(parsed.keep)
-          ? parsed.keep.filter((u): u is string => typeof u === 'string')
+          ? parsed.keep.filter((u): u is string => typeof u === 'string' && isHttpUrl(u))
           : [];
         if (keep.length) await setSessionKeep(result.id, keep);
-        const closedSince =
-          parsed.closedSince && typeof parsed.closedSince === 'object'
-            ? (parsed.closedSince as Record<string, number>)
-            : {};
+        const closedSince: Record<string, number> = {};
+        if (
+          parsed.closedSince &&
+          typeof parsed.closedSince === 'object' &&
+          !Array.isArray(parsed.closedSince)
+        ) {
+          for (const [k, v] of Object.entries(parsed.closedSince)) {
+            if (isHttpUrl(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+              closedSince[k] = v;
+            }
+          }
+        }
         if (Object.keys(closedSince).length) {
           await setSessionClosedSince(result.id, closedSince);
         }
@@ -1462,6 +1519,8 @@ export async function handleMessage(
       }
       case 'AUTH_LOGOUT':
         await clearToken();
+        await clearAccountData();
+        void chrome.action.setBadgeText({ text: '' });
         return { ok: true };
       case 'FOCUS_WINDOW': {
         const win = await chrome.windows.get(msg.windowId).catch(() => null);
@@ -1478,6 +1537,21 @@ export async function handleMessage(
         // outright, so the settings panel silently refused to save anything. The cycle is
         // gone - alarms.ts no longer imports this module - so the plain imports at the top
         // are safe, and sw-imports.test.ts keeps a runtime load from creeping back.
+        if (msg.key === 'apiBaseUrl') {
+          const normalized = normalizeApiBaseUrl(msg.value);
+          if (!normalized) return { ok: false, error: 'invalid-api-url' };
+          const prev = await getSettings();
+          const prevNormalized = normalizeApiBaseUrl(prev.apiBaseUrl);
+          const originChanged =
+            !prevNormalized || new URL(prevNormalized).origin !== new URL(normalized).origin;
+          if (originChanged) {
+            await clearToken();
+            await clearAccountData();
+            void chrome.action.setBadgeText({ text: '' });
+          }
+          await setSetting('apiBaseUrl', normalized);
+          return { ok: true };
+        }
         await setSetting(msg.key, msg.value as never);
         if (msg.key === 'snapshotIntervalSec') {
           scheduleFlush(Number(msg.value));

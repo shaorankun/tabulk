@@ -132,11 +132,13 @@ export class GroupsService {
         const titles: string[] = rows.map((r) => r.title);
 
         const aiUrl = this.config.get<string>('AI_SERVICE_URL') ?? 'http://localhost:8000';
+        const internalKey = this.config.get<string>('INTERNAL_API_KEY') ?? '';
         const { data } = await firstValueFrom(
-          this.http.post<{ labels: number[]; names: string[] }>(`${aiUrl}/cluster`, {
-            vectors,
-            titles,
-          }),
+          this.http.post<{ labels: number[]; names: string[] }>(
+            `${aiUrl}/cluster`,
+            { vectors, titles },
+            { headers: { 'x-internal-key': internalKey } },
+          ),
         );
         if (!Array.isArray(data.labels) || data.labels.length !== rows.length) {
           throw new Error('cluster trả dữ liệu không hợp lệ');

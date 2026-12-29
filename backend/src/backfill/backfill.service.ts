@@ -10,8 +10,10 @@ interface MissingTab {
 }
 
 export type RedisClient = {
-  llen(key: string): Promise<number>;
-  del(key: string): Promise<number>;
+  type(key: string): Promise<string>;
+  zrange(key: string, start: number, stop: number): Promise<string[]>;
+  lrange(key: string, start: number, stop: number): Promise<string[]>;
+  del(...keys: string[]): Promise<number>;
 };
 
 type BullV4Queue = { client: RedisClient };

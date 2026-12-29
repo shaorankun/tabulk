@@ -81,3 +81,25 @@ test('flushes in chunks of 500', async () => {
   expect(await flushSavings()).toBe(501);
   expect(postSavings).toHaveBeenCalledTimes(2);
 });
+
+test('drops a single event rejected with HTTP 400 so the queue does not stall', async () => {
+  const postSavings = jest
+    .fn()
+    .mockRejectedValue(Object.assign(new Error('bad url'), { kind: 'server', status: 400 }));
+  (apiClientFor as jest.Mock).mockReturnValue({ postSavings });
+  await appendSavings([ev('bad', 1)]);
+  expect(await flushSavings()).toBe(0);
+  expect(await getSavingsQueue()).toEqual([]);
+});
+
+test('isolates a 400 poison pill in a mixed batch and delivers the valid event', async () => {
+  const badErr = Object.assign(new Error('bad url'), { kind: 'server', status: 400 });
+  const postSavings = jest.fn(async (_token: string, batch: SavingsEvent[]) => {
+    if (batch.some((item) => item.id === 'bad')) throw badErr;
+    return { accepted: batch.length, duplicates: 0, reversed: 0 };
+  });
+  (apiClientFor as jest.Mock).mockReturnValue({ postSavings });
+  await appendSavings([ev('bad', 1), ev('good', 2)]);
+  expect(await flushSavings()).toBe(1);
+  expect(await getSavingsQueue()).toEqual([]);
+});

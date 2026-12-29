@@ -2,7 +2,7 @@ import type { Settings, WindowBinding } from './types';
 
 export type UiToSw =
   | { type: 'CAPTURE_NOW'; windowId?: number }
-  | { type: 'RESTORE'; sessionId: string; mode: 'missing' | 'all' }
+  | { type: 'RESTORE'; sessionId: string; mode: 'missing' | 'all'; groupId?: string }
   | { type: 'RESTORE_TABS'; sessionId: string; urls: string[] }
   | { type: 'RESTORE_CANCEL' }
   // `sessionId` is ignored (kept optional only until the UI drops it): the sender window's

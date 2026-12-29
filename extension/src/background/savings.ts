@@ -1,4 +1,4 @@
-import { apiClientFor } from '../shared/apiClient';
+import { apiClientFor, type ApiError } from '../shared/apiClient';
 import { estimateTabMb } from '../shared/engine/ramEstimate';
 import {
   appendSavings,
@@ -67,6 +67,11 @@ export async function recordReopened(tabs: { url?: string }[]): Promise<void> {
   }
 }
 
+const isPermanentClientError = (e: unknown): boolean => {
+  const status = (e as ApiError | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500;
+};
+
 export async function flushSavings(): Promise<number> {
   const token = await getToken();
   if (!token) return 0;
@@ -79,11 +84,26 @@ export async function flushSavings(): Promise<number> {
     const chunk = queue.slice(0, CHUNK);
     try {
       await client.postSavings(token, chunk);
-    } catch {
-      break;
+      await dropSavings(chunk.map((e) => e.id));
+      sent += chunk.length;
+    } catch (e) {
+      if (!isPermanentClientError(e)) break;
+      if (chunk.length === 1) {
+        await dropSavings([chunk[0].id]);
+        continue;
+      }
+      // Isolate poison-pill 4xx events so valid events behind them still flush.
+      for (const item of chunk) {
+        try {
+          await client.postSavings(token, [item]);
+          await dropSavings([item.id]);
+          sent += 1;
+        } catch (itemErr) {
+          if (!isPermanentClientError(itemErr)) return sent;
+          await dropSavings([item.id]);
+        }
+      }
     }
-    await dropSavings(chunk.map((e) => e.id));
-    sent += chunk.length;
   }
   return sent;
 }

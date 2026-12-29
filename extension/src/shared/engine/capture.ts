@@ -1,6 +1,8 @@
 import { CapturedTab } from '../types';
 import { ChromeAdapter } from '../chromeAdapter';
 
+export const MAX_FAVICON_URL_LENGTH = 2048;
+
 export async function captureWindow(
   adapter: ChromeAdapter,
   windowId: number,
@@ -13,10 +15,14 @@ export async function captureWindow(
     if (!/^https?:\/\//.test(t.url) || seen.has(t.url)) continue;
     seen.add(t.url);
     const groupTitle = titlesByGroupId.get(t.groupId);
+    const favIconUrl =
+      t.favIconUrl && t.favIconUrl.length <= MAX_FAVICON_URL_LENGTH
+        ? t.favIconUrl
+        : undefined;
     out.push({
       title: t.title || t.url,
       url: t.url,
-      favIconUrl: t.favIconUrl ?? undefined,
+      favIconUrl,
       ...(groupTitle ? { groupTitle } : {}),
       ...(t.lastAccessed ? { lastAccessedAt: new Date(t.lastAccessed).toISOString() } : {}),
     });

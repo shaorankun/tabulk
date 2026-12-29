@@ -308,6 +308,7 @@ export const en = {
   'error.createFailed': 'Could not create it',
   'error.moveFailed': 'Could not move the tab',
   'error.savingsLoadFailed': 'Could not load the savings summary',
+  'error.invalidApiUrl': 'API URL must use HTTPS (or http://localhost for local dev)',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -628,4 +629,5 @@ export const vi: Record<MessageKey, MessageValue> = {
   'error.createFailed': 'Không tạo được',
   'error.moveFailed': 'Không chuyển được tab',
   'error.savingsLoadFailed': 'Không tải được bản tổng hợp tiết kiệm',
+  'error.invalidApiUrl': 'URL API phải dùng HTTPS (hoặc http://localhost khi phát triển cục bộ)',
 };

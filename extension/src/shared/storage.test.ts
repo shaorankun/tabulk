@@ -1,11 +1,13 @@
 import {
   DEFAULT_SETTINGS, getSettings, setSetting, getBuffer, pushBuffer, shiftBuffer,
+  removeBufferItem, ACCOUNT_LOCAL_KEYS, clearAccountData, normalizeApiBaseUrl,
   getKeepTabUrls, setKeepTabUrls, getClosedSince, setClosedSince,
   getClientHistory, setClientHistory,
   getBindingForWindow, getBindingForSession, clearAllBindings, getSessionKeep,
   setSessionKeep, seedSessionKeep, getSessionClosedSince, setSessionClosedSince,
   getMaintenanceBySession, setSessionReport, updateBindings,
   appendSavings, dropSavings, getSavingsQueue, SAVINGS_QUEUE_MAX,
+  setRestoreCursor, getRestoreCursor,
 } from './storage';
 import type { SavingsEvent, WindowBinding } from './types';
 beforeEach(async () => {
@@ -191,4 +193,83 @@ describe('savings queue', () => {
     await Promise.all([appendSavings([ev('a')]), appendSavings([ev('b')])]);
     expect((await getSavingsQueue()).map((e) => e.id)).toEqual(['a', 'b']);
   });
+});
+
+describe('syncBuffer concurrency and item removal', () => {
+  test('concurrent pushBuffer calls do not lose items', async () => {
+    await Promise.all([
+      pushBuffer({ sessionId: 's1', tabs: [{ title: 'A', url: 'https://a.com' }], queuedAt: 1 }),
+      pushBuffer({ sessionId: 's2', tabs: [{ title: 'B', url: 'https://b.com' }], queuedAt: 2 }),
+    ]);
+    const buf = await getBuffer();
+    expect(buf.map((item) => item.sessionId).sort()).toEqual(['s1', 's2']);
+  });
+
+  test('removeBufferItem deletes only the matching entry', async () => {
+    const first = { sessionId: 's1', tabs: [{ title: 'A', url: 'https://a.com' }], queuedAt: 1 };
+    const second = { sessionId: 's2', tabs: [{ title: 'B', url: 'https://b.com' }], queuedAt: 2 };
+    await pushBuffer(first);
+    await pushBuffer(second);
+    await removeBufferItem(first);
+    expect(await getBuffer()).toEqual([second]);
+  });
+});
+
+describe('normalizeApiBaseUrl', () => {
+  test.each([
+    ['https://api.example.com/', 'https://api.example.com'],
+    ['https://api.example.com/v1///', 'https://api.example.com/v1'],
+    ['http://localhost:3000/', 'http://localhost:3000'],
+    ['http://127.0.0.1:8080', 'http://127.0.0.1:8080'],
+    ['http://[::1]:3000/', 'http://[::1]:3000'],
+  ])('normalizes %s to %s', (input, expected) => {
+    expect(normalizeApiBaseUrl(input)).toBe(expected);
+  });
+
+  test.each([
+    '',
+    '   ',
+    null,
+    'not-a-url',
+    'http://example.com',
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    'https://user:pass@example.com',
+    'https://example.com?a=1',
+    'https://example.com#frag',
+  ])('rejects %s', (input) => {
+    expect(normalizeApiBaseUrl(input)).toBeNull();
+  });
+});
+
+test('clearAccountData wipes all account-scoped local keys and session cursor, preserving sync settings', async () => {
+  await setSetting('lang', 'en');
+  await chrome.storage.local.set({
+    windowBindings: [{ windowId: 1, sessionId: 's1', dirty: true, lastSyncAt: null }],
+    syncBuffer: [{ sessionId: 's1', tabs: [], queuedAt: 1 }],
+    savingsQueue: [{ id: 'ev1', kind: 'close', url: 'https://a.com', domain: 'a.com', mb: 50, occurredAt: 1 }],
+    clientHistory: { entries: [], cursor: 0 },
+    keepBySession: { s1: ['https://a.com'] },
+    closedSinceBySession: { s1: { 'https://a.com': 1 } },
+    maintenanceBySession: { s1: { duplicates: [], staleTabs: [], staleThresholdDays: 30, generatedAt: 1, liveDuplicates: [] } },
+    keepTabUrls: ['https://a.com'],
+    closedSince: { 'https://a.com': 1 },
+    sessionTouchedAt: 123,
+  });
+  await setRestoreCursor({
+    sessionId: 's1',
+    style: 'native',
+    windowId: 1,
+    groups: [],
+    tabCursor: 1,
+    total: 3,
+    status: 'running',
+  });
+
+  await clearAccountData();
+
+  const local = await chrome.storage.local.get([...ACCOUNT_LOCAL_KEYS]);
+  expect(local).toEqual({});
+  expect(await getRestoreCursor()).toBeNull();
+  expect((await getSettings()).lang).toBe('en');
 });

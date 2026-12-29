@@ -25,7 +25,14 @@ describe('SearchService', () => {
         { provide: PrismaService, useValue: mockPrisma },
         { provide: SessionsService, useValue: { findOne: vi.fn() } },
         { provide: HttpService, useValue: mockHttp },
-        { provide: ConfigService, useValue: { get: vi.fn().mockReturnValue('http://ai:8000') } },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: vi.fn((key: string) =>
+              key === 'INTERNAL_API_KEY' ? 'test-key' : 'http://ai:8000',
+            ),
+          },
+        },
       ],
     }).compile();
     service = mod.get(SearchService);
@@ -33,9 +40,11 @@ describe('SearchService', () => {
 
   it('embeds the query via the AI service then queries pgvector with cosine', async () => {
     await service.run({ userId: 'user-1', sessionId: 'sess-1', q: 'youtube music' });
-    expect(mockHttp.post).toHaveBeenCalledWith('http://ai:8000/embed', {
-      text: 'youtube music',
-    });
+    expect(mockHttp.post).toHaveBeenCalledWith(
+      'http://ai:8000/embed',
+      { text: 'youtube music' },
+      { headers: { 'x-internal-key': 'test-key' } },
+    );
     expect(mockPrisma.$queryRaw).toHaveBeenCalled();
   });
 

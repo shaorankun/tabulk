@@ -33,6 +33,7 @@ const ERROR_KEYS: Record<string, MessageKey | undefined> = {
   'sort-failed': 'error.sortFailed',
   'grouping-failed': 'error.groupingFailed',
   'savings-load-failed': 'error.savingsLoadFailed',
+  'invalid-api-url': 'error.invalidApiUrl',
   'background-unavailable': 'error.backgroundUnavailable',
   'load-capture-failed': 'error.loadCaptureFailed',
   'no-tabs': 'error.noTabs',

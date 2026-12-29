@@ -8,7 +8,7 @@ export class CreateTabDto {
   title: string;
 
   @ApiProperty({ example: 'https://youtube.com' })
-  @IsUrl()
+  @IsUrl({ require_tld: false, require_protocol: true, protocols: ['http', 'https'] })
   url: string;
 }
 

@@ -287,7 +287,7 @@ describe('Sessions (e2e)', () => {
   });
 
   describe('POST /sessions/import', () => {
-    it('round-trips an export: order, duplicate url, empty group, chrome:// row', async () => {
+    it('round-trips an export: order, duplicate url, empty group, localhost row', async () => {
       const source = await request(app.getHttpServer())
         .post('/sessions')
         .set('Authorization', `Bearer ${token}`)
@@ -307,7 +307,7 @@ describe('Sessions (e2e)', () => {
             tabs: [
               { url: 'https://example.com/rt-2', title: 'two' },
               { url: 'https://example.com/rt-2', title: 'two again' },
-              { url: 'chrome://extensions', title: 'Extensions' },
+              { url: 'http://localhost:3000/docs', title: 'Local Docs' },
             ],
           },
         ],
@@ -328,7 +328,7 @@ describe('Sessions (e2e)', () => {
       expect(imported.body.groups[2].tabs.map((t: any) => t.title)).toEqual([
         'two',
         'two again',
-        'Extensions',
+        'Local Docs',
       ]);
       expect(imported.body.groups[2].tabs.map((t: any) => t.position)).toEqual([0, 1, 2]);
       expect(imported.body.groups[2].tabs[0].lastAccessedAt).toBeTruthy();
@@ -390,6 +390,20 @@ describe('Sessions (e2e)', () => {
         .set('Authorization', `Bearer ${token}`)
         .send(doc)
         .expect(201);
+    });
+
+    it('rejects javascript: URLs with HTTP 400', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/sessions/import')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          format: 'tabulk-session',
+          version: 1,
+          session: { name: 'BadScheme' },
+          groups: [{ name: 'G', tabs: [{ url: 'javascript:alert(1)', title: 'XSS' }] }],
+        })
+        .expect(400);
+      expect(res.body.message).toContain('groups[0].tabs[0].url');
     });
   });
 });

@@ -22,7 +22,7 @@ export class SavingsEventDto {
   @IsIn(['close', 'suspend', 'reopen'])
   kind!: 'close' | 'suspend' | 'reopen';
 
-  @IsUrl()
+  @IsUrl({ require_tld: false, require_protocol: true, protocols: ['http', 'https'] })
   url!: string;
 
   @IsString()

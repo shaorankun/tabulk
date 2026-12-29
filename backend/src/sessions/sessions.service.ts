@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   Injectable,
@@ -108,39 +109,53 @@ export class SessionsService {
       throw new BadRequestException(`invalid-export: ${path}`);
     }
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      const name = await this.uniqueName(tx, userId, doc.session.name);
-      const base = Date.now();
-      const session = await tx.session.create({
-        data: { name, userId, createdAt: new Date(base) },
-      });
-      const jobs: { name: string; data: { tabId: string; title: string; url: string } }[] = [];
-      let tabCount = 0;
-      for (const [gi, group] of doc.groups.entries()) {
-        const row = await tx.group.create({
-          data: { name: group.name, sessionId: session.id, createdAt: new Date(base + gi) },
+    const TAB_INSERT_CHUNK = 2_000;
+    const created = await this.prisma.$transaction(
+      async (tx) => {
+        const name = await this.uniqueName(tx, userId, doc.session.name);
+        const base = Date.now();
+        const session = await tx.session.create({
+          data: { name, userId, createdAt: new Date(base) },
         });
-        for (const [ti, tab] of group.tabs.entries()) {
-          const createdTab = await tx.tab.create({
-            data: {
+        const groupRows = doc.groups.map((group, gi) => ({
+          id: randomUUID(),
+          name: group.name,
+          sessionId: session.id,
+          createdAt: new Date(base + gi),
+        }));
+        if (groupRows.length) {
+          await tx.group.createMany({ data: groupRows });
+        }
+        const tabRows: Prisma.TabCreateManyInput[] = [];
+        const jobs: { name: string; data: { tabId: string; title: string; url: string } }[] = [];
+        const lastAccessedAt = new Date(base);
+        for (const [gi, group] of doc.groups.entries()) {
+          const groupId = groupRows[gi].id;
+          for (const [ti, tab] of group.tabs.entries()) {
+            const id = randomUUID();
+            tabRows.push({
+              id,
               title: tab.title,
               url: tab.url,
               favIconUrl: tab.favIconUrl,
-              groupId: row.id,
+              groupId,
               position: ti,
-              lastAccessedAt: new Date(base),
+              lastAccessedAt,
               accessCount: 0,
-            },
-          });
-          jobs.push({
-            name: 'embed',
-            data: { tabId: createdTab.id, title: tab.title, url: tab.url },
-          });
-          tabCount += 1;
+            });
+            jobs.push({
+              name: 'embed',
+              data: { tabId: id, title: tab.title, url: tab.url },
+            });
+          }
         }
-      }
-      return { session, jobs, tabCount, groupCount: doc.groups.length };
-    });
+        for (let i = 0; i < tabRows.length; i += TAB_INSERT_CHUNK) {
+          await tx.tab.createMany({ data: tabRows.slice(i, i + TAB_INSERT_CHUNK) });
+        }
+        return { session, jobs, tabCount: tabRows.length, groupCount: doc.groups.length };
+      },
+      { timeout: 30_000 },
+    );
 
     if (created.jobs.length) await this.embedQueue.addBulk(created.jobs);
     return {

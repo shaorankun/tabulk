@@ -192,8 +192,8 @@ describe('SessionsService.importOne', () => {
   const embedQueue = { addBulk: vi.fn().mockResolvedValue([]) };
   const tx = {
     session: { findMany: vi.fn(), create: vi.fn() },
-    group: { create: vi.fn() },
-    tab: { create: vi.fn() },
+    group: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    tab: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
   };
   let service: SessionsService;
 
@@ -221,11 +221,8 @@ describe('SessionsService.importOne', () => {
     );
     tx.session.findMany.mockResolvedValue([]);
     tx.session.create.mockResolvedValue({ id: 'new1', name: 'Work' });
-    tx.group.create.mockImplementation(async ({ data }: any) => ({ id: `g-${data.name}`, ...data }));
-    tx.tab.create.mockImplementation(async ({ data }: any) => ({
-      id: `t-${data.url}-${data.position}`,
-      ...data,
-    }));
+    tx.group.createMany.mockResolvedValue({ count: 0 });
+    tx.tab.createMany.mockResolvedValue({ count: 0 });
     const moduleRef = await Test.createTestingModule({
       providers: [
         SessionsService,
@@ -237,33 +234,43 @@ describe('SessionsService.importOne', () => {
     service = moduleRef.get(SessionsService);
   });
 
-  it('creates the session, groups and tabs inside one transaction, in file order', async () => {
+  it('creates the session, groups and tabs via createMany inside one transaction, in file order', async () => {
     const result = await service.importOne('u1', doc());
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ id: 'new1', name: 'Work', groupCount: 2, tabCount: 2 });
-    expect(tx.group.create.mock.calls.map((c: any) => c[0].data.name)).toEqual(['Alpha', 'Beta']);
-    expect(tx.group.create.mock.calls.map((c: any) => c[0].data.createdAt.getTime())).toEqual([
-      expect.any(Number),
-      expect.any(Number),
-    ]);
-    const first = tx.group.create.mock.calls[0][0].data.createdAt.getTime();
-    expect(tx.group.create.mock.calls[1][0].data.createdAt.getTime()).toBe(first + 1);
-    expect(tx.tab.create.mock.calls.map((c: any) => c[0].data.position)).toEqual([0, 1]);
-    expect(tx.tab.create.mock.calls[0][0].data).toMatchObject({
+    const groupRows = tx.group.createMany.mock.calls[0][0].data as any[];
+    expect(groupRows.map((g) => g.name)).toEqual(['Alpha', 'Beta']);
+    expect(groupRows[1].createdAt.getTime()).toBe(groupRows[0].createdAt.getTime() + 1);
+    const tabRows = tx.tab.createMany.mock.calls[0][0].data as any[];
+    expect(tabRows.map((t) => t.position)).toEqual([0, 1]);
+    expect(tabRows[0]).toMatchObject({
+      groupId: groupRows[0].id,
       accessCount: 0,
       lastAccessedAt: expect.any(Date),
     });
     expect(embedQueue.addBulk).toHaveBeenCalledWith([
       {
         name: 'embed',
-        data: { tabId: 't-https://a.com/1-0', title: 'A1', url: 'https://a.com/1' },
+        data: { tabId: tabRows[0].id, title: 'A1', url: 'https://a.com/1' },
       },
       {
         name: 'embed',
-        data: { tabId: 't-https://a.com/1-1', title: 'A1 dup', url: 'https://a.com/1' },
+        data: { tabId: tabRows[1].id, title: 'A1 dup', url: 'https://a.com/1' },
       },
     ]);
+  });
+
+  it('chunks large tab imports into batches of 2000', async () => {
+    const tabs = Array.from({ length: 2_500 }, (_, i) => ({
+      url: `https://a.com/${i}`,
+      title: `T${i}`,
+    }));
+    const result = await service.importOne('u1', { ...doc(), groups: [{ name: 'Bulk', tabs }] });
+    expect(result.tabCount).toBe(2_500);
+    expect(tx.tab.createMany).toHaveBeenCalledTimes(2);
+    expect(tx.tab.createMany.mock.calls[0][0].data).toHaveLength(2_000);
+    expect(tx.tab.createMany.mock.calls[1][0].data).toHaveLength(500);
   });
 
   it('suffixes a name that is already taken, inside the transaction', async () => {
@@ -274,13 +281,17 @@ describe('SessionsService.importOne', () => {
     });
   });
 
-  it('maps the two document failures to their stable codes and writes nothing', async () => {
+  it('maps the document failures to their stable codes and writes nothing', async () => {
     await expect(service.importOne('u1', { format: 'nope' })).rejects.toMatchObject({
       message: 'invalid-export: format',
     });
     const tabs = Array.from({ length: 20_001 }, () => ({ url: 'https://a.com' }));
     await expect(
       service.importOne('u1', { ...doc(), groups: [{ name: 'g', tabs }] }),
+    ).rejects.toMatchObject({ message: 'export-too-large' });
+    const tooManyGroups = Array.from({ length: 2_001 }, (_, i) => ({ name: `g-${i}`, tabs: [] }));
+    await expect(
+      service.importOne('u1', { ...doc(), groups: tooManyGroups }),
     ).rejects.toMatchObject({ message: 'export-too-large' });
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });

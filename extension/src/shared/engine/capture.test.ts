@@ -118,3 +118,23 @@ test('omits lastAccessedAt when chrome tab has no lastAccessed', async () => {
   const result = await captureWindow(adapter as any, 1);
   expect(result[0].lastAccessedAt).toBeUndefined();
 });
+
+test('keeps a 2048-char favicon and drops oversized base64 favicons', async () => {
+  const exact = 'x'.repeat(2048);
+  const oversized = `data:image/png;base64,${'A'.repeat(2027)}`;
+  const adapter = {
+    queryWindowTabs: async () => [
+      { url: 'https://a.com', title: 'A', favIconUrl: exact, groupId: -1 },
+      { url: 'https://b.com', title: 'B', favIconUrl: oversized, groupId: -1 },
+    ],
+    queryWindowGroups: async () => [],
+  };
+  const result = await captureWindow(adapter as any, 1);
+  expect(result[0].favIconUrl).toBe(exact);
+  expect(result[1].favIconUrl).toBeUndefined();
+});
+
+test('captures http://localhost URLs', async () => {
+  const tabs = await captureWindow(mk(['http://localhost:3000/app']), 1);
+  expect(tabs.map((t) => t.url)).toEqual(['http://localhost:3000/app']);
+});

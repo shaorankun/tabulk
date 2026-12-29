@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import type { BackendSession, SearchHit } from '../shared/types';
 import type { UiToSw } from '../shared/protocol';
+import { isHttpUrl } from '../shared/engine/load';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { errorMessage } from '../shared/i18n/errors';
 import { send } from './service';
+
+const SAFE_DATA_IMAGE_RE =
+  /^data:image\/(png|jpeg|jpg|gif|webp|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i;
+
+const isSafeFavIcon = (url: string): boolean => isHttpUrl(url) || SAFE_DATA_IMAGE_RE.test(url);
 
 type Status = 'idle' | 'searching' | 'done' | 'error';
 
@@ -139,7 +145,8 @@ export function SearchBar({
         <ul className="search-results">
           {results.map((r) => {
             const fav = favByUrl.get(r.url);
-            const showImg = fav && !failed.has(r.url);
+            const showImg = fav && isSafeFavIcon(fav) && !failed.has(r.url);
+            const safeHref = isHttpUrl(r.url);
             return (
               // r.id is the tab's primary key: unique across sessions, unlike the url
             // (the same page can sit in two sessions - that is not a duplicate row).
@@ -164,16 +171,18 @@ export function SearchBar({
                 >
                   {r.title}
                 </button>
-                <a
-                  className="search-link"
-                  href={r.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={r.url}
-                  title={r.url}
-                >
-                  ↗
-                </a>
+                {safeHref && (
+                  <a
+                    className="search-link"
+                    href={r.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={r.url}
+                    title={r.url}
+                  >
+                    ↗
+                  </a>
+                )}
                 {scope === 'all' && r.sessionName && (
                   <span className="search-session" title={r.sessionName}>{r.sessionName}</span>
                 )}
