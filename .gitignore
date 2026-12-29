@@ -68,3 +68,7 @@ coverage/
 
 # Local backup archives at the repo root — never part of the source tree
 /*.zip
+
+# Local AI agent skills (kept locally, not tracked in git)
+/.agents/
+/skills-lock.json

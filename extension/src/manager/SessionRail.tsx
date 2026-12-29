@@ -169,7 +169,7 @@ export function SessionRail({
           <span className={`dot${dirty ? ' live pulse' : ''}`} style={!dirty ? { color: 'var(--muted)' } : undefined} />
           {dirty ? t('manager.unsavedChanges') : t('manager.synced')}
         </span>
-        <span className="rail-version">v0.3.0</span>
+        <span className="rail-version">v0.3.1</span>
       </div>
     </aside>
   );

@@ -18,8 +18,8 @@ export function configureApp(app: INestApplication) {
 
   // Swagger UI at /api
   const config = new DocumentBuilder()
-    .setTitle('Tab Manager API')
-    .setDescription('REST API for the Tab Manager Chrome Extension')
+    .setTitle('Tabulk API')
+    .setDescription('REST API for the Tabulk Chrome/Edge Extension')
     .setVersion('1.0')
     .addBearerAuth()
     .build();

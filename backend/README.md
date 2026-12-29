@@ -6,7 +6,7 @@ NestJS application — central hub of the Tabulk system: user auth, sessions, gr
 
 - **NestJS** + TypeScript
 - **Postgres + pgvector** (extension-enabled) via **Prisma** ORM
-- **BullMQ + Redis** for async embedding jobs
+- **Bull + Redis** for async embedding jobs
 - **JWT + Passport.js** auth
 - **@nestjs/swagger** for auto API docs
 
@@ -63,6 +63,7 @@ npm run start:prod      # node dist/main
 - `sync/` — session sync across multiple devices (`POST /sessions/:id/sync`)
 - `search/` — cross-session search (`GET /search`, `GET /sessions/:id/search`)
 - `operations/` — undo/redo log: `DELETE /tabs/:id` and the delete/split actions log an `OperationLog` row; `GET /operations` + `POST /operations/:id/undo`
+- `savings/` — RAM savings event ingestion and daily/domain summary (`POST /savings/events`, `GET /savings/summary`)
 - `ai-client/` — receives the REST callback from the AI service after embedding, stores the vector in pgvector
 - `backfill/` — one-off CLI (`backfill.cli.ts`) to enqueue embeddings for tabs that are still missing one
 
@@ -81,7 +82,7 @@ npm run lint            # oxlint
 
 ## Talking to the AI service
 
-1. The backend pushes a job into the Redis queue (BullMQ)
+1. The backend pushes a job into the Redis queue (Bull)
 2. The AI service (Python, `redis-py`) consumes it, embeds title+url
 3. Once embedding is done → it calls `POST /internal/vectors/{tabId}` back to the backend with the header **`x-internal-key`**
 4. The backend stores the vector in pgvector

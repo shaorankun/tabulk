@@ -155,15 +155,21 @@ Runs the whole infra stack + 3 services (the extension is not included — it ru
 docker compose up --build
 ```
 
-| Service      | Port     |                                 |
-|--------------|----------|---------------------------------|
-| Postgres     | `5432`   | pgvector/pgvector:pg16          |
-| Redis        | `6379`   | redis:7-alpine                  |
-| Backend      | `3000`   | NestJS                          |
-| AI Service   | `8000`   | FastAPI                         |
-| Worker       | —        | AI worker (consume embed queue) |
+In a second terminal, apply database migrations once Postgres is ready:
 
-> The worker exposes no port — it runs in the background consuming the embed queue. `INTERNAL_API_KEY` defaults from `${INTERNAL_API_KEY:-...}`; set this env var (root compose) to override. Manual dev (running outside compose) must make sure `backend/.env` and `ai-service/.env` have the same `INTERNAL_API_KEY`.
+```bash
+docker compose exec backend npx prisma migrate deploy
+```
+
+| Service      | Port               |                                 |
+|--------------|--------------------|---------------------------------|
+| Postgres     | `5432`             | pgvector/pgvector:pg16          |
+| Redis        | `6379`             | redis:7-alpine                  |
+| Backend      | `3000`             | NestJS                          |
+| AI Service   | `8000` (internal)  | FastAPI                         |
+| Worker       | —                  | AI worker (consume embed queue) |
+
+> Under Docker Compose, `backend/.env` and `ai-service/.env` are optional — development defaults for `JWT_SECRET`, `JWT_EXPIRES_IN`, and `INTERNAL_API_KEY` are built in so a fresh clone starts right away. Before exposing the stack beyond localhost, override `JWT_SECRET` and `INTERNAL_API_KEY` via a root `.env` file (or environment variables). The worker exposes no port — it runs in the background consuming the embed queue. Manual dev (running outside compose) must make sure `backend/.env` and `ai-service/.env` share the same `INTERNAL_API_KEY`.
 
 ## Testing
 
@@ -199,8 +205,8 @@ node scripts/check-english.mjs
 Pushing a tag matching `v*` triggers `.github/workflows/release-extension.yml`, which builds `extension/dist/`, packages `tabulk-<tag>.zip` (with `manifest.json` at the archive root), and creates or updates the corresponding GitHub Release:
 
 ```bash
-git tag -a v0.3.0 -m "Release v0.3.0"
-git push origin v0.3.0
+git tag -a v0.3.1 -m "Release v0.3.1"
+git push origin v0.3.1
 ```
 
 ## API Docs

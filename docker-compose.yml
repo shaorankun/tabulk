@@ -16,11 +16,14 @@ services:
       context: ./backend
     restart: unless-stopped
     env_file:
-      - ./backend/.env
+      - path: ./backend/.env
+        required: false
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-tabmanager}:${POSTGRES_PASSWORD:-tabmanager}@db:5432/${POSTGRES_DB:-tabmanager}
       REDIS_URL: redis://redis:6379
       AI_SERVICE_URL: http://ai-service:8000
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-use-min-32-random-chars}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-me-in-production-min-32-chars}
       PRISMA_QUERY_ENGINE_LIBRARY: /app/node_modules/.prisma/client/libquery_engine-linux-musl-openssl-3.0.x.so.node
     ports:
@@ -44,7 +47,8 @@ services:
       context: ./ai-service
     restart: unless-stopped
     env_file:
-      - ./ai-service/.env
+      - path: ./ai-service/.env
+        required: false
     environment:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-me-in-production-min-32-chars}
       HF_HOME: /cache/huggingface

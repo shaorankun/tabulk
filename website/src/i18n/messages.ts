@@ -30,7 +30,7 @@ export const en = {
   'hero.specHostingLabel': 'Hosting',
   'hero.specHostingValue': 'Self-hosted (Docker)',
   'hero.specVersionLabel': 'Release',
-  'hero.specVersionValue': 'v0.3.0 · MIT',
+  'hero.specVersionValue': 'v0.3.1 · MIT',
 
   // Interactive Preview
   'preview.sectionLabel': 'Interactive preview',
@@ -57,7 +57,7 @@ export const en = {
   'preview.actionSyncNow': 'Sync now',
   'preview.actionSynced': 'Synced',
   'preview.popupBound': 'Loaded workspace',
-  'preview.popupFoot': 'v0.3.0 · sample preview',
+  'preview.popupFoot': 'v0.3.1 · sample preview',
   'preview.popupNote': 'Every action here updates the Manager and RAM Console live.',
   'preview.consoleTitle': 'RAM Savings Console',
   'preview.consoleSubtitle': 'Estimated memory removed across closed and suspended tabs.',
@@ -120,7 +120,7 @@ export const en = {
   'install.demoLabel': 'Visual walkthrough',
   'install.demoPause': 'Pause',
   'install.demoPlay': 'Play',
-  'install.demoStep1Caption': 'Download tabulk-v0.3.0.zip from Releases, then extract it into a normal folder',
+  'install.demoStep1Caption': 'Download tabulk-v0.3.1.zip from Releases, then extract it into a normal folder',
   'install.demoStep2Caption': 'Type chrome://extensions in the address bar and click Developer mode (top-right)',
   'install.demoStep3Caption': 'Drag the extracted folder onto Chrome (or click Load unpacked) — Tabulk installs immediately',
   'install.demoStep4Caption': 'Click the puzzle icon, pin Tabulk to Chrome’s toolbar, then click it to open the popup',
@@ -133,7 +133,7 @@ export const en = {
   'install.demoExplorerTitle': 'Downloads',
   'install.demoDevMode': 'Developer mode',
   'install.demoLoadUnpacked': 'Load unpacked',
-  'install.demoInstalled': 'Enabled · v0.3.0',
+  'install.demoInstalled': 'Enabled · v0.3.1',
   'install.noteTitle': 'Transparency note',
   'install.noteBody':
     'Chrome may occasionally show a "Disable developer mode extensions" reminder for unpacked installs; dismiss it to keep using Tabulk. Syncing currently requires running your own backend — switch to the Self-Host Backend tab to start it with Docker Compose.',
@@ -185,7 +185,7 @@ export const vi: Record<MessageKey, string> = {
   'hero.specHostingLabel': 'Vận hành',
   'hero.specHostingValue': 'Tự host (Docker)',
   'hero.specVersionLabel': 'Phiên bản',
-  'hero.specVersionValue': 'v0.3.0 · MIT',
+  'hero.specVersionValue': 'v0.3.1 · MIT',
 
   // Interactive Preview
   'preview.sectionLabel': 'Bản xem trước tương tác',
@@ -212,7 +212,7 @@ export const vi: Record<MessageKey, string> = {
   'preview.actionSyncNow': 'Đồng bộ ngay',
   'preview.actionSynced': 'Đã đồng bộ',
   'preview.popupBound': 'Phiên đang gắn',
-  'preview.popupFoot': 'v0.3.0 · bản xem trước mẫu',
+  'preview.popupFoot': 'v0.3.1 · bản xem trước mẫu',
   'preview.popupNote': 'Mọi thao tác ở đây cập nhật trực tiếp Manager và RAM Console.',
   'preview.consoleTitle': 'Bảng theo dõi RAM',
   'preview.consoleSubtitle': 'Ước tính bộ nhớ giải phóng từ các tab đã đóng và tạm ngủ.',
@@ -275,7 +275,7 @@ export const vi: Record<MessageKey, string> = {
   'install.demoLabel': 'Minh họa từng bước',
   'install.demoPause': 'Tạm dừng',
   'install.demoPlay': 'Chạy lại',
-  'install.demoStep1Caption': 'Tải tabulk-v0.3.0.zip từ Releases, sau đó giải nén thành thư mục thường',
+  'install.demoStep1Caption': 'Tải tabulk-v0.3.1.zip từ Releases, sau đó giải nén thành thư mục thường',
   'install.demoStep2Caption': 'Gõ chrome://extensions vào thanh địa chỉ rồi bật Developer mode ở góc trên phải',
   'install.demoStep3Caption': 'Kéo thư mục vừa giải nén thả vào Chrome (hoặc bấm Load unpacked) — Tabulk được cài ngay lập tức',
   'install.demoStep4Caption': 'Bấm nút mảnh ghép, ghim Tabulk lên thanh công cụ Chrome rồi bấm vào icon để mở popup',
@@ -288,7 +288,7 @@ export const vi: Record<MessageKey, string> = {
   'install.demoExplorerTitle': 'Tải xuống',
   'install.demoDevMode': 'Developer mode',
   'install.demoLoadUnpacked': 'Load unpacked',
-  'install.demoInstalled': 'Đang bật · v0.3.0',
+  'install.demoInstalled': 'Đang bật · v0.3.1',
   'install.noteTitle': 'Lưu ý minh bạch',
   'install.noteBody':
     'Chrome có thể thỉnh thoảng hiện thông báo nhắc về extension cài ở Developer mode; bạn chỉ cần bỏ qua để tiếp tục dùng. Hiện tại tính năng đồng bộ cần backend tự chạy — chuyển sang tab Tự chạy Backend để bật bằng Docker Compose.',

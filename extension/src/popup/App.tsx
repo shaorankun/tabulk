@@ -176,7 +176,7 @@ export function App() {
       )}
       <SessionList sessions={state.sessions} liveSessionId={liveSessionId} />
       <footer className="popup-foot">
-        <span>v0.3.0</span>
+        <span>v0.3.1</span>
       </footer>
     </div>
   );

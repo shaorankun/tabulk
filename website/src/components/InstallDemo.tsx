@@ -182,11 +182,11 @@ export function InstallDemo({
               <div className="cb-step-download">
                 <div className="cb-gh-card">
                   <div className="cb-gh-head">
-                    <span className="cb-gh-tag">v0.3.0</span>
+                    <span className="cb-gh-tag">v0.3.1</span>
                     <span className="cb-gh-meta">Latest release · Assets</span>
                   </div>
                   <div className="cb-gh-asset">
-                    <span className="cb-asset-name">tabulk-v0.3.0.zip</span>
+                    <span className="cb-asset-name">tabulk-v0.3.1.zip</span>
                     <span className="cb-asset-size">248 KB</span>
                   </div>
                   <div className="cb-gh-asset muted">
@@ -202,7 +202,7 @@ export function InstallDemo({
                 <div className="cb-dl-flyout" aria-hidden="true">
                   <DownloadIcon />
                   <div>
-                    <div className="cb-dl-name">tabulk-v0.3.0.zip</div>
+                    <div className="cb-dl-name">tabulk-v0.3.1.zip</div>
                     <div className="cb-dl-sub">248 KB · Done</div>
                   </div>
                 </div>
@@ -215,12 +215,12 @@ export function InstallDemo({
                   <div className="explorer-body">
                     <div className="explorer-row zip-row">
                       <span className="explorer-zip-ico" aria-hidden="true">ZIP</span>
-                      <span className="explorer-name">tabulk-v0.3.0.zip</span>
+                      <span className="explorer-name">tabulk-v0.3.1.zip</span>
                       <span className="explorer-ctx">{t('install.demoExtractAction')}</span>
                     </div>
                     <div className="explorer-row folder-row">
                       <span className="explorer-folder-ico" aria-hidden="true" />
-                      <span className="explorer-name">tabulk-v0.3.0/</span>
+                      <span className="explorer-name">tabulk-v0.3.1/</span>
                       <span className="explorer-manifest">manifest.json</span>
                     </div>
                     <p className="explorer-warn">{t('install.demoExtractWarn')}</p>
@@ -293,7 +293,7 @@ export function InstallDemo({
                       <LogoMark size={28} />
                       <div className="chrome-ext-card-meta">
                         <div className="chrome-ext-card-name">
-                          Tabulk — Tab Session Manager <span className="chrome-ext-ver">0.3.0</span>
+                          Tabulk — Tab Session Manager <span className="chrome-ext-ver">0.3.1</span>
                         </div>
                         <div className="chrome-ext-card-desc">{t('install.demoInstalled')}</div>
                       </div>
@@ -320,14 +320,14 @@ export function InstallDemo({
                   <div className="explorer-body">
                     <div className="explorer-row folder-static">
                       <span className="explorer-folder-ico" />
-                      <span className="explorer-name">tabulk-v0.3.0/</span>
+                      <span className="explorer-name">tabulk-v0.3.1/</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="cb-drag-folder" aria-hidden="true">
                   <span className="explorer-folder-ico" />
-                  <span>tabulk-v0.3.0/</span>
+                  <span>tabulk-v0.3.1/</span>
                   <CursorIcon className="drag-cursor" />
                 </div>
               </div>

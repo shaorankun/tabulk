@@ -3,6 +3,21 @@
 All notable changes to Tabulk are documented in this file.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-29
+
+### Added
+- GitHub Actions CI workflow (`.github/workflows/ci.yml`) running the English-only guard, backend, extension, website, and ai-service checks on pushes and pull requests.
+
+### Changed
+- Aligned extension **SavingsDashboard** with the always-dark Night Console surface, fixed light-mode contrast on the popup `live` chip and active `Keep` action, styled the manager `LoggedOut` CTA and popup `AuthForm` primary button, and added visible disabled button states.
+- Made Docker Compose `env_file` entries optional with built-in dev defaults for `JWT_SECRET`, `JWT_EXPIRES_IN`, and `INTERNAL_API_KEY` so a fresh clone starts with `docker compose up --build`.
+- Updated Swagger metadata to `Tabulk API`, synced `backend/README.md` (`Bull`, `savings/`), and documented internal-only AI service port `8000` plus post-start Prisma migrations in `README.md`.
+- Removed vendored local `.agents/` skills and `skills-lock.json` from version control (added to `.gitignore`).
+
+### Fixed
+- Resolved security, correctness, and data-integrity audit issues across backend, extension, and ai-service (internal key constant-time auth and enforcement, idempotent savings ingestion, poison-pill isolation, strict URL/import validation, serialized `windowBindings`/`syncBuffer` writes, AI request timeouts, resilient embed queueing, FIFO Redis worker with graceful `SIGTERM`, and lookup indexes).
+- Reduced restore latency, replaced O(n*m) row lookups in `GroupRow`, and vectorized cosine similarity input handling in `clustering.py`.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added
