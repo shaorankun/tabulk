@@ -23,12 +23,18 @@ STOPWORDS = {
 }
 
 
-def kmeans(vectors: list[list[float]], k: int = 2, n_init: int = 10, random_state: int = 0) -> list[int]:
+def kmeans(
+    vectors: list[list[float]] | np.ndarray,
+    k: int = 2,
+    n_init: int = 10,
+    random_state: int = 0,
+) -> list[int]:
     """KMeans via scikit-learn (k-means++ init, deterministic)."""
     if k <= 1 or len(vectors) < k:
         raise ValueError("kmeans: k must be >= 2 with at least k vectors")
+    arr = vectors if isinstance(vectors, np.ndarray) else np.asarray(vectors, dtype=float)
     model = KMeans(n_clusters=k, n_init=n_init, random_state=random_state)
-    labels = model.fit_predict(np.asarray(vectors, dtype=float))
+    labels = model.fit_predict(arr)
     return [int(x) for x in labels]
 
 
@@ -38,14 +44,15 @@ def allocate_k(vectors: list[list[float]], k_max: int = 8) -> tuple[list[int], i
     max_k = min(k_max, n // 2)
     if max_k < 2:
         return [0] * n, 0
+    arr = np.asarray(vectors, dtype=float)
     best_labels: list[int] = [0] * n
     best_k = 0
     best_silh = -1.0
     for k in range(2, max_k + 1):
-        labels = kmeans(vectors, k)
+        labels = kmeans(arr, k)
         if len(set(labels)) < 2:
             continue
-        silh = float(silhouette_score(vectors, labels))
+        silh = float(silhouette_score(arr, labels))
         if math.isnan(silh) or silh <= best_silh:
             continue
         best_silh, best_k, best_labels = silh, k, labels

@@ -74,7 +74,7 @@ export async function executeRestore(
 
   let i = cursor.tabCursor;
   let currentGroup: number | null = null;
-  let pending: { id: number; index: number; ready: boolean }[] = [];
+  let currentChromeGroupId: string | undefined;
 
   const discardTab = async (id: number): Promise<boolean> => {
     try {
@@ -86,72 +86,64 @@ export async function executeRestore(
     }
   };
 
-  const flatUrl = (index: number) => allTabs[index].url;
-
-  const flushGroup = async (gi: number) => {
-    if (flat || pending.length === 0) return;
-    const g = cursor.groups[gi];
-    const chromeGroupId = await adapter.groupTabs(pending.map((p) => p.id));
-    await adapter.updateGroup(chromeGroupId, {
-      title: g.name,
-      color: CHROME_GROUP_COLORS[g.colorIndex],
-    });
-    if (suspending) {
-      const slept: { url: string; tabId: number }[] = [];
-      for (const p of pending) {
-        if (p.ready && p.index >= warmTabs && (await discardTab(p.id))) {
-          slept.push({ url: flatUrl(p.index), tabId: p.id });
-        }
-      }
-      if (slept.length) opts.onSuspended?.(slept);
-    }
-    pending = [];
-  };
-
   while (i < allTabs.length) {
     if (await opts.shouldCancel?.()) {
       cursor = { ...cursor, status: 'cancelled' };
       break;
     }
     const gi = allTabs[i].groupIndex;
-    if (currentGroup !== null && gi !== currentGroup) {
-      await flushGroup(currentGroup);
-      currentGroup = null;
+    if (currentGroup !== gi) {
+      currentGroup = gi;
+      currentChromeGroupId = undefined;
     }
-    currentGroup ??= gi;
 
     const chunk: { tab: (typeof allTabs)[number]; index: number }[] = [];
     for (let k = 0; k < CHUNK && i < allTabs.length && allTabs[i].groupIndex === gi; k++, i++) {
       chunk.push({ tab: allTabs[i], index: i });
     }
     if (chunk.length === 0) break;
-    const created: { id: number; index: number; ready: boolean }[] = [];
+
+    const created: { id: number; index: number; url: string; ready: boolean }[] = [];
     for (const { tab, index } of chunk) {
       const id = await adapter.createTab({ windowId: cursor.windowId, url: tab.url });
-      const entry = { id, index, ready: false };
-      created.push(entry);
-      if (!flat) pending.push(entry);
+      created.push({ id, index, url: tab.url, ready: false });
     }
+
+    if (!flat && created.length > 0) {
+      const chunkIds = created.map((e) => e.id);
+      if (currentChromeGroupId === undefined) {
+        const g = cursor.groups[gi];
+        currentChromeGroupId = await adapter.groupTabs(chunkIds);
+        await adapter.updateGroup(currentChromeGroupId, {
+          title: g.name,
+          color: CHROME_GROUP_COLORS[g.colorIndex],
+        });
+      } else {
+        await adapter.groupTabs(chunkIds, currentChromeGroupId);
+      }
+    }
+
     if (suspending) {
-      await Promise.all(
-        created.map(async (e) => {
-          e.ready = await adapter.waitForCommit(e.id, COMMIT_TIMEOUT_MS).catch(() => false);
-        }),
-      );
-      if (flat) {
+      const cold = created.filter((e) => e.index >= warmTabs);
+      if (cold.length > 0) {
+        await Promise.all(
+          cold.map(async (e) => {
+            e.ready = await adapter.waitForCommit(e.id, COMMIT_TIMEOUT_MS).catch(() => false);
+          }),
+        );
         const slept: { url: string; tabId: number }[] = [];
-        for (const e of created) {
-          if (e.ready && e.index >= warmTabs && (await discardTab(e.id))) {
-            slept.push({ url: flatUrl(e.index), tabId: e.id });
+        for (const e of cold) {
+          if (e.ready && (await discardTab(e.id))) {
+            slept.push({ url: e.url, tabId: e.id });
           }
         }
         if (slept.length) opts.onSuspended?.(slept);
       }
     }
+
     cursor = { ...cursor, tabCursor: i };
     opts.onProgress?.(cursor);
   }
-  if (currentGroup !== null) await flushGroup(currentGroup);
   if (cursor.status !== 'cancelled') cursor = { ...cursor, status: 'done' };
   return cursor;
 }

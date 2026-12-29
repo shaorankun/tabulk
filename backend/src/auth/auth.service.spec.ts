@@ -77,4 +77,16 @@ describe('AuthService', () => {
       UnauthorizedException,
     );
   });
+
+  it('normalizes email and maps Prisma P2002 to ConflictException on register', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.user.create.mockRejectedValueOnce({ code: 'P2002' });
+
+    await expect(service.register('  DEV@Tabulk.App  ', 'secret123')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { email: 'dev@tabulk.app' },
+    });
+  });
 });

@@ -87,14 +87,17 @@ test('planRestore skips non-http(s) URL schemes', () => {
 
 const mkAdapter = (opts: { neverCommit?: number[]; discardThrows?: number[] } = {}) => {
   const created: number[] = [];
-  const groupCalls: { tabIds: number[]; title: string; color: string }[] = [];
+  const groupCalls: { tabIds: number[]; chromeGroupId: string; title: string; color: string }[] = [];
+  const updateCalls: { chromeGroupId: string; title: string; color: string }[] = [];
   const discardCalls: number[] = [];
   const waitCalls: number[] = [];
   const events: string[] = [];
   let tabId = 100;
+  let groupSeq = 0;
   return {
     created,
     groupCalls,
+    updateCalls,
     discardCalls,
     waitCalls,
     events,
@@ -106,15 +109,17 @@ const mkAdapter = (opts: { neverCommit?: number[]; discardThrows?: number[] } = 
         return id;
       },
       groupTabs: async (tabIds: number[], chromeGroupId?: string) => {
+        const gid = chromeGroupId ?? `chromeGroup${++groupSeq}`;
         events.push('group');
-        groupCalls.push({ tabIds, title: '', color: '' });
-        return chromeGroupId ?? 'chromeGroup1';
+        groupCalls.push({ tabIds, chromeGroupId: gid, title: '', color: '' });
+        return gid;
       },
-      updateGroup: async (_chromeGroupId: string, o: { title: string; color: string }) => {
-        const last = groupCalls[groupCalls.length - 1];
-        if (last) {
-          last.title = o.title;
-          last.color = o.color;
+      updateGroup: async (chromeGroupId: string, o: { title: string; color: string }) => {
+        updateCalls.push({ chromeGroupId, title: o.title, color: o.color });
+        const call = groupCalls.find((g) => g.chromeGroupId === chromeGroupId);
+        if (call) {
+          call.title = o.title;
+          call.color = o.color;
         }
       },
       waitForCommit: async (id: number) => {
@@ -174,8 +179,8 @@ test('cancelling mid-way stops and the cursor keeps the cancelled status', async
   expect(final.tabCursor).toBe(10);
 });
 
-test('2 groups × 15 tabs → tabGroups.update is called exactly twice, each group intact (Step 4b boundary)', async () => {
-  const { adapter, created, groupCalls } = mkAdapter();
+test('2 groups × 15 tabs → tabGroups.update is called exactly twice, appending chunks to each Chrome group', async () => {
+  const { adapter, created, groupCalls, updateCalls } = mkAdapter();
   const g1 = Array.from({ length: 15 }, (_, i) => `https://a${i}.com`);
   const g2 = Array.from({ length: 15 }, (_, i) => `https://b${i}.com`);
   const cursor: RestoreCursor = {
@@ -205,11 +210,15 @@ test('2 groups × 15 tabs → tabGroups.update is called exactly twice, each gro
   const final = await executeRestore(adapter, cursor, {});
   expect(final.tabCursor).toBe(30);
   expect(created).toHaveLength(30);
-  expect(groupCalls).toHaveLength(2);
-  expect(groupCalls[0].tabIds).toHaveLength(15);
-  expect(groupCalls[1].tabIds).toHaveLength(15);
-  expect(groupCalls[0].title).toBe('Backend');
-  expect(groupCalls[1].title).toBe('Research');
+  expect(updateCalls).toHaveLength(2);
+  expect(updateCalls[0].title).toBe('Backend');
+  expect(updateCalls[1].title).toBe('Research');
+  expect(groupCalls.map((g) => [g.chromeGroupId, g.tabIds.length])).toEqual([
+    ['chromeGroup1', 10],
+    ['chromeGroup1', 5],
+    ['chromeGroup2', 10],
+    ['chromeGroup2', 5],
+  ]);
 });
 
 test('flat style creates no groups', async () => {
@@ -284,14 +293,14 @@ test('every one of the nine colours is reachable from some group id', () => {
 });
 const urls = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `https://${prefix}${i}.com`);
 
-test('suspend keeps the first ten tabs live and discards the rest after grouping', async () => {
+test('suspend keeps the first ten tabs live, skips waiting on warm tabs, and discards the rest per chunk after grouping', async () => {
   const { adapter, discardCalls, waitCalls, events } = mkAdapter();
   const list = urls('x', 25);
   const final = await executeRestore(adapter, cursorOf(list), {
     suspend: { enabled: true },
   });
   expect(final.status).toBe('done');
-  expect(waitCalls).toHaveLength(25);
+  expect(waitCalls).toHaveLength(15);
   expect(discardCalls).toEqual([110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124]);
   const groupAt = events.indexOf('group');
   const firstDiscardAt = events.findIndex((e) => e.startsWith('discard:'));
@@ -323,8 +332,8 @@ test('disabled never waits or discards', async () => {
   expect(discardCalls).toHaveLength(0);
 });
 
-test('a group spanning several chunks is discarded once, at its group boundary', async () => {
-  const { adapter, discardCalls, groupCalls } = mkAdapter();
+test('a group spanning several chunks groups per chunk into one Chrome group and discards past warmTabs', async () => {
+  const { adapter, discardCalls, groupCalls, updateCalls } = mkAdapter();
   const g1 = urls('a', 15);
   const g2 = urls('b', 15);
   const cursor: RestoreCursor = {
@@ -340,12 +349,13 @@ test('a group spanning several chunks is discarded once, at its group boundary',
     status: 'running',
   };
   await executeRestore(adapter, cursor, { suspend: { enabled: true } });
-  expect(groupCalls.map((g) => g.tabIds)).toEqual([
-    [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114],
-    [115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129],
+  expect(updateCalls).toHaveLength(2);
+  expect(groupCalls.map((g) => [g.chromeGroupId, g.tabIds])).toEqual([
+    ['chromeGroup1', [100, 101, 102, 103, 104, 105, 106, 107, 108, 109]],
+    ['chromeGroup1', [110, 111, 112, 113, 114]],
+    ['chromeGroup2', [115, 116, 117, 118, 119, 120, 121, 122, 123, 124]],
+    ['chromeGroup2', [125, 126, 127, 128, 129]],
   ]);
-  // The warm set is the first ten tabs of the whole plan, not ten per group: every tab of the
-  // second group sleeps, at that group's own boundary.
   expect(discardCalls).toEqual([
     110, 111, 112, 113, 114,
     115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129,

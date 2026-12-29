@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BackendGroup } from '../shared/types';
 import type { SplitResult } from '../shared/apiClient';
 import { useI18n } from '../shared/i18n/I18nProvider';
@@ -45,14 +45,21 @@ export function GroupRow({
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropEdge, setDropEdge] = useState<{ id: string; edge: 'before' | 'after' } | null>(null);
   const { t } = useI18n();
-  const openInWindow = group.tabs.some((tab) => openUrls.includes(tab.url));
+  const openUrlSet = useMemo(() => new Set(openUrls), [openUrls]);
+  const keepUrlSet = useMemo(() => new Set(keepUrls), [keepUrls]);
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const lastRevealKey = useRef('');
+  const openInWindow = group.tabs.some((tab) => openUrlSet.has(tab.url));
   // W18 closes only what is open in this window, so Undo reopens exactly that (a row that was
   // already closed must stay closed after an undo).
-  const openGroupUrls = group.tabs.map((tab) => tab.url).filter((url) => openUrls.includes(url));
+  const openGroupUrls = group.tabs.map((tab) => tab.url).filter((url) => openUrlSet.has(url));
 
   useEffect(() => {
     if (!revealTabId) return;
+    const revealKey = `${revealTabId}|${revealNonce ?? 0}`;
+    if (lastRevealKey.current === revealKey) return;
     if (!group.tabs.some((tab) => tab.id === revealTabId)) return;
+    lastRevealKey.current = revealKey;
     setExpanded(true);
     setFlashId(revealTabId);
     requestAnimationFrame(() => {
@@ -61,10 +68,10 @@ export function GroupRow({
     });
     const timer = setTimeout(() => setFlashId(null), 1500);
     return () => clearTimeout(timer);
-  }, [revealTabId, revealNonce, group]);
+  }, [revealTabId, revealNonce, group.tabs]);
 
   const otherGroups = groups.filter((g) => g.id !== group.id);
-  const selectedTabs = group.tabs.filter((tab) => selected.includes(tab.id));
+  const selectedTabs = group.tabs.filter((tab) => selectedSet.has(tab.id));
   const target = targetGroup || otherGroups[0]?.id || '';
 
   function toggleSelected(id: string) {
@@ -150,7 +157,10 @@ export function GroupRow({
       message: t('group.closeConfirmMessage', { name: group.name }),
       confirmLabel: t('group.closeConfirmLabel'),
       danger: false,
-      onConfirm: () => send({ type: 'CLOSE_TO_SAVE', sessionId, groupId: group.id }),
+      onConfirm: () =>
+        void send({ type: 'CLOSE_TO_SAVE', sessionId, groupId: group.id })
+          .then((res) => reportFailure(res, 'popup.closeToSaveFailed', t))
+          .catch(() => reportCrash(t)),
     };
   } else if (pending === 'split') {
     confirm = {
@@ -159,21 +169,23 @@ export function GroupRow({
       confirmLabel: t('group.splitConfirmLabel'),
       danger: false,
       onConfirm: () =>
-        void send({ type: 'GROUP_SPLIT', sessionId, groupId: group.id }).then((res) => {
-          if (res.ok) {
-            const data = res.data as (SplitResult & { operationId?: string }) | undefined;
-            const mode = data?.mode;
-            const modeLabel = mode === 'ai' ? 'AI' : mode === 'keyword' ? 'keyword' : '';
-            const count = data?.groupsCreated ?? 1;
-            const base = t('group.splitDone', { count });
-            showUndoToast(modeLabel ? `${base} (${modeLabel})` : base, data?.operationId, t);
-          } else {
-            // res.error is the whole point: it says *why* the split failed (a background code,
-            // or the message of whatever the request threw), which the generic wording would
-            // throw away. Generic only when the response carries no reason at all.
-            toast(res.error ? errorMessage(res.error, t) : t('error.splitFailed'), 'error');
-          }
-        }),
+        void send({ type: 'GROUP_SPLIT', sessionId, groupId: group.id })
+          .then((res) => {
+            if (res.ok) {
+              const data = res.data as (SplitResult & { operationId?: string }) | undefined;
+              const mode = data?.mode;
+              const modeLabel = mode === 'ai' ? 'AI' : mode === 'keyword' ? 'keyword' : '';
+              const count = data?.groupsCreated ?? 1;
+              const base = t('group.splitDone', { count });
+              showUndoToast(modeLabel ? `${base} (${modeLabel})` : base, data?.operationId, t);
+            } else {
+              // res.error is the whole point: it says *why* the split failed (a background code,
+              // or the message of whatever the request threw), which the generic wording would
+              // throw away. Generic only when the response carries no reason at all.
+              toast(res.error ? errorMessage(res.error, t) : t('error.splitFailed'), 'error');
+            }
+          })
+          .catch(() => reportCrash(t)),
     };
   } else if (pending === 'delete') {
     confirm = {
@@ -445,13 +457,13 @@ export function GroupRow({
               key={tab.id}
               tab={tab}
               sessionId={sessionId}
-              open={openUrls.includes(tab.url)}
-              keep={keepUrls.includes(tab.url)}
+              open={openUrlSet.has(tab.url)}
+              keep={keepUrlSet.has(tab.url)}
               groupId={group.id}
               groups={groups}
               live={live}
               moving={moving}
-              checked={selected.includes(tab.id)}
+              checked={selectedSet.has(tab.id)}
               onCheck={toggleSelected}
               flash={flashId === tab.id}
               dragging={dragId === tab.id}

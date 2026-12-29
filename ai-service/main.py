@@ -1,6 +1,5 @@
 from fastapi import FastAPI
 
-from config import settings
 from routers import cluster, embed, health
 
 app = FastAPI(

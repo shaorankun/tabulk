@@ -1,6 +1,9 @@
 import type { ExecutionContext } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { describe, expect, it } from 'vitest';
+import { VectorDto } from '../ai-client.controller.js';
 import { InternalKeyGuard } from './internal-key.guard.js';
 
 function makeContext(header: string | string[] | undefined): ExecutionContext {
@@ -54,5 +57,16 @@ describe('InternalKeyGuard', () => {
   it('rejects an array header value', () => {
     const guard = makeGuard('super-secret-internal-key');
     expect(guard.canActivate(makeContext(['super-secret-internal-key']))).toBe(false);
+  });
+});
+
+describe('VectorDto', () => {
+  it('accepts exactly 384 numbers and rejects shorter or longer arrays', async () => {
+    const ok = plainToInstance(VectorDto, { vector: Array.from({ length: 384 }, () => 0.1) });
+    const tooShort = plainToInstance(VectorDto, { vector: [0.1, 0.2, 0.3] });
+    const tooLong = plainToInstance(VectorDto, { vector: Array.from({ length: 385 }, () => 0.1) });
+    expect(await validate(ok)).toHaveLength(0);
+    expect((await validate(tooShort)).length).toBeGreaterThan(0);
+    expect((await validate(tooLong)).length).toBeGreaterThan(0);
   });
 });

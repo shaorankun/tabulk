@@ -17,6 +17,11 @@ describe('backfill CLI args', () => {
   it('rejects a non-numeric value (avoids accidentally running the full 74k)', () => {
     expect(() => parseArgs(['--limit', 'abc'])).toThrow(/cần giá trị số/);
   });
+  it('rejects zero, negative, and fractional values', () => {
+    expect(() => parseArgs(['--limit', '0'])).toThrow(/cần giá trị số/);
+    expect(() => parseArgs(['--batchSize', '-5'])).toThrow(/cần giá trị số/);
+    expect(() => parseArgs(['--limit', '1.5'])).toThrow(/cần giá trị số/);
+  });
 });
 
 describe('backfill cleanupFailed', () => {

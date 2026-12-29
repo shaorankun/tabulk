@@ -82,7 +82,8 @@ export class SearchService {
 
     if (vectorHits.length > 0) return vectorHits;
 
-    const pattern = `%${q.toLowerCase()}%`;
+    const escaped = q.toLowerCase().replace(/[\\%_]/g, '\\$&');
+    const pattern = `%${escaped}%`;
     return this.prisma.$queryRaw<SearchRow[]>`
       SELECT t.id, t.title, t.url, s.name AS "sessionName", g."sessionId"
       FROM "Tab" t

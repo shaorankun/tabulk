@@ -5,7 +5,9 @@ export function parseArgs(argv: string[]): { limit?: number; batchSize?: number;
     const i = argv.indexOf(name);
     if (i === -1 || i + 1 >= argv.length) return undefined;
     const n = Number(argv[i + 1]);
-    if (!Number.isFinite(n)) throw new Error(`${name} cần giá trị số, nhận: ${argv[i + 1]}`);
+    if (!Number.isInteger(n) || n <= 0) {
+      throw new Error(`${name} cần giá trị số nguyên dương, nhận: ${argv[i + 1]}`);
+    }
     return n;
   };
   const known = new Set(['--limit', '--batchSize', '--cleanup-failed']);
@@ -55,18 +57,20 @@ async function main() {
   const { NestFactory } = await import('@nestjs/core');
   const { AppModule } = await import('../app.module.js');
   const app = await NestFactory.createApplicationContext(AppModule);
-  const svc = app.get(BackfillService);
+  try {
+    const svc = app.get(BackfillService);
 
-  if (opts.cleanupFailed) {
-    const count = await cleanupFailed(await svc.queueClient());
-    console.log(JSON.stringify({ cleanupFailed: count }));
+    if (opts.cleanupFailed) {
+      const count = await cleanupFailed(await svc.queueClient());
+      console.log(JSON.stringify({ cleanupFailed: count }));
+      return;
+    }
+
+    const res = await svc.enqueueMissingEmbeds(opts);
+    console.log(JSON.stringify(res));
+  } finally {
     await app.close();
-    return;
   }
-
-  const res = await svc.enqueueMissingEmbeds(opts);
-  console.log(JSON.stringify(res));
-  await app.close();
 }
 
 if (process.argv[1]?.endsWith('backfill.cli.js')) {

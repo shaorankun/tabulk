@@ -470,6 +470,15 @@ export async function handleMessage(
         const groups = planRestore(session, keptUrls, 'missing');
         let opened = 0;
         if (groups.length) {
+          const openedTabs: { url: string }[] = [];
+          const loadAdapter: RestoreAdapter = {
+            ...restorationAdapter,
+            createTab: async (opts) => {
+              const id = await restorationAdapter.createTab(opts);
+              if (id >= 0) openedTabs.push({ url: opts.url });
+              return id;
+            },
+          };
           const cursor: RestoreCursor = {
             sessionId: msg.sessionId,
             style: settings.restoreStyle,
@@ -479,7 +488,7 @@ export async function handleMessage(
             total: groups.reduce((n, g) => n + g.urls.length, 0),
             status: 'running',
           };
-          const final = await executeRestore(restorationAdapter, cursor, {
+          const final = await executeRestore(loadAdapter, cursor, {
             suspend: { enabled: settings.suspendBackgroundTabs },
             shouldCancel: async () => (await getRestoreCursor())?.status === 'cancelled',
             onProgress: (c) => void setRestoreCursor(c),
@@ -487,7 +496,7 @@ export async function handleMessage(
           });
           if (final.status === 'done') await setRestoreCursor(null);
           opened = final.tabCursor;
-          await recordReopened(groups.flatMap((g) => g.urls).map((url) => ({ url })));
+          if (openedTabs.length) await recordReopened(openedTabs);
         }
         if (keepAliveId !== null && opened > 0) {
           await chrome.tabs.remove(keepAliveId).catch(() => {});
@@ -1064,12 +1073,15 @@ export async function handleMessage(
         const keep = await getSessionKeep(msg.sessionId);
         if (!keep.includes(msg.url)) await setSessionKeep(msg.sessionId, [...keep, msg.url]);
         const open = await chrome.tabs.query({ windowId: binding.windowId });
-        const ids = open
-          .filter((t) => t.url === msg.url && t.id != null)
-          .map((t) => t.id!);
+        const closing = open.filter((t) => t.url === msg.url && typeof t.id === 'number');
+        const ids = closing.map((t) => t.id as number);
         if (ids.length) {
           try {
             await chrome.tabs.remove(ids);
+            await recordSavings(
+              'close',
+              closing.map((t) => ({ url: t.url, discarded: t.discarded })),
+            );
           } catch {
             // the tab closed itself between the query and the remove — still keep the keep set + sessionTouchedAt so the UI refreshes
           }

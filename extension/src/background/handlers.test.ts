@@ -2641,6 +2641,29 @@ test('ARCHIVE_STALE reuses an existing Archived tab group in the same window', a
   expect(chrome.tabGroups.update).not.toHaveBeenCalled();
 });
 
+test('TAB_CLOSE_KEEP records close savings for removed tabs', async () => {
+  await chrome.storage.local.remove('savingsQueue');
+  const { getBindingForSession } = jest.requireMock('../shared/storage');
+  (getBindingForSession as jest.Mock).mockResolvedValueOnce({
+    windowId: 1, sessionId: 's1', dirty: false, lastSyncAt: null, observedUrls: [],
+  });
+  (chrome.tabs.query as jest.Mock).mockResolvedValueOnce([
+    { id: 42, url: 'https://keep-me.com', discarded: false },
+  ]);
+  (chrome.tabs.remove as jest.Mock).mockClear().mockResolvedValueOnce(undefined);
+
+  const res = await handleMessage({
+    type: 'TAB_CLOSE_KEEP',
+    sessionId: 's1',
+    url: 'https://keep-me.com',
+  });
+
+  expect(res).toEqual({ ok: true, data: { closed: 1 } });
+  const queue = await getSavingsQueue();
+  expect(queue).toHaveLength(1);
+  expect(queue[0]).toMatchObject({ kind: 'close', url: 'https://keep-me.com' });
+});
+
 test('RESTORE creates tabs in the background', async () => {
   const client = (await import('../shared/apiClient')).apiClientFor('http://localhost:3000');
   (client.getSession as jest.Mock).mockResolvedValue(sessionWithTabs(['a']));

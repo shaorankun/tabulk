@@ -103,4 +103,14 @@ describe('SearchService', () => {
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
     expect(res).toEqual([vecRow]);
   });
+
+  it('escapes ILIKE wildcards in keyword fallback queries', async () => {
+    mockPrisma.$queryRaw.mockReset();
+    mockPrisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+
+    await service.run({ userId: 'user-1', sessionId: 'sess-1', q: '100%_a\\b' });
+
+    const [, fallbackArgs] = mockPrisma.$queryRaw.mock.calls;
+    expect(fallbackArgs).toContain('%100\\%\\_a\\\\b%');
+  });
 });

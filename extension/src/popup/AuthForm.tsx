@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { UiToSw } from '../shared/protocol';
+import { errorMessage } from '../shared/i18n/errors';
 import { useI18n } from '../shared/i18n/I18nProvider';
 
 export function AuthForm() {
@@ -10,12 +11,18 @@ export function AuthForm() {
 
   async function submit(mode: 'AUTH_LOGIN' | 'AUTH_REGISTER') {
     setError('');
-    const res = (await chrome.runtime.sendMessage?.({
-      type: mode,
-      email,
-      password,
-    } as UiToSw)) as { ok: boolean; error?: string };
-    if (!res.ok) setError(res.error ?? t('auth.genericError'));
+    try {
+      const res = (await chrome.runtime.sendMessage?.({
+        type: mode,
+        email,
+        password,
+      } as UiToSw)) as { ok: boolean; error?: string } | undefined;
+      if (!res?.ok) {
+        setError(res?.error ? errorMessage(res.error, t) : t('auth.genericError'));
+      }
+    } catch {
+      setError(errorMessage('background-unavailable', t));
+    }
   }
 
   return (

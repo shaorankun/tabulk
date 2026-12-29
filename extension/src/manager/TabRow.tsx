@@ -213,7 +213,11 @@ export function TabRow({
           aria-label={keep ? t('tab.keepOff') : t('tab.keepOn')}
           title={keep ? t('tab.keepOff') : t('tab.keepOn')}
           aria-pressed={keep}
-          onClick={() => void send({ type: 'TAB_KEEP', url: tab.url, keep: !keep, sessionId })}
+          onClick={() =>
+            void send({ type: 'TAB_KEEP', url: tab.url, keep: !keep, sessionId })
+              .then((res) => reportFailure(res, 'error.unknownMessage', t))
+              .catch(() => reportCrash(t))
+          }
         >
           <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round">
             <path d="M80 32h96v192l-48-32-48 32z" />
@@ -226,7 +230,11 @@ export function TabRow({
             aria-label={live ? t('tab.closeAndKeepAria') : t('error.sessionNotLoaded')}
             title={live ? t('tab.closeAndKeepTitle') : t('error.sessionNotLoaded')}
             disabled={!live}
-            onClick={() => void send({ type: 'TAB_CLOSE_KEEP', url: tab.url, sessionId })}
+            onClick={() =>
+              void send({ type: 'TAB_CLOSE_KEEP', url: tab.url, sessionId })
+                .then((res) => reportFailure(res, 'popup.closeToSaveFailed', t))
+                .catch(() => reportCrash(t))
+            }
           >
             <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round">
               <path d="M40 40h176v112H40z" />
