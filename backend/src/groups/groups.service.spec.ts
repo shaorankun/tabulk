@@ -467,4 +467,42 @@ describe('GroupsService', () => {
       expect(tx.tab.update).not.toHaveBeenCalled();
     });
   });
+
+  describe('split with AI disabled', () => {
+    it('skips embedding query and AI HTTP call immediately when AI_ENABLED=false', async () => {
+      const disabledMod: TestingModule = await Test.createTestingModule({
+        providers: [
+          GroupsService,
+          { provide: PrismaService, useValue: prisma },
+          { provide: SessionsService, useValue: sessionsSvc },
+          { provide: HttpService, useValue: http },
+          {
+            provide: ConfigService,
+            useValue: {
+              get: vi.fn((key: string) => {
+                if (key === 'AI_ENABLED') return 'false';
+                if (key === 'AI_SERVICE_URL') return 'http://localhost:8000';
+                return 'test-key';
+              }),
+            },
+          },
+          { provide: OperationsService, useValue: operations },
+        ],
+      }).compile();
+      const disabledGroups = disabledMod.get(GroupsService);
+      prisma.group.findUnique.mockResolvedValue(group);
+      prisma.tab.findMany.mockResolvedValue([
+        { id: 't1', title: 'React hooks guide' },
+        { id: 't2', title: 'React router guide' },
+        { id: 't3', title: 'Prisma ORM' },
+      ]);
+      tx.group.create.mockResolvedValue({ id: 'g2', name: 'react', sessionId: 's1' });
+
+      const result = await disabledGroups.split('g1', 'u1');
+
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(http.post).not.toHaveBeenCalled();
+      expect(result.mode).toBe('keyword');
+    });
+  });
 });

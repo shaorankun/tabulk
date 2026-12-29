@@ -47,37 +47,40 @@ export class SearchService {
     const untilClause = untilDate ? Prisma.sql`AND t."lastAccessedAt" <= ${untilDate}` : Prisma.empty;
 
     let vectorHits: SearchRow[] = [];
-    try {
-      const aiUrl = this.config.get<string>('AI_SERVICE_URL') ?? 'http://localhost:8000';
-      const internalKey = this.config.get<string>('INTERNAL_API_KEY') ?? '';
-      const { data } = await firstValueFrom(
-        this.http.post<{ vector: number[] }>(
-          `${aiUrl}/embed`,
-          { text: q },
-          { headers: { 'x-internal-key': internalKey } },
-        ),
-      );
-      const vectorStr = `[${data.vector.join(',')}]`;
+    const aiEnabled = this.config.get<string>('AI_ENABLED') !== 'false';
+    const aiUrl = this.config.get<string>('AI_SERVICE_URL')?.trim();
+    if (aiEnabled && aiUrl) {
+      try {
+        const internalKey = this.config.get<string>('INTERNAL_API_KEY') ?? '';
+        const { data } = await firstValueFrom(
+          this.http.post<{ vector: number[] }>(
+            `${aiUrl}/embed`,
+            { text: q },
+            { headers: { 'x-internal-key': internalKey } },
+          ),
+        );
+        const vectorStr = `[${data.vector.join(',')}]`;
 
-      vectorHits = await this.prisma.$queryRaw<SearchRow[]>`
-        WITH "session_tabs" AS MATERIALIZED (
-          SELECT t.id, t.title, t.url, t.embedding, s.name AS "sessionName", g."sessionId"
-          FROM "Tab" t
-          JOIN "Group" g ON t."groupId" = g.id
-          JOIN "Session" s ON g."sessionId" = s.id
-          WHERE ${scope}
-            AND t.embedding IS NOT NULL
-            ${sinceClause}
-            ${untilClause}
-        )
-        SELECT id, title, url, "sessionName", "sessionId",
-               (embedding <=> ${vectorStr}::vector) AS distance
-        FROM "session_tabs"
-        ORDER BY distance ASC
-        LIMIT 10
-      `;
-    } catch {
-      // embed failed (network) or the vector query failed → skip it, fall back to keyword
+        vectorHits = await this.prisma.$queryRaw<SearchRow[]>`
+          WITH "session_tabs" AS MATERIALIZED (
+            SELECT t.id, t.title, t.url, t.embedding, s.name AS "sessionName", g."sessionId"
+            FROM "Tab" t
+            JOIN "Group" g ON t."groupId" = g.id
+            JOIN "Session" s ON g."sessionId" = s.id
+            WHERE ${scope}
+              AND t.embedding IS NOT NULL
+              ${sinceClause}
+              ${untilClause}
+          )
+          SELECT id, title, url, "sessionName", "sessionId",
+                 (embedding <=> ${vectorStr}::vector) AS distance
+          FROM "session_tabs"
+          ORDER BY distance ASC
+          LIMIT 10
+        `;
+      } catch {
+        // embed failed (network) or the vector query failed → skip it, fall back to keyword
+      }
     }
 
     if (vectorHits.length > 0) return vectorHits;

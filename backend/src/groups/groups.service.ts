@@ -116,48 +116,52 @@ export class GroupsService {
     if (!group) throw new NotFoundException('Group not found');
     if (group.session.userId !== userId) throw new ForbiddenException();
 
-    const rows = await this.prisma.$queryRaw<
-      { id: string; title: string; vector: string }[]
-    >`SELECT id, title, embedding::text AS vector FROM "Tab" WHERE "groupId" = ${groupId} AND embedding IS NOT NULL`;
+    const aiEnabled = this.config.get<string>('AI_ENABLED') !== 'false';
+    const aiUrl = this.config.get<string>('AI_SERVICE_URL')?.trim();
 
     // AI clustering runs OUTSIDE the database transaction (P5-D4).
     type AiCluster = { label: number; rows: { id: string; title: string }[] };
     let aiClusters: AiCluster[] | null = null;
     let names: string[] = [];
-    if (rows.length >= 2) {
-      try {
-        const vectors: number[][] = rows.map((r) =>
-          JSON.parse(`[${r.vector.replace(/^\[|\]$/g, '')}]`),
-        );
-        const titles: string[] = rows.map((r) => r.title);
+    if (aiEnabled && aiUrl) {
+      const rows = await this.prisma.$queryRaw<
+        { id: string; title: string; vector: string }[]
+      >`SELECT id, title, embedding::text AS vector FROM "Tab" WHERE "groupId" = ${groupId} AND embedding IS NOT NULL`;
 
-        const aiUrl = this.config.get<string>('AI_SERVICE_URL') ?? 'http://localhost:8000';
-        const internalKey = this.config.get<string>('INTERNAL_API_KEY') ?? '';
-        const { data } = await firstValueFrom(
-          this.http.post<{ labels: number[]; names: string[] }>(
-            `${aiUrl}/cluster`,
-            { vectors, titles },
-            { headers: { 'x-internal-key': internalKey } },
-          ),
-        );
-        if (!Array.isArray(data.labels) || data.labels.length !== rows.length) {
-          throw new Error('cluster trả dữ liệu không hợp lệ');
+      if (rows.length >= 2) {
+        try {
+          const vectors: number[][] = rows.map((r) =>
+            JSON.parse(`[${r.vector.replace(/^\[|\]$/g, '')}]`),
+          );
+          const titles: string[] = rows.map((r) => r.title);
+
+          const internalKey = this.config.get<string>('INTERNAL_API_KEY') ?? '';
+          const { data } = await firstValueFrom(
+            this.http.post<{ labels: number[]; names: string[] }>(
+              `${aiUrl}/cluster`,
+              { vectors, titles },
+              { headers: { 'x-internal-key': internalKey } },
+            ),
+          );
+          if (!Array.isArray(data.labels) || data.labels.length !== rows.length) {
+            throw new Error('cluster trả dữ liệu không hợp lệ');
+          }
+          const distinct = [...new Set(data.labels)];
+          const clusterIds = distinct.filter((lb) => lb > 0);
+          if (
+            clusterIds.length > 0 &&
+            (!Array.isArray(data.names) || data.names.length < distinct.length)
+          ) {
+            throw new Error('cluster trả names không khớp số cụm');
+          }
+          aiClusters = clusterIds.map((j) => ({
+            label: j,
+            rows: rows.filter((_, i) => data.labels[i] === j),
+          }));
+          names = data.names ?? [];
+        } catch {
+          aiClusters = null; // ai-service error / invalid payload → keyword fallback
         }
-        const distinct = [...new Set(data.labels)];
-        const clusterIds = distinct.filter((lb) => lb > 0);
-        if (
-          clusterIds.length > 0 &&
-          (!Array.isArray(data.names) || data.names.length < distinct.length)
-        ) {
-          throw new Error('cluster trả names không khớp số cụm');
-        }
-        aiClusters = clusterIds.map((j) => ({
-          label: j,
-          rows: rows.filter((_, i) => data.labels[i] === j),
-        }));
-        names = data.names ?? [];
-      } catch {
-        aiClusters = null; // ai-service error / invalid payload → keyword fallback
       }
     }
 

@@ -113,4 +113,38 @@ describe('SearchService', () => {
     const [, fallbackArgs] = mockPrisma.$queryRaw.mock.calls;
     expect(fallbackArgs).toContain('%100\\%\\_a\\\\b%');
   });
+
+  it('skips AI HTTP call immediately when AI_ENABLED=false', async () => {
+    const disabledMod: TestingModule = await Test.createTestingModule({
+      providers: [
+        SearchService,
+        { provide: PrismaService, useValue: mockPrisma },
+        {
+          provide: SessionsService,
+          useValue: { assertOwner: vi.fn(), findOne: vi.fn() },
+        },
+        { provide: HttpService, useValue: mockHttp },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: vi.fn((key: string) => {
+              if (key === 'AI_ENABLED') return 'false';
+              if (key === 'AI_SERVICE_URL') return 'http://ai:8000';
+              return 'test-key';
+            }),
+          },
+        },
+      ],
+    }).compile();
+    const disabledSearch = disabledMod.get(SearchService);
+    const kwRow = { id: 't2', title: 'Docs', url: 'https://docs.example.com' };
+    mockHttp.post.mockReset();
+    mockPrisma.$queryRaw.mockReset().mockResolvedValueOnce([kwRow]);
+
+    const res = await disabledSearch.run({ userId: 'user-1', q: 'docs' });
+
+    expect(mockHttp.post).not.toHaveBeenCalled();
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(res).toEqual([kwRow]);
+  });
 });
