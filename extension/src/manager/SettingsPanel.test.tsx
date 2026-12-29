@@ -10,6 +10,7 @@ const settings = {
   restoreStyle: 'native' as const,
   snapshotIntervalSec: 60,
   apiBaseUrl: 'http://localhost:3000',
+  storageMode: 'remote' as const,
   onboardingDone: true,
   theme: 'system' as const,
   lang: 'vi' as const,

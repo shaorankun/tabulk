@@ -6,6 +6,7 @@ import { createSession, send } from './service';
 import { CommandPalette } from './CommandPalette';
 import { buildCommands, type Command } from './commands';
 import { useTheme } from '../shared/useTheme';
+import { useServerStatus } from '../shared/useServerStatus';
 import { MAX_IMPORT_BYTES } from '../shared/exportFile';
 import { SessionRail } from './SessionRail';
 import { SessionDetail } from './SessionDetail';
@@ -63,6 +64,7 @@ export function App() {
   const { t } = useI18n();
 
   useTheme(state?.settings.theme ?? 'system');
+  const server = useServerStatus(state?.settings.storageMode, state?.settings.apiBaseUrl);
 
   // Backs the "Ctrl K" badge in the topbar, which had been advertising a shortcut that was
   // never wired up. Ctrl or Cmd, because they are the same physical chord. Skipped while a
@@ -128,6 +130,18 @@ export function App() {
   useEffect(() => {
     void refreshState();
   }, [refreshState]);
+
+  useEffect(() => {
+    if (
+      state &&
+      !state.tokenPresent &&
+      state.settings.storageMode !== 'local' &&
+      server.status === 'online' &&
+      !server.authRequired
+    ) {
+      void refreshState();
+    }
+  }, [state, server.status, server.authRequired, refreshState]);
 
   useEffect(() => {
     const listener = (changes: Record<string, chrome.storage.StorageChange>, areaName?: string) => {
@@ -375,8 +389,25 @@ export function App() {
     [state, activeId, boundSessionId, refreshState, t],
   );
 
+  const switchToLocal = () => {
+    void send({ type: 'SET_SETTING', key: 'storageMode', value: 'local' })
+      .then((res) => {
+        if (res.ok) void refreshState();
+        else reportFailure(res, 'settings.saveFailed', t);
+      })
+      .catch(() => reportCrash(t));
+  };
+
   if (!state) return <LoadingSkeleton />;
-  if (!state.tokenPresent) return <LoggedOut />;
+  if (!state.tokenPresent)
+    return (
+      <LoggedOut
+        serverStatus={server.status}
+        elapsedSec={server.elapsedSec}
+        onUseLocal={switchToLocal}
+        onRetry={server.retry}
+      />
+    );
   if (error)
     return (
       <ErrorState
@@ -530,6 +561,7 @@ export function App() {
         activeId={activeId}
         liveSessionId={liveSessionId}
         dirty={state.dirty}
+        serverStatus={server.status}
         onSelect={(id) => {
           userPicked.current = true;
           setActiveId(id);
@@ -778,7 +810,11 @@ export function App() {
         {view === 'savings' ? (
           <SavingsDashboard onLeave={() => setView('sessions')} />
         ) : sessionLoading && !session ? (
-          <LoadingSkeleton />
+          <LoadingSkeleton
+            waking={server.status === 'waking'}
+            elapsedSec={server.elapsedSec}
+            onSwitchLocal={state.settings.storageMode === 'local' ? undefined : switchToLocal}
+          />
         ) : session ? (
           <SessionDetail
             key={session.id}

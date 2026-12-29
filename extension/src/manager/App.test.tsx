@@ -241,7 +241,7 @@ test('logged-out → the LoggedOut screen', async () => {
     return true;
   });
   render(<App />);
-  expect(await screen.findByText(/đăng nhập/i)).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: /đăng nhập/i })).toBeInTheDocument();
 });
 
 test('closing a tab → storage.onChanged fires → the manager sends GET_STATE again (no reload needed)', async () => {

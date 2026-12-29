@@ -90,10 +90,13 @@ export function createApiClient(
     throw failure;
   };
 
-  const authHeaders = (token: string) => ({
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
-  });
+  const authHeaders = (token: string): Record<string, string> =>
+    token
+      ? {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        }
+      : { 'Content-Type': 'application/json' };
 
   return {
     async login(email, password) {
@@ -234,3 +237,37 @@ export function createApiClient(
 
 export const apiClient = createApiClient('');
 export const apiClientFor = (baseUrl: string): ApiClient => createApiClient(baseUrl);
+
+export async function probeServerHealth(
+  baseUrl: string,
+  timeoutMs = 75_000,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<
+  | { ok: true; authRequired: boolean; aiEnabled: boolean }
+  | { ok: false; error: string }
+> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(`${baseUrl}/health`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const body = (await res.json().catch(() => null)) as {
+      ok?: unknown;
+      authRequired?: unknown;
+      aiEnabled?: unknown;
+    } | null;
+    if (!body || body.ok !== true) return { ok: false, error: 'invalid-health-response' };
+    return {
+      ok: true,
+      authRequired: body.authRequired !== false,
+      aiEnabled: body.aiEnabled === true,
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    clearTimeout(timer);
+  }
+}

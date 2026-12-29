@@ -1,13 +1,12 @@
-import { apiClientFor, type ApiError } from '../shared/apiClient';
+import { type ApiError } from '../shared/apiClient';
 import { estimateTabMb } from '../shared/engine/ramEstimate';
 import {
   appendSavings,
   dropSavings,
   getSavingsQueue,
-  getSettings,
-  getToken,
 } from '../shared/storage';
 import type { SavingsEvent } from '../shared/types';
+import { requireAuthedClient } from './authedClient';
 
 const CHUNK = 500;
 
@@ -73,10 +72,9 @@ const isPermanentClientError = (e: unknown): boolean => {
 };
 
 export async function flushSavings(): Promise<number> {
-  const token = await getToken();
-  if (!token) return 0;
-  const { apiBaseUrl } = await getSettings();
-  const client = apiClientFor(apiBaseUrl);
+  const auth = await requireAuthedClient();
+  if (!auth.ok) return 0;
+  const { token, client } = auth;
   let sent = 0;
   for (;;) {
     const queue = (await getSavingsQueue()).sort((a, b) => a.occurredAt - b.occurredAt);

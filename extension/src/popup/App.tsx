@@ -5,6 +5,7 @@ import { QuickActions } from './QuickActions';
 import { SessionList } from './SessionList';
 import { RestoreProgress } from './RestoreProgress';
 import { useTheme } from '../shared/useTheme';
+import { useServerStatus } from '../shared/useServerStatus';
 import { LogoMark } from '../shared/Logo';
 import { isStateRefreshChange } from '../shared/storage';
 import { useI18n } from '../shared/i18n/I18nProvider';
@@ -24,6 +25,7 @@ export function App() {
   const { t } = useI18n();
 
   useTheme(state?.settings.theme ?? 'system');
+  const server = useServerStatus(state?.settings.storageMode, state?.settings.apiBaseUrl);
 
   const refresh = useCallback(async () => {
     try {
@@ -42,6 +44,27 @@ export function App() {
     chrome.storage.onChanged.addListener(listener);
     return () => chrome.storage.onChanged.removeListener(listener);
   }, [refresh]);
+
+  useEffect(() => {
+    if (
+      state &&
+      !state.tokenPresent &&
+      state.settings.storageMode !== 'local' &&
+      server.status === 'online' &&
+      !server.authRequired
+    ) {
+      void refresh();
+    }
+  }, [state, server.status, server.authRequired, refresh]);
+
+  const switchToLocal = () => {
+    void send({ type: 'SET_SETTING', key: 'storageMode', value: 'local' })
+      .then((res) => {
+        if (res.ok) void refresh();
+        else reportFailure(res, 'settings.saveFailed', t);
+      })
+      .catch(() => reportCrash(t));
+  };
 
   if (!state) return <PopupLoading />;
   const liveSessionId = state.bindings.find((b) => b.windowId === state.currentWindowId)?.sessionId;
@@ -169,13 +192,33 @@ export function App() {
           )}
         </div>
       )}
+      {state.settings.storageMode !== 'local' && server.status === 'waking' && (
+        <div className="popup-waking" role="status">
+          <span className="skeleton-row" />
+          <p>{t('auth.wakingNotice', { seconds: server.elapsedSec })}</p>
+        </div>
+      )}
       {state.tokenPresent ? (
         <QuickActions state={state} bound={Boolean(liveSession)} onSaveWindow={saveWindow} />
       ) : (
-        <AuthForm />
+        <AuthForm onUseLocal={switchToLocal} />
       )}
       <SessionList sessions={state.sessions} liveSessionId={liveSessionId} />
       <footer className="popup-foot">
+        <span className={`server-status server-status--${server.status}`}>
+          <span className="dot" aria-hidden="true" />
+          {t(
+            server.status === 'local'
+              ? 'server.statusLocal'
+              : server.status === 'online'
+                ? 'server.statusOnline'
+                : server.status === 'waking'
+                  ? 'server.statusWaking'
+                  : server.status === 'offline'
+                    ? 'server.statusOffline'
+                    : 'server.statusChecking',
+          )}
+        </span>
         <span>v0.3.1</span>
       </footer>
     </div>

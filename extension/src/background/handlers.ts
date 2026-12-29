@@ -8,7 +8,7 @@ import {
   planWindowSort,
 } from '../shared/engine/windowSort';
 import { chromeAdapter } from '../shared/chromeAdapter';
-import { apiClientFor } from '../shared/apiClient';
+import { apiClientFor, probeServerHealth } from '../shared/apiClient';
 import type { ApiClient, ApiError } from '../shared/apiClient';
 import { exportFilename, MAX_IMPORT_BYTES } from '../shared/exportFile';
 import { planCleanup } from '../shared/engine/cleanup';
@@ -47,6 +47,9 @@ import {
   getToken,
   setToken,
   clearToken,
+  getNoAuthOrigin,
+  setNoAuthOrigin,
+  clearNoAuthOrigin,
   clearAccountData,
   normalizeApiBaseUrl,
   getBindings,
@@ -228,20 +231,48 @@ export async function handleMessage(
       case 'GET_STATE': {
         const settings = await getSettings();
         const bindings = await getBindings();
-        const token = await getToken();
-        const safeApiBaseUrl = normalizeApiBaseUrl(settings.apiBaseUrl);
+        const isLocal = settings.storageMode === 'local';
         let sessions: StatePayload['sessions'] = [];
-        let tokenPresent = Boolean(token);
-        if (token && safeApiBaseUrl) {
-          const client = apiClientFor(safeApiBaseUrl);
-          try {
-            sessions = await client.getSessions(token);
-          } catch (e) {
-            if ((e as { kind?: string })?.kind === 'auth') {
-              await clearToken();
-              tokenPresent = false;
+        let tokenPresent = false;
+        let authRequired = !isLocal;
+        let serverStatus: StatePayload['serverStatus'] = isLocal ? 'local' : 'checking';
+
+        if (isLocal) {
+          const auth = await requireAuthedClient();
+          tokenPresent = true;
+          authRequired = false;
+          serverStatus = 'local';
+          if (auth.ok) {
+            sessions = await auth.client.getSessions(auth.token).catch(() => []);
+          }
+        } else {
+          const safeApiBaseUrl = normalizeApiBaseUrl(settings.apiBaseUrl);
+          const token = await getToken();
+          const noAuthOrigin = await getNoAuthOrigin();
+          const noAuthMatch =
+            Boolean(safeApiBaseUrl) &&
+            Boolean(noAuthOrigin) &&
+            noAuthOrigin === new URL(safeApiBaseUrl!).origin;
+          tokenPresent = Boolean(token) || noAuthMatch;
+          authRequired = !noAuthMatch;
+          if (tokenPresent && safeApiBaseUrl) {
+            const client = apiClientFor(safeApiBaseUrl);
+            try {
+              sessions = await client.getSessions(token ?? '');
+              serverStatus = 'online';
+            } catch (e) {
+              const kind = (e as { kind?: string })?.kind;
+              if (kind === 'auth') {
+                await clearToken();
+                if (noAuthMatch) await clearNoAuthOrigin();
+                tokenPresent = false;
+                authRequired = true;
+                serverStatus = 'online';
+              } else if (kind === 'network') {
+                serverStatus = 'offline';
+              }
+              sessions = [];
             }
-            sessions = [];
           }
         }
         const windowId = senderWindowId ?? (await chrome.windows.getCurrent()).id ?? -1;
@@ -264,6 +295,9 @@ export async function handleMessage(
           settings,
           bindings,
           tokenPresent,
+          storageMode: settings.storageMode,
+          authRequired,
+          serverStatus,
           sessions,
           currentWindowId: windowId,
           groupCount: activeSession?.groupCount ?? 0,
@@ -272,6 +306,43 @@ export async function handleMessage(
           dirty: bindings.some((b) => b.dirty),
         };
         return { ok: true, data };
+      }
+      case 'CHECK_SERVER': {
+        const settings = await getSettings();
+        if (settings.storageMode === 'local') {
+          return {
+            ok: true,
+            data: { status: 'local', authRequired: false, aiEnabled: false },
+          };
+        }
+        const safeBaseUrl = normalizeApiBaseUrl(settings.apiBaseUrl);
+        if (!safeBaseUrl) {
+          return {
+            ok: true,
+            data: { status: 'offline', authRequired: true, aiEnabled: false },
+          };
+        }
+        const res = await probeServerHealth(safeBaseUrl);
+        if (!res.ok) {
+          return {
+            ok: true,
+            data: { status: 'offline', authRequired: true, aiEnabled: false },
+          };
+        }
+        const origin = new URL(safeBaseUrl).origin;
+        if (!res.authRequired) {
+          await setNoAuthOrigin(origin);
+        } else if ((await getNoAuthOrigin()) === origin) {
+          await clearNoAuthOrigin();
+        }
+        return {
+          ok: true,
+          data: {
+            status: 'online',
+            authRequired: res.authRequired,
+            aiEnabled: res.aiEnabled,
+          },
+        };
       }
       case 'CAPTURE_NOW': {
         const auth = await requireAuthedClient();
@@ -587,12 +658,11 @@ export async function handleMessage(
       case 'FLUSH_SAVINGS':
         return { ok: true, data: { sent: await flushSavings() } };
       case 'GET_SAVINGS': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const { apiBaseUrl } = await getSettings();
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
         try {
-          const data = await apiClientFor(apiBaseUrl).getSavingsSummary(
-            token,
+          const data = await auth.client.getSavingsSummary(
+            auth.token,
             msg.days,
             msg.tzOffsetMinutes,
           );
@@ -611,9 +681,9 @@ export async function handleMessage(
         }
       }
       case 'RESTORE': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, settings, client } = auth;
         const createdIds: number[] = [];
         const createdTabs: { url: string; windowId: number }[] = [];
         // Wrap the real adapter so every tab it creates is captured for the history entry.
@@ -667,7 +737,6 @@ export async function handleMessage(
             },
           };
         }
-        const client = apiClientFor(settings.apiBaseUrl);
         const session = await client.getSession(token, msg.sessionId);
         const targetSession = msg.groupId
           ? { ...session, groups: session.groups.filter((g) => g.id === msg.groupId) }
@@ -776,10 +845,9 @@ export async function handleMessage(
         return { ok: true, data: { closed: closing.length } };
       }
       case 'GET_SESSION': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, settings, client } = auth;
         const binding = await getBindingForSession(msg.sessionId);
         let session: BackendSession;
         try {
@@ -946,8 +1014,9 @@ export async function handleMessage(
         }
       }
       case 'SET_WINDOW_GROUPING': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const { token, client } = auth;
         const binding = await getBindingForSession(msg.sessionId);
         if (!binding?.sessionId) return { ok: false, error: 'session-not-loaded' };
         const win = await chrome.windows.get(binding.windowId).catch(() => null);
@@ -959,8 +1028,6 @@ export async function handleMessage(
             if (ids.length) await windowSortAdapter.ungroup(ids);
             return { ok: true, data: { mode: 'ungroup', ungrouped: ids.length } };
           }
-          const settings = await getSettings();
-          const client = apiClientFor(settings.apiBaseUrl);
           const session = await client.getSession(token, msg.sessionId);
           const groups = await chrome.tabGroups
             .query({ windowId: binding.windowId })
@@ -973,12 +1040,10 @@ export async function handleMessage(
         }
       }
       case 'GROUP_ORDER': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
         try {
-          await client.reorderGroup(token, msg.groupId, msg.tabIds);
+          await auth.client.reorderGroup(auth.token, msg.groupId, msg.tabIds);
           return { ok: true };
         } finally {
           // Mark the session on failure too: a 400 means this client's list is stale (another
@@ -988,11 +1053,9 @@ export async function handleMessage(
         }
       }
       case 'EXPORT_SESSION': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
-        const doc = await client.exportSession(token, msg.id);
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
+        const doc = await auth.client.exportSession(auth.token, msg.id);
         // keep/closedSince are this browser's state, not the backend's (IE2).
         const keep = await getSessionKeep(msg.id);
         const closedSince = await getSessionClosedSince(msg.id);
@@ -1006,8 +1069,8 @@ export async function handleMessage(
         };
       }
       case 'IMPORT_SESSION': {
-        const token = await getToken();
-        if (!token) return { ok: false, error: 'not-authenticated' };
+        const auth = await requireAuthedClient();
+        if (!auth.ok) return auth;
         if (msg.text.length > MAX_IMPORT_BYTES) return { ok: false, error: 'export-too-large' };
 
         let parsed: { keep?: unknown; closedSince?: unknown };
@@ -1017,11 +1080,9 @@ export async function handleMessage(
           return { ok: false, error: 'invalid-export' };
         }
 
-        const settings = await getSettings();
-        const client = apiClientFor(settings.apiBaseUrl);
         let result: { id: string; name: string; groupCount: number; tabCount: number };
         try {
-          result = await client.importSession(token, msg.text);
+          result = await auth.client.importSession(auth.token, msg.text);
         } catch (e) {
           const failure = e as { status?: number; message?: string };
           if (failure.status === 413) return { ok: false, error: 'export-too-large' };
@@ -1222,6 +1283,16 @@ export async function handleMessage(
         // outright, so the settings panel silently refused to save anything. The cycle is
         // gone - alarms.ts no longer imports this module - so the plain imports at the top
         // are safe, and sw-imports.test.ts keeps a runtime load from creeping back.
+        if (msg.key === 'storageMode') {
+          const mode = msg.value === 'local' ? 'local' : 'remote';
+          const prev = await getSettings();
+          if (prev.storageMode !== mode) {
+            await clearAccountData();
+            void chrome.action.setBadgeText({ text: '' });
+          }
+          await setSetting('storageMode', mode);
+          return { ok: true };
+        }
         if (msg.key === 'apiBaseUrl') {
           const normalized = normalizeApiBaseUrl(msg.value);
           if (!normalized) return { ok: false, error: 'invalid-api-url' };
@@ -1231,6 +1302,7 @@ export async function handleMessage(
             !prevNormalized || new URL(prevNormalized).origin !== new URL(normalized).origin;
           if (originChanged) {
             await clearToken();
+            await clearNoAuthOrigin();
             await clearAccountData();
             void chrome.action.setBadgeText({ text: '' });
           }

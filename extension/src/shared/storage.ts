@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   restoreStyle: 'native',
   snapshotIntervalSec: 60,
   apiBaseUrl: 'http://localhost:3000',
+  storageMode: 'remote',
   onboardingDone: false,
   theme: 'system',
   lang: 'vi',
@@ -35,6 +36,12 @@ export const getToken = async () =>
   ((await chrome.storage.local.get('token')).token as string | undefined);
 export const setToken = async (t: string) => chrome.storage.local.set({ token: t });
 export const clearToken = async () => chrome.storage.local.remove('token');
+
+export const getNoAuthOrigin = async () =>
+  ((await chrome.storage.local.get('noAuthOrigin')).noAuthOrigin as string | undefined);
+export const setNoAuthOrigin = async (origin: string) =>
+  chrome.storage.local.set({ noAuthOrigin: origin });
+export const clearNoAuthOrigin = async () => chrome.storage.local.remove('noAuthOrigin');
 
 export const getBindings = async (): Promise<WindowBinding[]> =>
   ((await chrome.storage.local.get('windowBindings')).windowBindings as WindowBinding[]) ?? [];
@@ -81,6 +88,7 @@ export const ACCOUNT_LOCAL_KEYS = [
   'keepTabUrls',
   'closedSince',
   'sessionTouchedAt',
+  'noAuthOrigin',
 ] as const;
 
 export function normalizeApiBaseUrl(raw: unknown): string | null {
@@ -231,10 +239,12 @@ export const setClientHistory = async (history: ClientHistory | null) => {
 export const STATE_REFRESH_KEYS = new Set([
   'settings',
   'token',
+  'noAuthOrigin',
   'windowBindings',
   'sessionTouchedAt',
   'keepBySession',
   'keepTabUrls',
+  'tabulkLocalDb',
 ]);
 
 export function isStateRefreshChange(

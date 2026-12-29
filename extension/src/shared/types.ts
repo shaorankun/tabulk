@@ -44,11 +44,14 @@ export interface BackendSession {
   groups: BackendGroup[];
 }
 
+export type ServerStatus = 'local' | 'checking' | 'waking' | 'online' | 'offline';
+
 export interface Settings {
   captureMode: 'auto' | 'manual';
   restoreStyle: 'native' | 'flat';
   snapshotIntervalSec: number;
   apiBaseUrl: string;
+  storageMode: 'remote' | 'local';
   onboardingDone: boolean;
   theme: 'light' | 'dark' | 'system';
   lang: 'vi' | 'en';

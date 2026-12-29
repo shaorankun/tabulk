@@ -113,23 +113,40 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
         </select>
       </label>
       <label>
-        {t('settings.apiBaseUrl')}
-        <input
-          type="url"
-          aria-label={t('settings.apiBaseUrl')}
-          value={apiUrlDraft}
-          onChange={(e) => setApiUrlDraft(e.target.value)}
-          onBlur={commitApiUrl}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              commitApiUrl();
-            } else if (e.key === 'Escape') {
-              setApiUrlDraft(settings.apiBaseUrl);
-            }
-          }}
-        />
+        {t('settings.storageMode')}
+        <select
+          aria-label={t('settings.storageMode')}
+          value={settings.storageMode ?? 'remote'}
+          onChange={(e) =>
+            dispatch('storageMode', e.target.value as Settings['storageMode'])
+          }
+        >
+          <option value="remote">{t('settings.modeRemote')}</option>
+          <option value="local">{t('settings.modeLocal')}</option>
+        </select>
       </label>
+      {settings.storageMode === 'local' ? (
+        <p className="settings-hint">{t('settings.localModeHint')}</p>
+      ) : (
+        <label>
+          {t('settings.apiBaseUrl')}
+          <input
+            type="url"
+            aria-label={t('settings.apiBaseUrl')}
+            value={apiUrlDraft}
+            onChange={(e) => setApiUrlDraft(e.target.value)}
+            onBlur={commitApiUrl}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitApiUrl();
+              } else if (e.key === 'Escape') {
+                setApiUrlDraft(settings.apiBaseUrl);
+              }
+            }}
+          />
+        </label>
+      )}
       <label>
         {t('settings.staleThreshold')}
         <select
@@ -164,6 +181,20 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
         />
         <span>{t('settings.suspendTabs')}</span>
       </label>
+      {settings.storageMode !== 'local' && (
+        <div className="settings-actions">
+          <button
+            type="button"
+            onClick={() => {
+              void send({ type: 'AUTH_LOGOUT' })
+                .then((res) => reportFailure(res, 'error.unknownMessage', t))
+                .catch(() => reportCrash(t));
+            }}
+          >
+            {t('auth.logout')}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

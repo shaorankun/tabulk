@@ -1,4 +1,4 @@
-import type { Settings, WindowBinding } from './types';
+import type { ServerStatus, Settings, WindowBinding } from './types';
 
 export type UiToSw =
   | { type: 'CAPTURE_NOW'; windowId?: number }
@@ -65,6 +65,7 @@ export type UiToSw =
   // that has never been loaded). The popup has no sender.tab, so the worker resolves the window
   // with chrome.windows.getCurrent().
   | { type: 'SESSION_SAVE_WINDOW' }
+  | { type: 'CHECK_SERVER' }
   | { type: 'OPEN_MANAGER' };
 
 /** What loading `sessionId` into the sender window would do (W3). */
@@ -97,6 +98,9 @@ export interface StatePayload {
   openUrlsBySession: Record<string, string[]>;
   keepBySession: Record<string, string[]>;
   tokenPresent: boolean;
+  storageMode?: 'remote' | 'local';
+  authRequired?: boolean;
+  serverStatus?: ServerStatus;
   dirty: boolean;
   sessions: SessionMeta[];
   currentWindowId: number;

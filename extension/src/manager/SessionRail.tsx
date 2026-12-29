@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { SessionMeta } from '../shared/protocol';
+import type { ServerStatus } from '../shared/types';
 import { useI18n } from '../shared/i18n/I18nProvider';
 import { reportCrash, reportFailure } from '../shared/failures';
 import { LogoMark } from '../shared/Logo';
@@ -11,6 +12,7 @@ export function SessionRail({
   activeId,
   liveSessionId,
   dirty,
+  serverStatus,
   onSelect,
   onCreated,
   onDelete,
@@ -23,6 +25,7 @@ export function SessionRail({
   activeId: string | null;
   liveSessionId: string | null;
   dirty: boolean;
+  serverStatus?: ServerStatus;
   onSelect: (id: string) => void;
   onCreated: (id: string) => void;
   onDelete: (id: string) => void;
@@ -169,6 +172,22 @@ export function SessionRail({
           <span className={`dot${dirty ? ' live pulse' : ''}`} style={!dirty ? { color: 'var(--muted)' } : undefined} />
           {dirty ? t('manager.unsavedChanges') : t('manager.synced')}
         </span>
+        {serverStatus && (
+          <span className={`server-status server-status--${serverStatus}`}>
+            <span className="dot" aria-hidden="true" />
+            {t(
+              serverStatus === 'local'
+                ? 'server.statusLocal'
+                : serverStatus === 'online'
+                  ? 'server.statusOnline'
+                  : serverStatus === 'waking'
+                    ? 'server.statusWaking'
+                    : serverStatus === 'offline'
+                      ? 'server.statusOffline'
+                      : 'server.statusChecking',
+            )}
+          </span>
+        )}
         <span className="rail-version">v0.3.1</span>
       </div>
     </aside>
