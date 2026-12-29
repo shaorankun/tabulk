@@ -32,7 +32,7 @@ export class SearchService {
     until?: string;
   }) {
     const { userId, sessionId, q, since, until } = params;
-    if (sessionId) await this.sessions.findOne(sessionId, userId); // 403 on another owner, 404 on unknown
+    if (sessionId) await this.sessions.assertOwner(sessionId, userId); // 403 on another owner, 404 on unknown
 
     const sinceDate = since ? new Date(since) : null;
     const untilDate = until ? new Date(until) : null;

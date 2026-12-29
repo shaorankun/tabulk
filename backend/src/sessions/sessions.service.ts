@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   Injectable,
+  Logger,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -24,6 +25,8 @@ import {
 
 @Injectable()
 export class SessionsService {
+  private readonly logger = new Logger(SessionsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly operations: OperationsService,
@@ -52,6 +55,15 @@ export class SessionsService {
 
   create(userId: string, name: string) {
     return this.prisma.session.create({ data: { name, userId } });
+  }
+
+  async assertOwner(id: string, userId: string): Promise<void> {
+    const session = await this.prisma.session.findUnique({
+      where: { id },
+      select: { userId: true },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+    if (session.userId !== userId) throw new ForbiddenException();
   }
 
   async findOne(id: string, userId: string) {
@@ -157,7 +169,15 @@ export class SessionsService {
       { timeout: 30_000 },
     );
 
-    if (created.jobs.length) await this.embedQueue.addBulk(created.jobs);
+    if (created.jobs.length) {
+      try {
+        await this.embedQueue.addBulk(created.jobs);
+      } catch (e) {
+        this.logger.warn(
+          `Failed to enqueue ${created.jobs.length} embed job(s) for imported session ${created.session.id}: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+    }
     return {
       id: created.session.id,
       name: created.session.name,
@@ -228,7 +248,7 @@ export class SessionsService {
   }
 
   async update(id: string, userId: string, name: string) {
-    await this.findOne(id, userId); // ownership check, throws 403/404 if it does not match
+    await this.assertOwner(id, userId); // ownership check, throws 403/404 if it does not match
     return this.prisma.session.update({ where: { id }, data: { name } });
   }
 }

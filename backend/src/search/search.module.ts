@@ -5,7 +5,7 @@ import { SearchController } from './search.controller.js';
 import { SearchService } from './search.service.js';
 
 @Module({
-  imports: [SessionsModule, HttpModule],
+  imports: [SessionsModule, HttpModule.register({ timeout: 3000 })],
   controllers: [SearchController],
   providers: [SearchService],
   exports: [SearchService],

@@ -23,7 +23,10 @@ describe('SearchService', () => {
       providers: [
         SearchService,
         { provide: PrismaService, useValue: mockPrisma },
-        { provide: SessionsService, useValue: { findOne: vi.fn() } },
+        {
+          provide: SessionsService,
+          useValue: { assertOwner: vi.fn(), findOne: vi.fn() },
+        },
         { provide: HttpService, useValue: mockHttp },
         {
           provide: ConfigService,

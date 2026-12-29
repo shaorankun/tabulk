@@ -1,4 +1,10 @@
-import { Injectable, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -6,6 +12,8 @@ import { OperationsService } from '../operations/operations.service.js';
 
 @Injectable()
 export class TabsService {
+  private readonly logger = new Logger(TabsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue('embed-jobs') private readonly embedQueue: Queue,
@@ -30,7 +38,13 @@ export class TabsService {
     const tab = await this.prisma.tab.create({
       data: { title, url, groupId, position: (last._max.position ?? -1) + 1 },
     });
-    await this.embedQueue.add('embed', { tabId: tab.id, title, url }); // fire and forget
+    try {
+      await this.embedQueue.add('embed', { tabId: tab.id, title, url });
+    } catch (e) {
+      this.logger.warn(
+        `Failed to enqueue embed job for tab ${tab.id}: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
     return tab;
   }
 

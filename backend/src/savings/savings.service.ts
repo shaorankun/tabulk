@@ -62,7 +62,13 @@ export class SavingsService {
         accepted += 1;
         if (e.kind !== 'reopen') continue;
         const target = await tx.savingsEvent.findFirst({
-          where: { userId, url: e.url, reversed: false, kind: { in: ['close', 'suspend'] } },
+          where: {
+            userId,
+            url: e.url,
+            reversed: false,
+            kind: { in: ['close', 'suspend'] },
+            occurredAt: { lte: new Date(e.occurredAt) },
+          },
           orderBy: { occurredAt: 'desc' },
         });
         if (target) {

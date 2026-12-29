@@ -338,6 +338,14 @@ describe('OperationsService', () => {
         url: 'https://example.com/schema',
       });
     });
+
+    it('undo(tab-delete) still succeeds when embedQueue.add rejects', async () => {
+      embedQueue.add.mockRejectedValueOnce(new Error('Redis down'));
+      await expect(service.undo('op-del-1', 'u1')).resolves.toMatchObject({
+        ok: true,
+        kind: 'tab-delete',
+      });
+    });
   });
 
   describe('undo split & redo', () => {
@@ -370,7 +378,7 @@ describe('OperationsService', () => {
       mockTx.group.findUnique.mockResolvedValue({ id: 'g1' });
       mockTx.operationLog.updateMany.mockResolvedValue({ count: 1 });
       mockTx.tab.count.mockResolvedValue(0);
-      mockTx.group.delete.mockResolvedValue({ id: 'g2' });
+      mockTx.group.deleteMany.mockResolvedValue({ count: 1 });
       mockTx.operationLog.create.mockResolvedValue({ id: 'op-undo-2', kind: 'undo' });
     });
 
@@ -391,8 +399,8 @@ describe('OperationsService', () => {
       });
       expect(mockTx.tab.count).toHaveBeenCalledWith({ where: { groupId: 'g2' } });
       expect(mockTx.tab.count).toHaveBeenCalledWith({ where: { groupId: 'g3' } });
-      expect(mockTx.group.delete).toHaveBeenCalledWith({ where: { id: 'g2' } });
-      expect(mockTx.group.delete).toHaveBeenCalledWith({ where: { id: 'g3' } });
+      expect(mockTx.group.deleteMany).toHaveBeenCalledWith({ where: { id: 'g2' } });
+      expect(mockTx.group.deleteMany).toHaveBeenCalledWith({ where: { id: 'g3' } });
       expect(result).toMatchObject({
         ok: true,
         undoneOperationId: 'op-split-1',
@@ -409,14 +417,22 @@ describe('OperationsService', () => {
       await expect(service.undo('op-split-1', 'u1')).rejects.toMatchObject({ status: 409 });
       expect(mockTx.operationLog.updateMany).toHaveBeenCalled();
       expect(mockTx.tab.updateMany).not.toHaveBeenCalled();
-      expect(mockTx.group.delete).not.toHaveBeenCalled();
+      expect(mockTx.group.deleteMany).not.toHaveBeenCalled();
     });
 
     it('undo(split) throws 409 when a created group gained other tabs, and deletes nothing', async () => {
       mockTx.tab.count.mockResolvedValueOnce(2);
 
       await expect(service.undo('op-split-1', 'u1')).rejects.toMatchObject({ status: 409 });
-      expect(mockTx.group.delete).not.toHaveBeenCalled();
+      expect(mockTx.group.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('undo(split) succeeds when a created group was already deleted', async () => {
+      mockTx.group.deleteMany.mockResolvedValue({ count: 0 });
+      await expect(service.undo('op-split-1', 'u1')).resolves.toMatchObject({
+        ok: true,
+        kind: 'split',
+      });
     });
 
     it('undo(undo of split) recreates the created groups with their ids and names, then re-applies the moves', async () => {
@@ -527,8 +543,8 @@ describe('OperationsService', () => {
       // Depth 3: a 'forward' undo row must INVERT — move the tabs back and delete
       // the created groups — never re-run the forward `group.create` for ids that
       // already exist again (review: Critical, that path 500'd with P2002).
-      expect(mockTx.group.delete).toHaveBeenCalledWith({ where: { id: 'g2' } });
-      expect(mockTx.group.delete).toHaveBeenCalledWith({ where: { id: 'g3' } });
+      expect(mockTx.group.deleteMany).toHaveBeenCalledWith({ where: { id: 'g2' } });
+      expect(mockTx.group.deleteMany).toHaveBeenCalledWith({ where: { id: 'g3' } });
       expect(mockTx.group.create).not.toHaveBeenCalled();
       expect(mockTx.tab.updateMany).toHaveBeenCalledWith({
         where: { id: 't3' },

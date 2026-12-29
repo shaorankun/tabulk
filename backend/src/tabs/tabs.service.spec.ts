@@ -124,4 +124,33 @@ describe('TabsService', () => {
     expect(writes).toContainEqual({ where: { id: 't3' }, data: { position: 1 } });
     expect(moved).toEqual({ id: 't2', position: 1 });
   });
+
+  it('create still returns the tab when embedQueue.add rejects', async () => {
+    const failingQueue = { add: vi.fn().mockRejectedValue(new Error('Redis down')) };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        TabsService,
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: getQueueToken('embed-jobs'), useValue: failingQueue },
+        { provide: OperationsService, useValue: mockOperations },
+      ],
+    }).compile();
+    const svc = module.get(TabsService);
+
+    (mockPrisma as any).group = {
+      findUnique: vi.fn().mockResolvedValue({
+        id: 'g1', sessionId: 's1', session: { userId: 'u1' },
+      }),
+    };
+    Object.assign(mockPrisma.tab, {
+      aggregate: vi.fn().mockResolvedValue({ _max: { position: 0 } }),
+      create: vi.fn().mockResolvedValue({ id: 't-ok', position: 1 }),
+    });
+
+    await expect(svc.create('g1', 'u1', 'Ok', 'https://ok.com')).resolves.toEqual({
+      id: 't-ok',
+      position: 1,
+    });
+    expect(failingQueue.add).toHaveBeenCalledTimes(1);
+  });
 });

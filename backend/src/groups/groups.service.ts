@@ -28,7 +28,7 @@ export class GroupsService {
   ) {}
 
   async create(sessionId: string, userId: string, name: string) {
-    await this.sessions.findOne(sessionId, userId); // throws 403/404 if not the owner
+    await this.sessions.assertOwner(sessionId, userId); // throws 403/404 if not the owner
     return this.prisma.group.create({ data: { name, sessionId } });
   }
 

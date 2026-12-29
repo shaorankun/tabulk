@@ -72,6 +72,7 @@ describe('SavingsService', () => {
     } as unknown as PrismaService;
 
     const service = new SavingsService(prisma);
+    const reopenAt = new Date().toISOString();
     const res = await service.create('user-1', {
       events: [
         {
@@ -80,12 +81,22 @@ describe('SavingsService', () => {
           url: 'https://example.com/',
           domain: 'example.com',
           mb: 0,
-          occurredAt: new Date().toISOString(),
+          occurredAt: reopenAt,
         },
       ],
     });
 
     expect(res).toEqual({ accepted: 1, duplicates: 0, reversed: 1 });
+    expect(tx.savingsEvent.findFirst).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-1',
+        url: 'https://example.com/',
+        reversed: false,
+        kind: { in: ['close', 'suspend'] },
+        occurredAt: { lte: new Date(reopenAt) },
+      },
+      orderBy: { occurredAt: 'desc' },
+    });
     expect(tx.savingsEvent.update).toHaveBeenCalledWith({
       where: { userId_id: { userId: 'user-1', id: 'target-id' } },
       data: { reversed: true },

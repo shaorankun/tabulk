@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -16,6 +16,8 @@ export interface SyncTabInput {
 
 @Injectable()
 export class SyncService {
+  private readonly logger = new Logger(SyncService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly sessions: SessionsService,
@@ -23,7 +25,7 @@ export class SyncService {
   ) {}
 
   async syncTabs(sessionId: string, userId: string, tabs: SyncTabInput[]) {
-    await this.sessions.findOne(sessionId, userId); // 403 if not the owner
+    await this.sessions.assertOwner(sessionId, userId); // 403 if not the owner
 
     const existingGroups = await this.prisma.group.findMany({
       where: { sessionId },
@@ -107,14 +109,15 @@ export class SyncService {
       // upsert-light: the URL already exists → update title/favIconUrl (do not create a new row)
       for (const t of refreshed) {
         const saved = existingByUrl.get(t.url)!;
-        const metadataChanged = saved.title !== t.title || t.favIconUrl !== undefined;
         // Position is deliberately untouched (TO3): a manual order survives every capture.
         // Every tab present in the capture counts as one access, even when its
         // title did not change — that is the point of accessCount.
+        // Only write favIconUrl when explicitly provided so title-only refreshes never wipe it.
         await tx.tab.update({
           where: { id: saved.id },
           data: {
-            ...(metadataChanged ? { title: t.title, favIconUrl: t.favIconUrl ?? null } : {}),
+            ...(saved.title !== t.title ? { title: t.title } : {}),
+            ...(t.favIconUrl !== undefined ? { favIconUrl: t.favIconUrl } : {}),
             ...(t.lastAccessedAt ? { lastAccessedAt: new Date(t.lastAccessedAt) } : {}),
             accessCount: { increment: 1 },
           },
@@ -139,9 +142,18 @@ export class SyncService {
       }
     });
     if (created.length > 0) {
-      await Promise.all(
-        created.map((t) => this.embedQueue.add('embed', { tabId: t.id, title: t.title, url: t.url })),
-      );
+      try {
+        await this.embedQueue.addBulk(
+          created.map((t) => ({
+            name: 'embed',
+            data: { tabId: t.id, title: t.title, url: t.url },
+          })),
+        );
+      } catch (e) {
+        this.logger.warn(
+          `Failed to enqueue ${created.length} embed job(s) for session ${sessionId}: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
     }
 
     const total = new Set([...existingByUrl.keys(), ...created.map((t) => t.url)]).size;

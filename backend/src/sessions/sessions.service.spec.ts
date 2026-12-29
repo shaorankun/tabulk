@@ -295,4 +295,49 @@ describe('SessionsService.importOne', () => {
     ).rejects.toMatchObject({ message: 'export-too-large' });
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  it('resolves when embedQueue.addBulk rejects after commit', async () => {
+    embedQueue.addBulk.mockRejectedValueOnce(new Error('Redis unavailable'));
+    await expect(service.importOne('u1', doc())).resolves.toEqual({
+      id: 'new1',
+      name: 'Work',
+      groupCount: 2,
+      tabCount: 2,
+    });
+  });
+});
+
+describe('SessionsService.assertOwner', () => {
+  const prisma = { session: { findUnique: vi.fn() } };
+  let service: SessionsService;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        SessionsService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: OperationsService, useValue: { log: vi.fn() } },
+        { provide: getQueueToken('embed-jobs'), useValue: { addBulk: vi.fn() } },
+      ],
+    }).compile();
+    service = moduleRef.get(SessionsService);
+  });
+
+  it('selects only userId and allows the owner', async () => {
+    prisma.session.findUnique.mockResolvedValue({ userId: 'u1' });
+    await expect(service.assertOwner('s1', 'u1')).resolves.toBeUndefined();
+    expect(prisma.session.findUnique).toHaveBeenCalledWith({
+      where: { id: 's1' },
+      select: { userId: true },
+    });
+  });
+
+  it('throws 404 when missing and 403 for another owner', async () => {
+    prisma.session.findUnique.mockResolvedValueOnce(null);
+    await expect(service.assertOwner('s1', 'u1')).rejects.toBeInstanceOf(NotFoundException);
+
+    prisma.session.findUnique.mockResolvedValueOnce({ userId: 'u2' });
+    await expect(service.assertOwner('s1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });

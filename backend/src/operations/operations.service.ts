@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ForbiddenException,
+  ConflictException,
+} from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bullmq';
 import { Prisma } from '@prisma/client';
@@ -59,6 +65,8 @@ type UndoPayload = {
 
 @Injectable()
 export class OperationsService {
+  private readonly logger = new Logger(OperationsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue('embed-jobs') private readonly embedQueue: Queue,
@@ -197,11 +205,17 @@ export class OperationsService {
       });
 
       // Fire and forget, after commit — the same pattern as TabsService.create.
-      await this.embedQueue.add('embed', {
-        tabId: result.restoredTab.id,
-        title: result.restoredTab.title,
-        url: result.restoredTab.url,
-      });
+      try {
+        await this.embedQueue.add('embed', {
+          tabId: result.restoredTab.id,
+          title: result.restoredTab.title,
+          url: result.restoredTab.url,
+        });
+      } catch (e) {
+        this.logger.warn(
+          `Failed to enqueue embed job for restored tab ${result.restoredTab.id}: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
 
       return { ok: true, undoneOperationId: id, undoOperationId: result.undoOp.id, kind: 'tab-delete' };
     }
@@ -326,7 +340,7 @@ export class OperationsService {
         if (stillThere > 0) {
           throw new ConflictException('Cannot undo split: a created group now contains other tabs');
         }
-        await tx.group.delete({ where: { id: created.id } });
+        await tx.group.deleteMany({ where: { id: created.id } });
       }
 
       const undoOp = await tx.operationLog.create({
@@ -419,9 +433,15 @@ export class OperationsService {
   // tabs (P5g-D5).
   private async enqueueEmbeds(tabs: TabSnapshot[]) {
     if (tabs.length === 0) return;
-    await this.embedQueue.addBulk(
-      tabs.map((t) => ({ name: 'embed', data: { tabId: t.id, title: t.title, url: t.url } })),
-    );
+    try {
+      await this.embedQueue.addBulk(
+        tabs.map((t) => ({ name: 'embed', data: { tabId: t.id, title: t.title, url: t.url } })),
+      );
+    } catch (e) {
+      this.logger.warn(
+        `Failed to enqueue ${tabs.length} embed job(s) during undo: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
   }
 
   private async resolveTabRestoreTarget(

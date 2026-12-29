@@ -36,7 +36,10 @@ describe('GroupsService', () => {
     tab: { update: vi.fn(), findMany: vi.fn() },
   };
 
-  const sessionsSvc = { findOne: vi.fn().mockResolvedValue(sessionWithGroups) };
+  const sessionsSvc = {
+    assertOwner: vi.fn().mockResolvedValue(undefined),
+    findOne: vi.fn().mockResolvedValue(sessionWithGroups),
+  };
 
   beforeEach(async () => {
     const moduleRef: TestingModule = await Test.createTestingModule({

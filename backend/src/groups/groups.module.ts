@@ -6,7 +6,7 @@ import { GroupsController } from './groups.controller.js';
 import { GroupsService } from './groups.service.js';
 
 @Module({
-  imports: [SessionsModule, HttpModule, OperationsModule],
+  imports: [SessionsModule, HttpModule.register({ timeout: 10000 }), OperationsModule],
   controllers: [GroupsController],
   providers: [GroupsService],
   exports: [GroupsService], // TabsModule and SyncModule use it for the ownership check
